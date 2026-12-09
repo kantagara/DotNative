@@ -1,6 +1,62 @@
 use crate::{Error, Result};
 
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
+
+/// Wire/ABI protocol version written by current managed `CommandBuffer`s and
+/// spoken by this native core. Bump it whenever the batch format, an opcode or
+/// payload, the event/plugin encodings or an exported C function changes.
+/// Additive changes (new opcodes, new exports) keep `MIN_PROTOCOL_VERSION`;
+/// changing or removing an existing payload or export also raises the minimum.
+/// Shared with the dev-host TCP hello.
+pub(crate) const PROTOCOL_VERSION: u16 = 3;
+/// Oldest batch version this core still parses. v1 batches have the identical
+/// layout and opcode numbering; v2 only adds the startup handshake and v3 only
+/// adds opcodes (50–53 accessibility, 55–56 modals/back, 60–62 gestures, 65–73
+/// native controls, 75–76 layout direction), so they stay accepted
+/// (native-generated smoke batches still write v1).
+pub(crate) const MIN_PROTOCOL_VERSION: u16 = 1;
+const _: () = assert!(MIN_PROTOCOL_VERSION <= PROTOCOL_VERSION);
+const HEADER_SIZE: u16 = 16;
+
+/// Protocol version spoken by this native core (see `PROTOCOL_VERSION`).
+/// Pure, thread-safe and callable before any initialization.
+#[no_mangle]
+pub extern "C" fn dotnative_protocol_version() -> u32 {
+    u32::from(PROTOCOL_VERSION)
+}
+
+/// Oldest managed protocol version this native core accepts.
+/// Pure, thread-safe and callable before any initialization.
+#[no_mangle]
+pub extern "C" fn dotnative_min_protocol_version() -> u32 {
+    u32::from(MIN_PROTOCOL_VERSION)
+}
+
+// `Error::Wire` carries a static string, so the accepted range is spelled out;
+// a unit test keeps it in sync with the constants above.
+pub(crate) const VERSION_TOO_NEW: &str = "unsupported protocol version: batch is newer than \
+this native core (accepts 1..=3); update the native core library to the same DotNative \
+release as the managed DotNative package";
+pub(crate) const VERSION_TOO_OLD: &str = "unsupported protocol version: batch is older than \
+this native core (accepts 1..=3); update the managed DotNative package to the same DotNative \
+release as the native core library";
+
+fn check_header(reader: &mut Reader<'_>) -> Result<()> {
+    if reader.take(4)? != b"DNTV" {
+        return Err(Error::Wire("unsupported header: missing DNTV magic"));
+    }
+    let version = reader.u16()?;
+    if version > PROTOCOL_VERSION {
+        return Err(Error::Wire(VERSION_TOO_NEW));
+    }
+    if version < MIN_PROTOCOL_VERSION {
+        return Err(Error::Wire(VERSION_TOO_OLD));
+    }
+    if reader.u16()? != HEADER_SIZE {
+        return Err(Error::Wire("unsupported header size"));
+    }
+    Ok(())
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     VStack,
@@ -19,6 +75,10 @@ pub enum Kind {
     BottomNavigationBar,
     DesktopNavigation,
     PlatformView,
+    ModalHost,
+    Picker,
+    DatePicker,
+    WebView,
 }
 impl Kind {
     pub fn is_container(self) -> bool {
@@ -29,6 +89,7 @@ impl Kind {
                 | Self::Navigation
                 | Self::NavigationPage
                 | Self::DesktopNavigation
+                | Self::ModalHost
         )
     }
     pub fn wire_id(self) -> i32 {
@@ -49,6 +110,10 @@ impl Kind {
             Self::BottomNavigationBar => 14,
             Self::DesktopNavigation => 15,
             Self::PlatformView => 16,
+            Self::ModalHost => 17,
+            Self::Picker => 18,
+            Self::DatePicker => 19,
+            Self::WebView => 20,
         }
     }
 }
@@ -60,6 +125,33 @@ pub struct DesktopNavigation {
     pub width: f32,
     pub title: std::sync::Arc<str>,
     pub items: Vec<(std::sync::Arc<str>, std::sync::Arc<str>)>,
+}
+/// Opcode 55 presentation record of a `Kind::ModalHost` node.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct ModalOptions {
+    /// 0 full screen, 1 sheet.
+    pub style: u8,
+    pub flags: u8,
+    /// Initially selected detent index (sheets only).
+    pub selected: u8,
+    /// (kind, value): 0 medium, 1 large, 2 fixed height in logical points.
+    pub detents: Vec<(u8, f32)>,
+}
+impl ModalOptions {
+    pub const GRABBER: u8 = 1;
+    pub const DISMISS_ON_DRAG: u8 = 2;
+    pub const CONFIRM_DISMISS: u8 = 4;
+    pub const ANIMATED: u8 = 8;
+    pub const PRESENTED: u8 = 16;
+    pub(crate) const FLAG_MASK: u8 = 31;
+    #[allow(dead_code)]
+    pub fn presented(&self) -> bool {
+        self.flags & Self::PRESENTED != 0
+    }
+    #[allow(dead_code)]
+    pub fn has(&self, flag: u8) -> bool {
+        self.flags & flag != 0
+    }
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct BottomNavigation {
@@ -326,6 +418,43 @@ pub struct TextRun {
     pub family: String,
     pub decoration: u8,
 }
+/// Accessibility semantics (opcode 50). All-zero/empty is the platform default.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Semantics {
+    pub role: u8,
+    pub heading: u8,
+    pub checked: u8,
+    pub expanded: u8,
+    pub flags: u8,
+    pub live: u8,
+    pub sort_key: f32,
+    pub label: std::sync::Arc<str>,
+    pub hint: std::sync::Arc<str>,
+    pub value: std::sync::Arc<str>,
+}
+impl Semantics {
+    pub const SELECTED: u8 = 1;
+    pub const DISABLED: u8 = 2;
+    pub const BUSY: u8 = 4;
+    pub const HIDDEN: u8 = 8;
+    pub const MERGE: u8 = 16;
+    pub const SORT_KEY: u8 = 32;
+    pub const MAX_ROLE: u8 = 15;
+    pub fn has(&self, flag: u8) -> bool {
+        self.flags & flag != 0
+    }
+}
+/// Accessibility actions (opcode 51): standard bits plus named custom actions.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct AccessibilityActions {
+    pub standard: u8,
+    pub custom: Vec<std::sync::Arc<str>>,
+}
+impl AccessibilityActions {
+    pub const ACTIVATE: u8 = 1;
+    pub const INCREMENT: u8 = 2;
+    pub const DECREMENT: u8 = 4;
+}
 #[derive(Debug)]
 pub(crate) enum Command<'a> {
     Create(u32, Kind),
@@ -369,6 +498,19 @@ pub(crate) enum Command<'a> {
     Gradient(u32, Option<Gradient>),
     NavigationTransition(u32, u8, f32, u8),
     PlatformView(u32, &'a str),
+    Semantics(u32, Semantics),
+    AccessibilityActions(u32, AccessibilityActions),
+    Announce(u32, bool, &'a str),
+    AccessibilityFocus(u32),
+    Modal(u32, ModalOptions),
+    BackInterception(u32, bool),
+    Gestures(u32, crate::gestures::Gestures),
+    Refresh(u32, crate::gestures::Refresh),
+    SwipeActions(u32, crate::gestures::SwipeActions),
+    NativeControl(crate::native_controls::ControlCommand<'a>),
+    /// Target 0 is the application base direction; nonzero targets set a node's flow.
+    LayoutDirection(u32, u8),
+    MirrorInRtl(u32, bool),
 }
 struct Reader<'a> {
     bytes: &'a [u8],
@@ -443,9 +585,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Command<'_>>> {
         return Err(Error::Wire("batch exceeds 16 MiB"));
     }
     let mut reader = Reader::new(bytes);
-    if reader.take(4)? != b"DNTV" || reader.u16()? != 1 || reader.u16()? != 16 {
-        return Err(Error::Wire("unsupported header"));
-    }
+    check_header(&mut reader)?;
     if reader.u32()? as usize != bytes.len() {
         return Err(Error::Wire("batch length mismatch"));
     }
@@ -479,6 +619,10 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Command<'_>>> {
                     14 => Kind::BottomNavigationBar,
                     15 => Kind::DesktopNavigation,
                     16 => Kind::PlatformView,
+                    17 => Kind::ModalHost,
+                    18 => Kind::Picker,
+                    19 => Kind::DatePicker,
+                    20 => Kind::WebView,
                     _ => return Err(Error::Wire("unknown node kind")),
                 };
                 Command::Create(id, kind)
@@ -1215,6 +1359,166 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Command<'_>>> {
                     return Err(Error::Wire("invalid platform view type"));
                 }
                 Command::PlatformView(id, name)
+            }
+            50 => {
+                let id = payload.id()?;
+                let fixed = payload.take(6)?;
+                let (role, heading, checked, expanded, flags, live) =
+                    (fixed[0], fixed[1], fixed[2], fixed[3], fixed[4], fixed[5]);
+                let sort_key = payload.finite()?;
+                if role > Semantics::MAX_ROLE
+                    || heading > 6
+                    || (heading != 0 && role != 2)
+                    || checked > 3
+                    || expanded > 2
+                    || flags & !63 != 0
+                    || live > 2
+                    || (flags & Semantics::SORT_KEY == 0 && sort_key != 0.)
+                {
+                    return Err(Error::Wire("invalid semantics"));
+                }
+                let mut text = || -> Result<std::sync::Arc<str>> {
+                    let len = payload.u32()? as usize;
+                    if len > 4096 {
+                        return Err(Error::Wire("semantic text too long"));
+                    }
+                    let value = std::str::from_utf8(payload.take(len)?)
+                        .map_err(|_| Error::Wire("invalid UTF-8"))?;
+                    if value.contains('\0') {
+                        return Err(Error::Wire("semantic text contains NUL"));
+                    }
+                    Ok(std::sync::Arc::from(value))
+                };
+                let (label, hint, value) = (text()?, text()?, text()?);
+                Command::Semantics(
+                    id,
+                    Semantics {
+                        role,
+                        heading,
+                        checked,
+                        expanded,
+                        flags,
+                        live,
+                        sort_key,
+                        label,
+                        hint,
+                        value,
+                    },
+                )
+            }
+            51 => {
+                let id = payload.id()?;
+                let standard = payload.u8()?;
+                let count = payload.u8()? as usize;
+                if standard & !7 != 0 || count > 32 {
+                    return Err(Error::Wire("invalid accessibility actions"));
+                }
+                let mut custom: Vec<std::sync::Arc<str>> = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let len = payload.u32()? as usize;
+                    if len > 256 {
+                        return Err(Error::Wire("accessibility action name too long"));
+                    }
+                    let name = std::str::from_utf8(payload.take(len)?)
+                        .map_err(|_| Error::Wire("invalid UTF-8"))?;
+                    if name.trim().is_empty()
+                        || name.contains('\0')
+                        || custom.iter().any(|known| known.as_ref() == name)
+                    {
+                        return Err(Error::Wire("invalid accessibility action name"));
+                    }
+                    custom.push(std::sync::Arc::from(name));
+                }
+                Command::AccessibilityActions(id, AccessibilityActions { standard, custom })
+            }
+            52 => {
+                let id = payload.u32()?;
+                let priority = payload.u8()?;
+                let len = payload.u32()? as usize;
+                let text = std::str::from_utf8(payload.take(len)?)
+                    .map_err(|_| Error::Wire("invalid UTF-8"))?;
+                if priority > 1 || len > 4096 || text.trim().is_empty() || text.contains('\0') {
+                    return Err(Error::Wire("invalid announcement"));
+                }
+                Command::Announce(id, priority == 1, text)
+            }
+            53 => Command::AccessibilityFocus(payload.id()?),
+            55 => {
+                let id = payload.id()?;
+                let style = payload.u8()?;
+                let flags = payload.u8()?;
+                let selected = payload.u8()?;
+                let count = payload.u8()? as usize;
+                if style > 1 || flags & !ModalOptions::FLAG_MASK != 0 || count > 8 {
+                    return Err(Error::Wire("invalid modal options"));
+                }
+                let mut detents = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let kind = payload.u8()?;
+                    let value = payload.finite()?;
+                    let valid = match kind {
+                        0 | 1 => value == 0.,
+                        2 => value > 0. && value <= 100_000.,
+                        _ => false,
+                    };
+                    if !valid {
+                        return Err(Error::Wire("invalid sheet detent"));
+                    }
+                    detents.push((kind, value));
+                }
+                if (style == 0 && (count != 0 || selected != 0))
+                    || (style == 1 && (count == 0 || selected as usize >= count))
+                {
+                    return Err(Error::Wire("invalid modal detents"));
+                }
+                Command::Modal(
+                    id,
+                    ModalOptions {
+                        style,
+                        flags,
+                        selected,
+                        detents,
+                    },
+                )
+            }
+            56 => {
+                let id = payload.id()?;
+                let intercept = match payload.u8()? {
+                    0 => false,
+                    1 => true,
+                    _ => return Err(Error::Wire("invalid back interception")),
+                };
+                Command::BackInterception(id, intercept)
+            }
+            60..=62 => {
+                let bytes = payload.take(payload_len)?;
+                match crate::gestures::parse(opcode, bytes)? {
+                    (id, crate::gestures::Payload::Gestures(value)) => Command::Gestures(id, value),
+                    (id, crate::gestures::Payload::Refresh(value)) => Command::Refresh(id, value),
+                    (id, crate::gestures::Payload::SwipeActions(value)) => {
+                        Command::SwipeActions(id, value)
+                    }
+                }
+            }
+            65..=73 => Command::NativeControl(crate::native_controls::parse(
+                opcode,
+                payload.take(payload_len)?,
+            )?),
+            75 => {
+                let target = payload.u32()?;
+                let direction = payload.u8()?;
+                if direction > 2 {
+                    return Err(Error::Wire("invalid layout direction"));
+                }
+                Command::LayoutDirection(target, direction)
+            }
+            76 => {
+                let id = payload.id()?;
+                let mirror = payload.u8()?;
+                if mirror > 1 {
+                    return Err(Error::Wire("invalid RTL mirroring flag"));
+                }
+                Command::MirrorInRtl(id, mirror != 0)
             }
             _ => return Err(Error::Wire("unknown opcode")),
         };

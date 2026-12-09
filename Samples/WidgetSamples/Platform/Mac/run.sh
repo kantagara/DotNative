@@ -9,7 +9,7 @@ python3 - "$out" <<'PY'
 import pathlib,plistlib,sys
 out=pathlib.Path(sys.argv[1])
 args=['"'+str(p)+'"' for p in sorted((out/'native/link-inputs').iterdir())]
-args += ['-framework','AppKit','-framework','QuartzCore','-framework','CoreText','-framework','CoreGraphics','-framework','Foundation','-framework','Security','-framework','GSS','-licucore','-lc++']
+args += ['-framework','AppKit','-framework','QuartzCore','-framework','CoreText','-framework','WebKit','-framework','CoreGraphics','-framework','Foundation','-framework','Security','-framework','GSS','-licucore','-lc++']
 args.append((out/'native/plugins.link.rsp').read_text())
 (out/'link.rsp').write_text('\n'.join(args))
 with (out/'WidgetSamples.app/Contents/Info.plist').open('wb') as f:

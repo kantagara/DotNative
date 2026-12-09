@@ -2,7 +2,7 @@
 
 Declarative C# UI backed by native platform controls, with a Rust/Taffy layout core.
 
-**Early beta (`0.1.0-beta.1`), licensed under MIT.** The same C# component and state API
+**Early developer preview, licensed under MIT.** The same C# component and state API
 runs on macOS, iOS, Android, Windows and Linux. Platform and plugin coverage is
 uneven; each package documents its supported native implementations.
 
@@ -35,7 +35,7 @@ published to NuGet.org.
 ```sh
 # Build the tool package from this checkout:
 dotnet pack tools/DotNative.Cli -c Release -o artifacts/cli-feed
-dotnet tool install --global DotNative.Cli --version 0.1.0-beta.1 \
+dotnet tool install --global DotNative.Cli --version 0.1.0-preview.10 \
   --add-source artifacts/cli-feed
 # These commands also work outside the framework checkout:
 dotnative devices
@@ -75,6 +75,15 @@ They are not included or supported in this release. Signed store distribution,
 full showcase parity and real-device/two-account journeys need separate validation.
 
 ## What is here
+
+An optional whole-application SkiaSharp renderer is being developed in a separate
+[experimental backend](docs/skia-renderer.md). A macOS comparison runs the original
+FaliNamIgrac login through native controls and Skia, sharing components, state and
+Taffy layout. Mobile Skia hosts now run on iOS (Metal) and Android (OpenGL ES)
+with system text input and an accessibility bridge. Physical-device and release
+validation remain in progress. Choose with `--renderer native|skia`; mobile Skia
+currently uses `--runtime managed`.
+Native remains the default.
 
 - Reactive `State<T>`, keyed native identity, scoped themes and .NET DI.
 - Layout, scrolling, forms, navigation, configurable transitions and styling.
@@ -130,16 +139,21 @@ for large or growing collections.
 
 ## Build and test
 
-Install .NET SDKs 9 and 10, and Rust 1.94.0. Native builds additionally need the
-platform tools listed in the quickstart.
+Install the .NET 10 SDK pinned by `global.json` (10.0.405 or a newer 10.0
+feature band) plus the .NET 9 runtime; `rust-toolchain.toml` pins Rust 1.94.0 and
+rustup installs it on first use. Native builds additionally need the platform tools
+listed in the quickstart.
 
 ```sh
 bash scripts/check-core.sh
 ```
 
-[Core CI](https://github.com/kantagara/DotNative/actions/workflows/ci.yml) and
+[CI](https://github.com/kantagara/DotNative/actions/workflows/ci.yml) runs on every
+pull request and push to `main`: Linux core checks always, macOS/iOS, Android and
+Windows jobs only when their paths change. The experimental
 [desktop CI](https://github.com/kantagara/DotNative/actions/workflows/desktop.yml)
-are manually triggered and cover different native paths. Run development checks locally; hosted runners are opt-in. Passing unit tests does not establish device performance.
+stays manual. Releases are described in [CI and releases](docs/release.md). Passing
+unit tests does not establish device performance.
 The manual desktop-preview workflow builds downloadable NativeAOT demo archives;
 these are development artifacts, not signed installers.
 

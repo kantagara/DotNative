@@ -42,13 +42,25 @@ internal static class PluginTests
             ["values"] = new object?[] { null, true, false, long.MinValue, long.MaxValue },
         };
         var compact = PluginArgs.Create(
-            ("name", values["name"]), ("bytes", values["bytes"]), ("values", values["values"]));
+            ("name", values["name"]),
+            ("bytes", values["bytes"]),
+            ("values", values["values"])
+        );
         Check(PluginCodec.Encode(compact).SequenceEqual(PluginCodec.Encode(values)));
-        Check(PluginCodec.Encode(PluginArgs.Create()).SequenceEqual(
-            PluginCodec.Encode(new Dictionary<string, object?>())));
+        Check(
+            PluginCodec
+                .Encode(PluginArgs.Create())
+                .SequenceEqual(PluginCodec.Encode(new Dictionary<string, object?>()))
+        );
         var duplicateRejected = false;
-        try { PluginArgs.Create(("key", "a"), ("key", "b")); }
-        catch (ArgumentException) { duplicateRejected = true; }
+        try
+        {
+            PluginArgs.Create(("key", "a"), ("key", "b"));
+        }
+        catch (ArgumentException)
+        {
+            duplicateRejected = true;
+        }
         Check(duplicateRejected);
         var decoded = (Dictionary<string, object?>)PluginCodec.Decode(PluginCodec.Encode(values))!;
         Check(Equals(decoded["name"], values["name"]));

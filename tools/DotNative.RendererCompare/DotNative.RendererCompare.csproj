@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Samples/FaliNamIgrac/FaliNamIgrac.csproj" />
+    <ProjectReference Include="../../src/DotNative.Skia/DotNative.Skia.csproj" />
+    <Compile Include="../../tests/FaliNamIgrac.Tests/AccountChatFixtures.cs" Link="AccountChatFixtures.cs" />
+    <Compile Include="../../tests/FaliNamIgrac.Tests/ApplicationPreview.cs" Link="ApplicationPreview.cs" />
+    <Compile Include="../../tests/FaliNamIgrac.Tests/Fixtures.cs" Link="Fixtures.cs" />
+    <None
+      Include="../../native/skia-layout/target/debug/libdotnative_skia_layout.dylib"
+      Link="libdotnative_skia_layout.dylib"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <None
+      Include="../../native/core/target/debug/libcore.dylib"
+      Link="libcore.dylib"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <None
+      Include="../../artifacts/libdotnative_compare.dylib"
+      Link="libdotnative_compare.dylib"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+  </ItemGroup>
+</Project>

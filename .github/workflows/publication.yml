@@ -2,18 +2,38 @@ name: Publication source checks
 on:
   workflow_dispatch:
   pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   secrets:
-    runs-on: macos-14
+    if: >-
+      vars.DOTNATIVE_SELF_HOSTED != 'true' || github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'ubuntu-24.04' }}
     timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # sha256 of gitleaks_8.30.1_linux_x64.tar.gz from the release checksums file.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install secret scanner
-        run: brew install gitleaks
+      # A self-hosted runner uses its own gitleaks (brew install gitleaks).
+      - name: Install pinned, checksum-verified secret scanner
+        if: vars.DOTNATIVE_SELF_HOSTED != 'true'
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/gitleaks" gitleaks
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
       - name: Scan publication history and tracked contents
-        run: bash scripts/check-publication-secrets.sh
+        run: bash scripts/ci/jobs/secrets.sh

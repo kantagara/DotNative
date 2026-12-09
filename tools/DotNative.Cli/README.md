@@ -9,9 +9,10 @@ Build and install from a local feed:
 
 ```sh
 dotnet pack tools/DotNative.Cli -c Release -o artifacts/cli-feed
-dotnet tool install --global DotNative.Cli --version 0.1.0-beta.1 \
+dotnet tool install --global DotNative.Cli --version 0.1.0-preview.10 \
   --add-source artifacts/cli-feed
 dotnative --help
+dotnative doctor
 dotnative devices
 dotnative plugin new --name Acme.Device --output ./Acme.Device
 ```
@@ -31,6 +32,43 @@ Commands retain their existing platform coverage and experimental limitations.
 Installation requires the platform workloads and native toolchains for the target.
 Running inside a DotNative checkout uses that
 checkout's SDK sources, supporting framework development.
+
+## Commands, help and diagnostics
+
+`dotnative --help` lists the commands; `dotnative <command> --help` shows each
+command's arguments, options and examples. Unknown, duplicated or incomplete
+options fail with exit code 2 and a suggestion (`Unknown option '--bindigns' for
+'run'. Did you mean --bindings?`). Options accept `--name value` or `--name=value`.
+When a build tool fails, the error shows its complete command line with password,
+token, secret and URL credentials redacted.
+
+`dotnative doctor [ios|android|mac|windows|linux|all]` checks the .NET SDKs (and
+`global.json`), .NET workloads, Rust and its cross targets, Xcode, command-line
+tools and simulators, the Android SDK/NDK/JDK/adb devices, MSVC and the Windows
+SDK, or GTK 4. Each problem includes a fix command. Errors (`✗`) block builds and
+make the exit code 1; warnings (`!`) only affect some modes, such as a missing
+workload that hot reload does not need. `--json` writes a machine-readable report.
+
+## Xcode compatibility
+
+Apple `--bindings` and `publish` builds resolve the toolchain before compiling.
+The CLI reads the Xcode version the installed .NET Apple SDK pack was built for
+(`_RecommendedXcodeVersion` in the pack's `Microsoft.<platform>.Sdk.Versions.props`)
+and compares it with the selected Xcode (`xcode-select -p`/`DEVELOPER_DIR`) and the
+installed ones (Spotlight and `/Applications/Xcode*.app`):
+
+| Found | Result |
+| --- | --- |
+| Same major.minor | Used for this build via `DEVELOPER_DIR`; `xcode-select` is untouched |
+| Only newer | Builds with `-p:ValidateXcodeVersion=false` and one warning with fixes |
+| Only older / none | Fails before compiling, naming the Xcode to install |
+
+Release publishing and `--strict-xcode` require the exact version. Choose an Xcode
+with `--xcode <path>`, `DOTNATIVE_XCODE` or `<DotNativeXcode>`; make strictness the
+project default with `<DotNativeStrictXcode>true</DotNativeStrictXcode>` or
+`DOTNATIVE_STRICT_XCODE=1`. Detection runs once per invocation. A missing workload
+is reported with the exact install command, using `sudo` only when the .NET
+directory is not writable, plus a user-owned SDK alternative passed with `--dotnet`.
 
 ## Application runtime
 
@@ -182,3 +220,28 @@ commit. Existing checkouts must match the resolved version; local changes are pr
 Missing tags and mismatched existing checkouts stop restoration rather than silently
 switching dependency versions. GitHub release `.nupkg` assets are separate from this
 source-tag restoration workflow.
+
+## UI renderer choice
+
+Run `dotnative renderers` for the current choices and availability:
+
+- **DotNative Native** uses platform controls and is the default.
+- **DotNative Skia** draws the same component tree through SkiaSharp. It is currently
+  a private experimental renderer with a macOS sample comparison; application hosts
+  for `run`, mobile accessibility and embedded native plugin views are not ready.
+
+Store the default in the app project:
+
+```xml
+<DotNativeRenderer>native</DotNativeRenderer>
+```
+
+Override it for one invocation with `--renderer native|skia`, for example
+`dotnative run ios --bindings --project MyApp --renderer native`.
+Imports and MSBuild conditions participate in project selection. Unsupported Skia
+hosts fail before building; they never silently fall back to native.
+`--runtime managed|nativeaot` controls .NET execution separately.
+
+New projects expose the same choice through
+`dotnet new dotnative -n MyApp --renderer native|skia` (default: native). Choosing Skia
+records intent; it does not bypass the current host availability checks.

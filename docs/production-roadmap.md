@@ -78,11 +78,12 @@ Acceptance checks:
 
 ## Continuous verification
 
-Core CI runs C# tests, Rust tests, formatting and template drift checks. It does
-not replace device tests, native runner smoke tests or store distribution tests.
+Core CI runs C# tests, Rust tests, formatting, template drift, version-copy,
+NuGet audit and cargo-deny checks, plus build-only iOS Simulator and Android builds
+of the template-parity sample when mobile paths change. It does not replace device tests, native runner smoke tests or store distribution tests.
 The first two milestones must be exercised by an actual stateful multi-screen
 sample generated from the template, not only by isolated unit tests.
 
 ## Local validation
 
-Run `bash scripts/check-core.sh` locally for formatting, managed/CLI tests, Rust tests and template/sample parity. Native UI and performance journeys run locally on the matching OS/device using `tests/native` and `benchmarks`; retain their raw logs. GitHub validation workflows are manual (`workflow_dispatch`) to avoid spending hosted-runner minutes on every push and PR. Do not dispatch them without an explicit request.
+Run `bash scripts/check-core.sh` locally for formatting, managed/CLI tests, Rust tests and template/sample parity. Native UI and performance journeys run locally on the matching OS/device using `tests/native` and `benchmarks`; retain their raw logs. `.github/workflows/ci.yml` runs on pull requests and pushes to `main` with path filters, so macOS, iOS, Android and Windows minutes are spent only when native, Apple, Android or desktop paths change; the experimental desktop and preview-archive workflows remain manual (`workflow_dispatch`). See [CI and releases](release.md).

@@ -19,6 +19,16 @@ internal sealed class ElementResolver(Action schedule)
         internal bool Mounted;
         internal int Height;
 
+        // ErrorBoundary occurrences only. Error survives commits until the
+        // boundary is reset (generation changes) or replaced by another instance.
+        internal Exception? Error;
+        internal int ErrorGeneration;
+        internal bool ShowingFallback;
+
+        // Candidate boundary -> committed occurrence of the same instance. Cleared
+        // on commit so committed entries never retain older generations.
+        internal Entry? Committed;
+
         // The callback must target this mounted occurrence, not merely its
         // Component instance: one instance can appear in separate tree scopes.
         internal void Changed()
@@ -35,6 +45,7 @@ internal sealed class ElementResolver(Action schedule)
     private readonly List<Entry> _created = [];
     private readonly List<Entry> _replaced = [];
     private readonly List<Entry> _removed = [];
+    private readonly List<(ErrorBoundary Boundary, Exception Error)> _caught = [];
     private readonly HashSet<Element> _path = new(ReferenceEqualityComparer.Instance);
     private bool _force;
     internal int Visited { get; private set; }
@@ -44,6 +55,7 @@ internal sealed class ElementResolver(Action schedule)
         _created.Clear();
         _replaced.Clear();
         _removed.Clear();
+        _caught.Clear();
         _path.Clear();
         _force = force;
         Visited = 0;
@@ -94,6 +106,8 @@ internal sealed class ElementResolver(Action schedule)
                 next.Children = [Visit(next.Built!, SingleChild(old), context, depth + 1)];
                 next.Node = next.Children[0].Node;
             }
+            else if (element is ErrorBoundary boundary)
+                VisitBoundary(boundary, next, old, sameSource, context, depth);
             else if (element is IContextScope scope)
             {
                 next.Children =
@@ -195,6 +209,66 @@ internal sealed class ElementResolver(Action schedule)
         }
     }
 
+    private void VisitBoundary(
+        ErrorBoundary boundary,
+        Entry next,
+        Entry? old,
+        bool sameSource,
+        BuildContext context,
+        int depth
+    )
+    {
+        // Subscribes this occurrence to Reset.
+        int generation = boundary.Generation;
+        if (sameSource)
+            next.Committed = old;
+        bool oldFallback = old is { ShowingFallback: true };
+        var hint = SingleChild(old);
+        Exception? error = null;
+        if (sameSource && old!.Error is { } kept && old.ErrorGeneration == generation)
+            error = kept;
+        else
+        {
+            int created = _created.Count,
+                replaced = _replaced.Count,
+                removed = _removed.Count,
+                caught = _caught.Count;
+            try
+            {
+                next.Children =
+                [
+                    Visit(boundary.Child, oldFallback ? null : hint, context, depth + 1),
+                ];
+                if (oldFallback && hint is not null)
+                    _removed.Add(hint);
+            }
+            catch (Exception failure) when (failure is not OutOfMemoryException)
+            {
+                // Discard the failed candidate branch. Nested Visit frames have
+                // already restored BuildScope and the cycle path.
+                _created.RemoveRange(created, _created.Count - created);
+                _replaced.RemoveRange(replaced, _replaced.Count - replaced);
+                _removed.RemoveRange(removed, _removed.Count - removed);
+                _caught.RemoveRange(caught, _caught.Count - caught);
+                _caught.Add((boundary, failure));
+                error = failure;
+            }
+        }
+        if (error is not null)
+        {
+            if (!oldFallback && hint is not null)
+                _removed.Add(hint);
+            next.Error = error;
+            next.ErrorGeneration = generation;
+            next.ShowingFallback = true;
+            var fallback =
+                boundary.Fallback(error)
+                ?? throw new InvalidOperationException("ErrorBoundary fallback returned null.");
+            next.Children = [Visit(fallback, oldFallback ? hint : null, context, depth + 1)];
+        }
+        next.Node = next.Children[0].Node;
+    }
+
     private Entry? SingleChild(Entry? old)
     {
         if (old is null || old.Children.Length == 0)
@@ -204,8 +278,10 @@ internal sealed class ElementResolver(Action schedule)
         return old.Children[0];
     }
 
-    internal void Commit()
+    // Returns boundary captures that became visible in this transaction.
+    internal (ErrorBoundary Boundary, Exception Error)[] Commit()
     {
+        var caught = _caught.ToArray();
         foreach (var removed in _removed)
             Unmount(removed);
         foreach (var replaced in _replaced)
@@ -213,12 +289,14 @@ internal sealed class ElementResolver(Action schedule)
         foreach (var entry in _created)
         {
             entry.Mounted = true;
+            entry.Committed = null;
             foreach (var child in entry.Children)
                 child.Parent = entry;
             foreach (var read in entry.Reads)
                 read.Subscribe(entry.Changed);
         }
         Clear();
+        return caught;
     }
 
     internal void Clear()
@@ -226,6 +304,7 @@ internal sealed class ElementResolver(Action schedule)
         _created.Clear();
         _replaced.Clear();
         _removed.Clear();
+        _caught.Clear();
     }
 
     internal static void Unmount(Entry entry)

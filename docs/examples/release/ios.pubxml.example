@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <CodesignKey>Apple Distribution: YOUR NAME (TEAMID)</CodesignKey>
+    <CodesignProvision>YOUR DISTRIBUTION PROFILE NAME</CodesignProvision>
+    <CodesignEntitlements>../signing/App.Release.entitlements</CodesignEntitlements>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+  </PropertyGroup>
+</Project>

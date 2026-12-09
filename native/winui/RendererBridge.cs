@@ -113,6 +113,21 @@ public static unsafe partial class WinUIBridge
         internal (float Offset, Windows.UI.Color Color)[] Stops = [];
         internal byte[] BackgroundImage = [], BorderSvg = [];
         internal string ViewType = "";
+        internal Windows.UI.Color? Tint, PlaceholderColor;
+        internal Windows.UI.Color ShadowColor;
+        internal float ShadowBlur, ShadowX, ShadowY;
+        internal int TabSelected;
+        internal (uint Icon, string Label)[] Tabs = [];
+        internal int AccRole,
+            AccHeading,
+            AccChecked,
+            AccExpanded,
+            AccFlags,
+            AccLive;
+        internal float AccSortKey;
+        internal string AccLabel = "",
+            AccHint = "",
+            AccValue = "";
 
         internal static PresentationNode Read(BinaryReader r)
         {
@@ -225,7 +240,71 @@ public static unsafe partial class WinUIBridge
             n.Corners = Enumerable.Range(0, 4).Select(_ => r.ReadSingle()).ToArray();
             n.BorderSvg = Bytes(r);
             n.ViewType = TextValue(r);
+            n.Tint = OptionalColor(r);
+            n.PlaceholderColor = OptionalColor(r);
+            n.ShadowColor = Color(r);
+            n.ShadowBlur = r.ReadSingle();
+            n.ShadowX = r.ReadSingle();
+            n.ShadowY = r.ReadSingle();
+            n.TabSelected = r.ReadInt32();
+            n.Tabs = Enumerable.Range(0, r.ReadInt32()).Select(_ => (r.ReadUInt32(), TextValue(r))).ToArray();
+            n.AccRole = r.ReadInt32();
+            n.AccHeading = r.ReadInt32();
+            n.AccChecked = r.ReadInt32();
+            n.AccExpanded = r.ReadInt32();
+            n.AccFlags = r.ReadInt32();
+            n.AccLive = r.ReadInt32();
+            n.AccSortKey = r.ReadSingle();
+            n.AccLabel = TextValue(r);
+            n.AccHint = TextValue(r);
+            n.AccValue = TextValue(r);
             return n;
+        }
+    }
+
+    private static Windows.UI.Color? OptionalColor(BinaryReader r)
+    {
+        bool present = r.ReadUInt32() != 0;
+        var color = Color(r);
+        return present ? color : null;
+    }
+
+    // Mirrors native/core/src/platform/desktop/text_echo.rs. A controlled field
+    // echoes each edit through managed state; when typing outruns that round-trip,
+    // an older echo must not overwrite newer native text (lost keystrokes, caret
+    // jumps). Writes are also deferred while an IME composition is active.
+    private sealed class TextEcho
+    {
+        private const int MaxPending = 32;
+        private readonly List<string> _pending = new();
+        internal bool Composing;
+
+        internal void Emitted(string text)
+        {
+            if (_pending.Count > 0 && _pending[^1] == text)
+                return;
+            if (_pending.Count == MaxPending)
+                _pending.RemoveAt(0);
+            _pending.Add(text);
+        }
+
+        internal bool ShouldApply(string current, string incoming)
+        {
+            if (incoming == current)
+            {
+                _pending.Clear();
+                return false;
+            }
+            if (Composing)
+                return false;
+            int index = _pending.IndexOf(incoming);
+            if (index >= 0 && index + 1 < _pending.Count)
+            {
+                _pending.RemoveRange(0, index + 1);
+                return false;
+            }
+            _pending.Clear();
+            return true;
         }
     }
 
@@ -277,6 +356,9 @@ public static unsafe partial class WinUIBridge
         internal uint FocusRevision,
             ScrollRevision;
         internal (uint, double, double)? LastScroll;
+        private readonly TextEcho _echo = new();
+        private Border? _tintHost;
+        private LoadedImageSurface? _tintSurface;
 
         internal Element(PresentationNode node, Renderer? owner)
         {
@@ -284,10 +366,10 @@ public static unsafe partial class WinUIBridge
             if (node.Kind == 15)
                 Root = (Border)Microsoft.UI.Xaml.Markup.XamlReader.Load(
                     "<Border xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" Background=\"{ThemeResource ApplicationPageBackgroundThemeBrush}\" />");
-            Children = node.Kind is 1 or 4 or 10 or 11 or 15 ? new Canvas() : null;
+            Children = node.Kind is 1 or 4 or 10 or 11 or 15 or 17 ? new Canvas() : null;
             Content = node.Kind switch
             {
-                1 or 10 or 11 => Children!,
+                1 or 10 or 11 or 17 => Children!,
                 2 => new TextBlock(),
                 3 => new Button(),
                 4 => new ScrollViewer
@@ -305,7 +387,11 @@ public static unsafe partial class WinUIBridge
                 9 => new FontIcon(),
                 12 => new RadioButton(),
                 16 => new Border(),
+                // Picker, DatePicker and WebView have no WinUI backend yet: empty slots.
+                18 or 19 or 20 => new Border(),
                 13 => new StackPanel { Orientation = Orientation.Horizontal },
+                // WinUI has no bottom tab bar; an equal-width row of flat buttons.
+                14 => new Grid(),
                 15 => new NavigationView
                 {
                     Content = Children,
@@ -353,7 +439,15 @@ public static unsafe partial class WinUIBridge
                     b.Click += (_, _) => Emit(1);
                     break;
                 case TextBox t:
-                    t.TextChanged += (_, _) => Emit(2, 0, t.Text);
+                    t.TextChanged += (_, _) =>
+                    {
+                        if (Active && !owner.Updating)
+                            _echo.Emitted(t.Text);
+                        Emit(2, 0, t.Text);
+                    };
+                    t.TextCompositionStarted += (_, _) => _echo.Composing = true;
+                    t.TextCompositionEnded += (_, _) => _echo.Composing = false;
+                    t.LostFocus += (_, _) => _echo.Composing = false;
                     t.KeyDown += (_, e) =>
                     {
                         if (e.Key == Windows.System.VirtualKey.Enter && !t.AcceptsReturn)
@@ -361,7 +455,12 @@ public static unsafe partial class WinUIBridge
                     };
                     break;
                 case PasswordBox p:
-                    p.PasswordChanged += (_, _) => Emit(2, 0, p.Password);
+                    p.PasswordChanged += (_, _) =>
+                    {
+                        if (Active && !owner.Updating)
+                            _echo.Emitted(p.Password);
+                        Emit(2, 0, p.Password);
+                    };
                     p.KeyDown += (_, e) =>
                     {
                         if (e.Key == Windows.System.VirtualKey.Enter)
@@ -499,6 +598,214 @@ public static unsafe partial class WinUIBridge
             return _layers;
         }
 
+        private static void ApplyAccessibility(FrameworkElement element, PresentationNode n)
+        {
+            if (n.AccLabel.Length != 0)
+                AutomationProperties.SetName(element, n.AccLabel);
+            else
+                element.ClearValue(AutomationProperties.NameProperty);
+            if (n.AccHint.Length != 0)
+                AutomationProperties.SetHelpText(element, n.AccHint);
+            else
+                element.ClearValue(AutomationProperties.HelpTextProperty);
+            var status = n.AccValue;
+            if ((n.AccFlags & 1) != 0)
+                status = status.Length == 0 ? "Selected" : status + "; Selected";
+            if (status.Length != 0)
+                AutomationProperties.SetItemStatus(element, status);
+            else
+                element.ClearValue(AutomationProperties.ItemStatusProperty);
+            AutomationProperties.SetHeadingLevel(
+                element,
+                n.AccHeading switch
+                {
+                    1 => AutomationHeadingLevel.Level1,
+                    2 => AutomationHeadingLevel.Level2,
+                    3 => AutomationHeadingLevel.Level3,
+                    4 => AutomationHeadingLevel.Level4,
+                    5 => AutomationHeadingLevel.Level5,
+                    6 => AutomationHeadingLevel.Level6,
+                    _ => AutomationHeadingLevel.None,
+                }
+            );
+            AutomationProperties.SetAccessibilityView(
+                element,
+                (n.AccFlags & 8) != 0 ? AccessibilityView.Raw : AccessibilityView.Content
+            );
+            AutomationProperties.SetLiveSetting(
+                element,
+                n.AccLive == 2 ? AutomationLiveSetting.Assertive
+                    : n.AccLive == 1 ? AutomationLiveSetting.Polite
+                    : AutomationLiveSetting.Off
+            );
+            var controlType = n.AccRole switch
+            {
+                1 => "button",
+                2 => "heading",
+                3 => "link",
+                4 => "image",
+                5 => "text",
+                6 => "checkbox",
+                7 => "switch",
+                8 => "radio button",
+                9 => "slider",
+                10 => "tab",
+                11 => "list",
+                12 => "list item",
+                13 => "progress bar",
+                14 => "alert",
+                _ => "",
+            };
+            if (controlType.Length != 0)
+                AutomationProperties.SetLocalizedControlType(element, controlType);
+            else
+                element.ClearValue(AutomationProperties.LocalizedControlTypeProperty);
+        }
+
+        // ThemeShadow is WinUI's native elevation shadow: it follows rounded
+        // corners but has a system color/offset. Blur maps to Z elevation.
+        private void ApplyShadow(PresentationNode n)
+        {
+            if (n.ShadowColor.A == 0)
+            {
+                if (Root.Shadow != null)
+                {
+                    Root.Shadow = null;
+                    Root.Translation = Vector3.Zero;
+                }
+                return;
+            }
+            Root.Shadow ??= new ThemeShadow();
+            float elevation = Math.Clamp(n.ShadowBlur * 2 + Math.Max(Math.Abs(n.ShadowX), Math.Abs(n.ShadowY)), 1, 64);
+            Root.Translation = new Vector3(0, 0, elevation);
+        }
+
+        // Image tint: a composition mask brush paints the tint color through the
+        // bitmap's alpha (same result as the Apple/GTK template rendering). The
+        // XAML Image stays in the tree, transparent, for layout and hit testing.
+        private void ApplyTint(Image image, PresentationNode n, PresentationNode prior)
+        {
+            if (n.Tint is not { } tint || n.Image.Length == 0)
+            {
+                if (_tintHost != null)
+                {
+                    ElementCompositionPreview.SetElementChildVisual(_tintHost, null);
+                    _tintHost.Visibility = Visibility.Collapsed;
+                }
+                _tintSurface?.Dispose();
+                _tintSurface = null;
+                image.Opacity = 1;
+                return;
+            }
+            bool sameImage = _tintSurface != null && prior.Image.AsSpan().SequenceEqual(n.Image);
+            if (_tintHost is { Visibility: Visibility.Visible } && sameImage
+                && prior.Tint == n.Tint && prior.Fit == n.Fit)
+                return;
+            if (_tintHost is null)
+            {
+                _tintHost = new Border { IsHitTestVisible = false };
+                Layers().Children.Add(_tintHost);
+            }
+            _tintHost.Visibility = Visibility.Visible;
+            image.Opacity = 0;
+            if (!sameImage)
+            {
+                _tintSurface?.Dispose();
+                // LoadedImageSurface decodes asynchronously; it owns the stream.
+                _tintSurface = LoadedImageSurface.StartLoadFromStream(
+                    new MemoryStream(n.Image).AsRandomAccessStream());
+            }
+            var compositor = ElementCompositionPreview.GetElementVisual(_tintHost).Compositor;
+            var surface = compositor.CreateSurfaceBrush(_tintSurface);
+            surface.Stretch = n.Fit switch
+            {
+                1 => Microsoft.UI.Composition.CompositionStretch.UniformToFill,
+                2 => Microsoft.UI.Composition.CompositionStretch.Fill,
+                3 => Microsoft.UI.Composition.CompositionStretch.None,
+                _ => Microsoft.UI.Composition.CompositionStretch.Uniform,
+            };
+            var mask = compositor.CreateMaskBrush();
+            mask.Source = compositor.CreateColorBrush(tint);
+            mask.Mask = surface;
+            var sprite = compositor.CreateSpriteVisual();
+            sprite.Brush = mask;
+            sprite.RelativeSizeAdjustment = Vector2.One;
+            ElementCompositionPreview.SetElementChildVisual(_tintHost, sprite);
+        }
+
+        // TextInputOptions keyboard/autofill/action hints (wire order:
+        // keyboard, action, capitalization, autofill, flags). Hints, not validation.
+        private static Microsoft.UI.Xaml.Input.InputScopeNameValue InputScopeFor(PresentationNode n)
+        {
+            return (n.Input[0], n.Input[3], n.Input[1]) switch
+            {
+                (1, _, _) or (_, 4, _) => Microsoft.UI.Xaml.Input.InputScopeNameValue.EmailSmtpAddress,
+                (2 or 3, _, _) => Microsoft.UI.Xaml.Input.InputScopeNameValue.Number,
+                (4, _, _) => Microsoft.UI.Xaml.Input.InputScopeNameValue.TelephoneNumber,
+                (5, _, _) => Microsoft.UI.Xaml.Input.InputScopeNameValue.Url,
+                (_, 5, _) => Microsoft.UI.Xaml.Input.InputScopeNameValue.NumericPin,
+                (_, _, 3) => Microsoft.UI.Xaml.Input.InputScopeNameValue.Search,
+                _ => Microsoft.UI.Xaml.Input.InputScopeNameValue.Default,
+            };
+        }
+
+        private static readonly string[] TabGlyphs = ["", "", "", "", ""];
+
+        private void ApplyTabs(Grid tabs, PresentationNode n, PresentationNode prior, Brush foreground, Renderer? owner)
+        {
+            if (tabs.Children.Count == n.Tabs.Length && prior.Tabs.SequenceEqual(n.Tabs)
+                && prior.TabSelected == n.TabSelected && prior.FontSize == n.FontSize)
+            {
+                foreach (var child in tabs.Children)
+                    if (child is Control control)
+                        control.Foreground = foreground;
+                return;
+            }
+            tabs.Children.Clear();
+            tabs.ColumnDefinitions.Clear();
+            for (int i = 0; i < n.Tabs.Length; i++)
+            {
+                var (icon, label) = n.Tabs[i];
+                bool selected = i == n.TabSelected;
+                tabs.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var content = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
+                content.Children.Add(new FontIcon
+                {
+                    Glyph = icon < TabGlyphs.Length ? TabGlyphs[icon] : "",
+                    FontSize = 20,
+                });
+                content.Children.Add(new TextBlock
+                {
+                    Text = label,
+                    FontSize = Math.Max(10, n.FontSize * 0.85),
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                });
+                var button = new Button
+                {
+                    Content = content,
+                    Foreground = foreground,
+                    Background = ColorBrush(Microsoft.UI.Colors.Transparent),
+                    BorderThickness = new Thickness(0),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                    Opacity = selected ? 1 : 0.6,
+                };
+                AutomationProperties.SetName(button, label);
+                if (selected)
+                    AutomationProperties.SetItemStatus(button, "Selected");
+                int index = i;
+                if (owner != null)
+                    button.Click += (_, _) =>
+                    {
+                        if (Active && !owner.Updating)
+                            owner.Emit(Node.Id, 3, index, "");
+                    };
+                Grid.SetColumn(button, i);
+                tabs.Children.Add(button);
+            }
+        }
+
         private void ApplyDecoration(PresentationNode n, PresentationNode prior, bool measuring)
         {
             if (n.GradientKind == 1)
@@ -512,8 +819,30 @@ public static unsafe partial class WinUIBridge
                     brush.GradientStops.Add(new GradientStop { Offset = stop.Offset, Color = stop.Color });
                 Root.Background = brush;
             }
+            else if (n.GradientKind is 2 or 3)
+            {
+                // Radial radius is relative to the shorter side (shared protocol).
+                // WinUI has no conic brush; the core warns once and it renders radial.
+                double width = Math.Max(1, n.Width), height = Math.Max(1, n.Height);
+                var center = new Point(n.GradientPoints[0] * width, n.GradientPoints[1] * height);
+                double radius = n.GradientKind == 2
+                    ? n.GradientPoints[2] * Math.Min(width, height)
+                    : Math.Max(width, height) / 2;
+                var brush = new RadialGradientBrush
+                {
+                    MappingMode = BrushMappingMode.Absolute,
+                    Center = center,
+                    GradientOrigin = center,
+                    RadiusX = Math.Max(0.001, radius),
+                    RadiusY = Math.Max(0.001, radius),
+                };
+                foreach (var stop in n.Stops)
+                    brush.GradientStops.Add(new GradientStop { Offset = stop.Offset, Color = stop.Color });
+                Root.Background = brush;
+            }
             if (measuring)
                 return;
+            ApplyShadow(n);
             if (n.BackgroundImage.Length > 0)
             {
                 if (_imageBackground is null)
@@ -594,6 +923,7 @@ public static unsafe partial class WinUIBridge
                 n.Flow == 2 ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             Root.Visibility = n.Visibility == 2 ? Visibility.Collapsed : Visibility.Visible;
             Root.IsHitTestVisible = n.Enabled;
+            ApplyAccessibility(Root, n);
             if (Root.RenderTransform is not CompositeTransform transform)
                 Root.RenderTransform = transform = new CompositeTransform();
             transform.TranslateX = n.Transform[0];
@@ -689,15 +1019,32 @@ public static unsafe partial class WinUIBridge
                     }
                     break;
                 case TextBox t:
-                    if (t.Text != n.Text)
+                    if (_echo.ShouldApply(t.Text, n.Text))
+                    {
+                        // Preserve the caret/selection across programmatic writes.
+                        int start = t.SelectionStart, length = t.SelectionLength;
                         t.Text = n.Text;
+                        start = Math.Clamp(start, 0, n.Text.Length);
+                        t.Select(start, Math.Clamp(length, 0, n.Text.Length - start));
+                    }
                     t.PlaceholderText = n.Placeholder;
+                    if (n.PlaceholderColor is { } hint)
+                        t.PlaceholderForeground = ColorBrush(hint);
+                    else
+                        t.ClearValue(TextBox.PlaceholderForegroundProperty);
+                    var scope = InputScopeFor(n);
+                    if (t.InputScope?.Names.FirstOrDefault()?.NameValue != scope)
+                        t.InputScope = new Microsoft.UI.Xaml.Input.InputScope
+                        {
+                            Names = { new Microsoft.UI.Xaml.Input.InputScopeName(scope) },
+                        };
                     t.AcceptsReturn = (n.Input[4] & 2) != 0;
                     t.TextWrapping = t.AcceptsReturn ? TextWrapping.Wrap : TextWrapping.NoWrap;
                     t.IsSpellCheckEnabled = (n.Input[4] & 4) != 0;
                     break;
                 case PasswordBox p:
-                    if (p.Password != n.Text)
+                    // PasswordBox exposes no caret API; skip stale echoes only.
+                    if (_echo.ShouldApply(p.Password, n.Text))
                         p.Password = n.Text;
                     p.PlaceholderText = n.Placeholder;
                     break;
@@ -714,13 +1061,8 @@ public static unsafe partial class WinUIBridge
                     s.Value = n.Value;
                     break;
                 case FontIcon icon:
-                    icon.Glyph = n.Text switch
-                    {
-                        "star" => "\uE734",
-                        "check" => "\uE73E",
-                        "info" => "\uE946",
-                        _ => n.Text,
-                    };
+                    // The core maps icon names (and unknown-name placeholders) to glyphs.
+                    icon.Glyph = n.Text;
                     icon.FontSize = n.FontSize;
                     icon.Foreground = foreground;
                     break;
@@ -744,6 +1086,11 @@ public static unsafe partial class WinUIBridge
                             image.Source = bitmap;
                         }
                     }
+                    if (!measuring)
+                        ApplyTint(image, n, prior);
+                    break;
+                case Grid tabs when n.Kind == 14:
+                    ApplyTabs(tabs, n, prior, foreground, owner);
                     break;
                 case ScrollViewer scroll:
                     scroll.HorizontalScrollMode =

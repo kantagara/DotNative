@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Rust core for Android (arm64-v8a, x86_64) and a NativeAOT/Gradle APK build.
+# Needs an Android SDK/NDK (found by eng/android-ndk.sh) and JDK 17+.
+source "$(dirname "$0")/_common.sh"
+source eng/android-ndk.sh
+dotnative_android_ndk
+step "Rust core for Android"
+cargo build --locked --release --manifest-path native/core/Cargo.toml --target aarch64-linux-android
+cargo build --locked --release --manifest-path native/core/Cargo.toml --target x86_64-linux-android
+step "Counter APK"; bash scripts/ci/build-mobile-app.sh android Samples/Counter

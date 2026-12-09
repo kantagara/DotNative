@@ -1,8 +1,13 @@
 //! UIKit presentation for committed engine state. All objects are main-thread-only.
+mod accessibility;
 mod bottom_navigation;
 mod collection;
+mod controls;
+mod gestures;
+mod modal;
 mod navigation;
 mod scroll;
+mod sf_symbols;
 mod text_input;
 use crate::{AvailableSpace, Engine, Error, Kind, Measure, Node, Result, Size, Style};
 use objc2::{
@@ -169,13 +174,7 @@ impl NativeSlider {
 }
 pub(super) fn decoded_image(node: &Node) -> Result<Retained<UIImage>> {
     let image = if node.kind == Kind::Icon {
-        let name = match &*node.text {
-            "star" => "star.fill",
-            "check" => "checkmark.circle.fill",
-            "info" => "info.circle",
-            _ => return Err(Error::Measurement("unknown icon")),
-        };
-        UIImage::systemImageNamed(&NSString::from_str(name))
+        Some(icon_image(&node.text))
     } else {
         let data = objc2_foundation::NSData::with_bytes(&node.image);
         UIImage::imageWithData(&data)
@@ -222,13 +221,28 @@ pub(super) fn decoded_image(node: &Node) -> Result<Retained<UIImage>> {
         image
     })
 }
+/// Resolve a DSL icon name to an SF Symbol. Unknown names degrade to a
+/// placeholder symbol (or an empty image) with a one-time warning.
+fn icon_image(name: &str) -> Retained<UIImage> {
+    let symbol = |name: &str| UIImage::systemImageNamed(&NSString::from_str(name));
+    if let Some(image) = sf_symbols::candidates(name)
+        .iter()
+        .find_map(|candidate| symbol(candidate))
+    {
+        return image;
+    }
+    sf_symbols::warn_once(&format!("icon:{name}"), || {
+        format!("unknown icon {name:?} has no SF Symbol on iOS; showing a placeholder")
+    });
+    symbol(sf_symbols::PLACEHOLDER_SYMBOL).unwrap_or_else(UIImage::new)
+}
 fn configure_field(field: &UITextField, node: &Node) {
     text_input::traits(field, node);
     // Do not disturb the field editor/IME when an edit echoes back through State.
     let current = field.text().map(|s| s.to_string()).unwrap_or_default();
     let marked: Option<Retained<objc2::runtime::AnyObject>> =
         unsafe { msg_send![field, markedTextRange] };
-    if current != &*node.text && marked.is_none() {
+    if current != *node.text && marked.is_none() {
         field.setText(Some(&NSString::from_str(&node.text)));
     }
     field.setAttributedPlaceholder(None);
@@ -290,10 +304,12 @@ define_class!(
         fn hover(&self, recognizer: &objc2_ui_kit::UIHoverGestureRecognizer) { let state=recognizer.state(); if state==objc2_ui_kit::UIGestureRecognizerState::Began || state==objc2_ui_kit::UIGestureRecognizerState::Ended || state==objc2_ui_kit::UIGestureRecognizerState::Cancelled {crate::events::emit(self.ivars().id,8,if state==objc2_ui_kit::UIGestureRecognizerState::Began {1.}else{0.},String::new());} }
         #[unsafe(method(setHighlighted:))]
         fn set_highlighted(&self, highlighted: bool) {
-            crate::events::emit(self.ivars().id,7,if highlighted {1.} else {0.},String::new());
-            // UIKit owns touch tracking, including drag-out and cancellation.
+            // UIKit owns touch tracking, including drag-out and cancellation, and
+            // repeats setHighlighted: during touch moves. Report transitions only
+            // so press/release events stay balanced.
+            let changed = self.isHighlighted() != highlighted;
             unsafe { let _: () = msg_send![super(self), setHighlighted: highlighted]; }
-
+            if changed { crate::events::emit(self.ivars().id,7,if highlighted {1.} else {0.},String::new()); }
         }
     }
 );
@@ -608,7 +624,16 @@ fn apply_visual(layer: &objc2_quartz_core::CALayer, node: &Node) {
         0.,
     )
     .rotate((v.rotation as f64).to_radians(), 0., 0., 1.)
-    .scale(v.scale_x as _, v.scale_y as _, 1.);
+    // RTL-mirrored icons flip about the box center like a negative X scale.
+    .scale(
+        if node.mirrored() {
+            -v.scale_x
+        } else {
+            v.scale_x
+        } as _,
+        v.scale_y as _,
+        1.,
+    );
     let p = node.projection;
     let projection = objc2_quartz_core::CATransform3D {
         m11: p[0] as _,
@@ -807,13 +832,16 @@ fn create_view(id: u32, node: &Node, mtm: MainThreadMarker) -> Retained<UIView> 
             slot.setClipsToBounds(true);
             slot
         }
-        Kind::VStack | Kind::DesktopNavigation | Kind::NavigationPage | Kind::NavigationHeader => {
-            UIView::initWithFrame(UIView::alloc(mtm), CGRect::ZERO)
-        }
+        Kind::VStack
+        | Kind::DesktopNavigation
+        | Kind::NavigationPage
+        | Kind::NavigationHeader
+        | Kind::ModalHost => accessibility::AccessibleView::create(mtm),
         Kind::Text => Retained::into_super(Retained::into_super(PaddedLabel::new(mtm))),
         Kind::Button => Retained::into_super(Retained::into_super(Retained::into_super(
             NativeButton::new(id, mtm),
         ))),
+        Kind::Picker | Kind::DatePicker | Kind::WebView => controls::create(id, kind, mtm),
     };
     // Taffy owns managed frames. UIScrollView must still resize its UIKit-owned
     // children (including large-title chrome on iOS 26). Managed children have
@@ -832,6 +860,7 @@ pub struct NativeRegistry {
     backgrounds: HashMap<u32, Option<super::apple_background::Background>>,
     applied: im::HashMap<u32, std::sync::Arc<Node>>,
     frames: HashMap<u32, crate::engine::Frame>,
+    modals: HashMap<u32, Retained<modal::ModalController>>,
     host: Retained<UIView>,
     mounted_root: u32,
     mtm: MainThreadMarker,
@@ -844,6 +873,7 @@ impl NativeRegistry {
             backgrounds: HashMap::new(),
             applied: im::HashMap::new(),
             frames: HashMap::new(),
+            modals: HashMap::new(),
             host,
             mounted_root: 0,
             mtm,
@@ -934,6 +964,7 @@ impl NativeRegistry {
                 .filter(|id| engine.node(*id).is_none())
                 .collect();
             for id in removed {
+                controls::remove(id);
                 if let Some((name, child)) = self.hosted.remove(&id) {
                     crate::platform_view::detach(id, &name, Retained::as_ptr(&child).cast());
                     child.removeFromSuperview();
@@ -966,6 +997,26 @@ impl NativeRegistry {
                         .unwrap()
                         .configure(node);
                 }
+                if self
+                    .applied
+                    .get(&id)
+                    .is_none_or(|old| old.resolved_flow != node.resolved_flow)
+                {
+                    // semanticContentAttribute is not inherited; natural text
+                    // alignment, sliders and switches read it from each view.
+                    let semantic: isize = if node.is_rtl() { 4 } else { 3 };
+                    unsafe {
+                        let _: () = msg_send![&**view, setSemanticContentAttribute: semantic];
+                        // Leaf wrappers own their control subviews; container
+                        // subviews are other nodes with their own direction.
+                        if !node.kind.is_container() {
+                            for child in view.subviews().iter() {
+                                let _: () =
+                                    msg_send![&*child, setSemanticContentAttribute: semantic];
+                            }
+                        }
+                    }
+                }
                 if self.applied.get(&id).is_none_or(|old| {
                     old.text != node.text
                         || old.style != node.style
@@ -993,8 +1044,10 @@ impl NativeRegistry {
                         | Kind::Navigation
                         | Kind::NavigationPage
                         | Kind::NavigationHeader
+                        | Kind::ModalHost
                         | Kind::PlatformView => (),
                         Kind::BottomNavigationBar | Kind::DesktopNavigation => (),
+                        Kind::Picker | Kind::DatePicker | Kind::WebView => (),
                         Kind::TextField => {
                             if let Some(field) = view.downcast_ref::<text_input::NativeTextView>() {
                                 field.configure(node);
@@ -1029,7 +1082,9 @@ impl NativeRegistry {
                         }
                         Kind::Image | Kind::Icon => {
                             let image = view.downcast_ref::<UIImageView>().unwrap();
-                            image.setImage(Some(&decoded_image(node).expect("validated image")));
+                            // Fixed-size nodes may skip measurement; render an undecodable
+                            // payload empty rather than aborting the presentation.
+                            image.setImage(decoded_image(node).ok().as_deref());
                             image.setContentMode(UIViewContentMode::ScaleAspectFit);
                             unsafe {
                                 image.setTintColor(Some(&color(
@@ -1053,6 +1108,9 @@ impl NativeRegistry {
                         ),
                     }
                 }
+                if matches!(node.kind, Kind::Picker | Kind::DatePicker | Kind::WebView) {
+                    controls::sync(id, view, self.applied.get(&id).map(|old| &**old), node);
+                }
             }
             // Detach changed lists first, so reparenting cannot temporarily create
             // a UIKit ancestor cycle when the new valid tree inverts old ancestry.
@@ -1065,6 +1123,13 @@ impl NativeRegistry {
                         continue;
                     }
                     for child in &old.children {
+                        // Presented modal hosts live in their UIKit container.
+                        if engine
+                            .node(*child)
+                            .is_some_and(|n| n.kind == Kind::ModalHost)
+                        {
+                            continue;
+                        }
                         if let Some(view) = self.views.get(child) {
                             view.removeFromSuperview();
                         }
@@ -1082,6 +1147,12 @@ impl NativeRegistry {
                     }
                     let parent = &self.views[&id];
                     for child in &node.children {
+                        if engine
+                            .node(*child)
+                            .is_some_and(|n| n.kind == Kind::ModalHost)
+                        {
+                            continue;
+                        }
                         parent.addSubview(&self.views[child]);
                     }
                 }
@@ -1101,7 +1172,10 @@ impl NativeRegistry {
             for (id, frame) in frames {
                 let node = engine.node(id).expect("frame preflight");
                 let geometry_changed = self.frames.get(&id) != Some(&frame);
-                if geometry_changed && node.kind != Kind::NavigationPage {
+                if geometry_changed
+                    && node.kind != Kind::NavigationPage
+                    && node.kind != Kind::ModalHost
+                {
                     self.views[&id]
                         .layer()
                         .setTransform(objc2_quartz_core::CATransform3D::new_scale(1., 1., 1.));
@@ -1233,6 +1307,15 @@ impl NativeRegistry {
                     }
                 }
             }
+            for (id, node) in engine.nodes() {
+                gestures::sync(
+                    id,
+                    &self.views[&id],
+                    self.applied.get(&id).map(|old| &**old),
+                    node,
+                    self.mtm,
+                );
+            }
             drop(_transaction);
             for (id, node) in engine.nodes() {
                 if node.kind == Kind::Navigation {
@@ -1242,6 +1325,7 @@ impl NativeRegistry {
                     view.sync(engine, &self.views, node);
                 }
             }
+            modal::sync(&mut self.modals, engine, &self.views, &self.host, self.mtm);
             if let Some(root) = engine.node(engine.root()) {
                 let background = color(root.style.background);
                 self.host.setBackgroundColor(Some(&background));
@@ -1250,8 +1334,8 @@ impl NativeRegistry {
                 }
                 if let Some(window) = self.host.window() {
                     window.setBackgroundColor(Some(&background));
-                    if root.kind == Kind::Navigation {
-                        let mode = root.control.focus_revision as isize;
+                    if let Some(navigation) = engine.window_navigation() {
+                        let mode = navigation.control.focus_revision as isize;
                         unsafe {
                             let current: isize = msg_send![&window, overrideUserInterfaceStyle];
                             if current != mode {
@@ -1325,10 +1409,12 @@ impl Measure for NativeMeasurer {
         self.host.safeAreaInsets().bottom as f32
     }
     fn validate_style(&self, node: &Node) -> Result<()> {
+        // Unsupported presentation features degrade; only real protocol or
+        // asset errors (e.g. font registration) reject the transaction.
         if node.kind == Kind::DesktopNavigation {
-            return Err(Error::Tree(
-                "native desktop navigation requires macOS or Windows",
-            ));
+            sf_symbols::warn_once("ios:desktop-navigation", || {
+                "DesktopNavigation has no UIKit sidebar; rendering only its content".into()
+            });
         }
         super::apple_fonts::register(node)
     }
@@ -1406,21 +1492,38 @@ impl Measure for NativeMeasurer {
                     })
                     .sizeThatFits(constraint),
                 Kind::Image | Kind::Icon => unsafe { decoded_image(node)?.size() },
-                Kind::PlatformView => CGSize::ZERO,
+                Kind::PlatformView | Kind::WebView => CGSize::ZERO,
+                Kind::Picker | Kind::DatePicker => {
+                    controls::measure(node, constraint, self.label.mtm())
+                }
                 Kind::VStack
                 | Kind::DesktopNavigation
                 | Kind::ScrollView
                 | Kind::Navigation
                 | Kind::NavigationPage
-                | Kind::NavigationHeader => {
+                | Kind::NavigationHeader
+                | Kind::ModalHost => {
                     return Err(Error::Measurement(
                         "container requested native leaf measurement",
                     ))
                 }
             };
+            // UIKit returns fractional points; rounding down through f32 can
+            // truncate the last glyph or line, so measured text is ceiled.
+            let text_bearing = matches!(
+                node.kind,
+                Kind::Text | Kind::Button | Kind::TextField | Kind::RadioButton
+            );
+            let round = |v: CGFloat| {
+                if text_bearing && v.is_finite() {
+                    v.ceil() as f32
+                } else {
+                    v as f32
+                }
+            };
             let size = Size {
-                width: known.width.unwrap_or(measured.width as f32),
-                height: known.height.unwrap_or(measured.height as f32),
+                width: known.width.unwrap_or(round(measured.width)),
+                height: known.height.unwrap_or(round(measured.height)),
             };
             if !size.width.is_finite()
                 || !size.height.is_finite()
@@ -1453,6 +1556,7 @@ thread_local! {
 pub fn initialize(host: Retained<UIView>, mtm: MainThreadMarker) -> Result<()> {
     crate::initialize(Box::new(NativeMeasurer::new(mtm, host.clone())))?;
     REGISTRY.with(|slot| *slot.borrow_mut() = Some(NativeRegistry::new(host, mtm)));
+    super::apple_locale::observe(mtm);
     Ok(())
 }
 
@@ -1471,7 +1575,14 @@ pub(crate) fn flush(bytes: &[u8]) -> Result<()> {
             let engine = engine.as_mut().ok_or(Error::Tree("missing iOS engine"))?;
             engine.flush(bytes)?;
             engine.report_layouts()?;
-            registry.sync(engine)
+            let plan = accessibility::plan(registry, engine);
+            registry.sync(engine)?;
+            accessibility::apply(registry, engine, plan);
+            let actions = engine.take_actions();
+            controls::run(actions, &registry.host, |id| {
+                registry.views.get(&id).cloned()
+            });
+            Ok(())
         })
     })
 }

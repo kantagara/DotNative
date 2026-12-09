@@ -9,6 +9,7 @@ internal static class NavigationTests
     {
         RemotePresentationSelection();
         NativeTransitionOwnership();
+        LostNativeConfirmationRecovers();
         var dispatcher = new Dispatcher();
         Navigator? navigator = null;
         using var session = ApplicationSession.Start(
@@ -172,6 +173,35 @@ internal static class NavigationTests
         var third = (Screen)navigator.Current!;
         context.Run(() => Presentation().Shown(1));
         Require(navigator.Count == 1 && third.Data.Disposals == 1);
+        context.Run(() => operation = navigator.DisposeAsync().AsTask());
+        Pump(operation, dispatcher);
+    }
+
+    private static void LostNativeConfirmationRecovers()
+    {
+        var dispatcher = new Dispatcher();
+        using var services = new ServiceCollection().AddScoped<ScreenData>().BuildServiceProvider();
+        var navigator = new Navigator(
+            services.GetRequiredService<IServiceScopeFactory>(),
+            dispatcher
+        )
+        {
+            NativePresentation = true,
+            NativeConfirmationTimeout = TimeSpan.FromMilliseconds(30),
+        };
+        var context = new DotNative.Hosting.DispatcherSynchronizationContext(dispatcher);
+        Task operation = Task.CompletedTask;
+        context.Run(() => operation = navigator.PushAsync<Screen>("First"));
+        Pump(operation, dispatcher);
+        // The platform never reports NavigationShown for either operation.
+        context.Run(() => operation = navigator.PushAsync<Screen>("Second"));
+        var second = (Screen)navigator.Current!;
+        Pump(operation, dispatcher);
+        Require(navigator.Count == 2);
+        Task<bool> pop = Task.FromResult(false);
+        context.Run(() => pop = navigator.PopAsync());
+        Pump(pop, dispatcher);
+        Require(pop.Result && navigator.Count == 1 && second.Disposals == 1);
         context.Run(() => operation = navigator.DisposeAsync().AsTask());
         Pump(operation, dispatcher);
     }

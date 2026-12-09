@@ -9,7 +9,10 @@ internal static partial class Preview
         bool buildOnly,
         BindingsProject app,
         string? device,
-        string? team
+        string? team,
+        ApplicationRenderer renderer = ApplicationRenderer.Native,
+        MobilePublishProfile? publishProfile = null,
+        IReadOnlyList<string>? toolchainArguments = null
     )
     {
         if (
@@ -21,7 +24,7 @@ internal static partial class Preview
             );
         if (platform == "ios" && !buildOnly && device is null)
             throw new ArgumentException("Select an iOS simulator with --device <UDID>.");
-        var physicalIos = false;
+        var physicalIos = platform == "ios" && publishProfile is not null;
         if (platform == "ios" && device is not null)
         {
             var selected = (await Devices.Discover()).FirstOrDefault(d =>
@@ -34,12 +37,22 @@ internal static partial class Preview
             physicalIos = selected.Kind == "physical";
             device = selected.Id;
         }
-        if (physicalIos && (team is null || !Regex.IsMatch(team, "^[A-Z0-9]{10}$")))
+        if (
+            publishProfile is null
+            && physicalIos
+            && (team is null || !Regex.IsMatch(team, "^[A-Z0-9]{10}$"))
+        )
             throw new ArgumentException(
                 "Physical iOS deployment requires --team <Apple Team ID> or DOTNATIVE_APPLE_TEAM."
             );
         using var lease = AcquireLease("bindings-" + platform);
         var output = Path.Combine(Root, "artifacts/managed-integration", platform, app.Name);
+        Directory.CreateDirectory(output);
+        if (renderer == ApplicationRenderer.Skia)
+            output = Path.Combine(output, "skia");
+        Directory.CreateDirectory(output);
+        if (publishProfile is not null)
+            output = Path.Combine(output, "release");
         Directory.CreateDirectory(output);
         var cargoOutput = Path.Combine(output, "cargo");
         var target = platform switch
@@ -82,6 +95,33 @@ internal static partial class Preview
             ],
             env: environment
         );
+        string? skiaLibrary = null;
+        if (renderer == ApplicationRenderer.Skia)
+        {
+            await Exec(
+                "cargo",
+                [
+                    "build",
+                    "--release",
+                    "--locked",
+                    "--manifest-path",
+                    "native/skia-layout/Cargo.toml",
+                    "--features",
+                    "managed-host",
+                    "--target",
+                    target,
+                    "--target-dir",
+                    cargoOutput,
+                ],
+                env: environment
+            );
+            skiaLibrary = Path.Combine(
+                cargoOutput,
+                target,
+                "release",
+                platform == "android" ? "libdotnative_skia_layout.so" : "libdotnative_skia_layout.a"
+            );
+        }
         var plugins = await DiscoverPlugins(app.Project, refreshAssets: true);
         string native;
         IReadOnlyList<string> androidLibraries = [];
@@ -154,7 +194,7 @@ internal static partial class Preview
                     "-static",
                     "-o",
                     native,
-                    Path.Combine(cargoOutput, target, "release/libcore.a"),
+                    skiaLibrary ?? Path.Combine(cargoOutput, target, "release/libcore.a"),
                     runner,
                     .. extraObjects,
                     .. (plugin is null ? [] : new[] { plugin }),
@@ -167,11 +207,12 @@ internal static partial class Preview
             dotnet,
             output,
             native,
-            androidLibraries
+            androidLibraries,
+            skiaLibrary
         );
         var arguments = new List<string>
         {
-            "build",
+            publishProfile is null ? "build" : "publish",
             project,
             "-c",
             "Release",
@@ -182,7 +223,7 @@ internal static partial class Preview
             "-p:DotNativeManagedBuildRoot=" + Path.Combine(output, "build"),
             "-p:DirectoryBuildPropsPath=" + Path.Combine(Root, "eng/DotNative.Managed.props"),
         };
-        if (physicalIos)
+        if (physicalIos && publishProfile is null)
         {
             arguments.Add("-p:EnableCodeSigning=true");
             arguments.Add("-p:CodesignKey=Apple Development");
@@ -204,15 +245,43 @@ internal static partial class Preview
                         )
                 );
         }
+        if (publishProfile is not null)
+        {
+            arguments.Add("-maxcpucount:1");
+            arguments.AddRange(publishProfile.BuildArguments());
+        }
+        arguments.AddRange(toolchainArguments ?? []);
         await Exec(dotnet, arguments.ToArray());
         var buildOutput = Path.Combine(
             output,
             "build",
             app.Name,
             "bin/Release",
-            platform == "android" ? "net10.0-android" : $"net10.0-{platform}26.5",
+            ManagedTargetFramework(platform),
             rid
         );
+        if (publishProfile is not null)
+        {
+            var extension = platform == "ios" ? "*.ipa" : "*-Signed.aab";
+            var packages = Directory.GetFiles(buildOutput, extension, SearchOption.AllDirectories);
+            if (packages.Length == 0)
+                throw new FileNotFoundException(
+                    "The SDK did not produce the requested signed release package: " + extension
+                );
+            foreach (var package in packages)
+            {
+                using var stream = File.OpenRead(package);
+                var digest = Convert
+                    .ToHexString(System.Security.Cryptography.SHA256.HashData(stream))
+                    .ToLowerInvariant();
+                File.WriteAllText(
+                    package + ".sha256",
+                    digest + "  " + Path.GetFileName(package) + "\n"
+                );
+                Console.WriteLine("Signed release package: " + package);
+            }
+            return 0;
+        }
         if (platform == "android")
         {
             var apk = Path.Combine(buildOutput, app.ApplicationId + "-Signed.apk");
@@ -221,7 +290,7 @@ internal static partial class Preview
                     "The Android SDK did not produce a signed APK.",
                     apk
                 );
-            Console.WriteLine("Managed Mono + native renderer APK: " + apk);
+            Console.WriteLine($"Managed Mono + {renderer} renderer APK: " + apk);
             if (buildOnly)
                 return 0;
             var adb = Path.Combine(AndroidSdkDirectory(), "platform-tools/adb");
@@ -257,7 +326,7 @@ internal static partial class Preview
                     await Exec("codesign", ["--force", "--sign", "-", library]);
                 await Exec("codesign", ["--force", "--sign", "-", bundle]);
             }
-            Console.WriteLine("Managed .NET + native renderer bundle: " + bundle);
+            Console.WriteLine($"Managed .NET + {renderer} renderer bundle: " + bundle);
             if (buildOnly)
                 return 0;
             if (physicalIos)
@@ -329,7 +398,12 @@ internal static partial class Preview
         var source = File.ReadAllText(gradle)
             .Replace("com.android.application", "com.android.library");
         // Application-only plugins cannot be applied to the intermediate library.
-        source = Regex.Replace(source, @"^\s*id ['"" ]com\.google\.(firebase\.crashlytics|gms\.google-services)['"" ][^\r\n]*", "", RegexOptions.Multiline);
+        source = Regex.Replace(
+            source,
+            @"^\s*id ['"" ]com\.google\.(firebase\.crashlytics|gms\.google-services)['"" ][^\r\n]*",
+            "",
+            RegexOptions.Multiline
+        );
         source = Regex.Replace(source, @"^\s*applicationId\s+[^\r\n]+", "", RegexOptions.Multiline);
         source += """
 
@@ -361,13 +435,19 @@ internal static partial class Preview
         var dependencies = Path.Combine(runner, "app/build/dotnative-dependencies");
         var files = Directory.EnumerateFiles(dependencies).ToArray();
         // Guava embeds ListenableFuture; AndroidX's standalone compatibility jar is redundant.
-        var hasGuava = files.Any(path => Path.GetFileName(path).StartsWith("guava-", StringComparison.Ordinal));
+        var hasGuava = files.Any(path =>
+            Path.GetFileName(path).StartsWith("guava-", StringComparison.Ordinal)
+        );
         return new[] { archive }
             .Concat(
                 Directory
                     .EnumerateFiles(dependencies)
                     .Where(path => Path.GetExtension(path) is ".aar" or ".jar")
-                    .Where(path => !hasGuava || !Path.GetFileName(path).StartsWith("listenablefuture-", StringComparison.Ordinal))
+                    .Where(path =>
+                        !hasGuava
+                        || !Path.GetFileName(path)
+                            .StartsWith("listenablefuture-", StringComparison.Ordinal)
+                    )
             )
             .ToArray();
     }

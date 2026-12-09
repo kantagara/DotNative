@@ -122,7 +122,8 @@ public abstract class ScreenComponent(UiContext ui) : Component
 
     protected Element SafeArea(Element content) => FniChrome.SafeArea(Insets, theme, content);
 
-    protected Element AuthAppBar(Action back) => FniChrome.AppBar(target, theme, back);
+    protected Element AuthAppBar(Action back) =>
+        FniChrome.AppBar(target, theme, back, Loc.ProfileBack);
 
     protected void ShowRecoveryToast(string message) => _ = PresentToastAsync(message);
 

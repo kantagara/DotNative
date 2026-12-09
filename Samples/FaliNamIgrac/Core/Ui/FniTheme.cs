@@ -2,7 +2,7 @@ using DotNative;
 
 namespace FaliNamIgrac;
 
-internal static class FniTheme
+public static class FniTheme
 {
     public static ThemeData Light { get; } =
         new()

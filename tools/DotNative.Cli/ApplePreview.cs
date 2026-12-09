@@ -122,7 +122,7 @@ IPHONEOS_DEPLOYMENT_TARGET = 16.0
 ALWAYS_SEARCH_USER_PATHS = NO
 ENABLE_USER_SCRIPT_SANDBOXING = NO
 INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown
-OTHER_LDFLAGS = -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics -framework CoreText -liconv
+OTHER_LDFLAGS = -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics -framework CoreText -framework WebKit -liconv
 """;
         WriteIfChanged(Path.Combine(projectRoot, "Runner.xcconfig"), config + "\n");
         var data = Path.Combine(output, "Xcode");

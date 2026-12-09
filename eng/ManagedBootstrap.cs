@@ -18,11 +18,24 @@ internal static unsafe partial class ManagedBootstrap
             Insets;
     }
 
+#if !DOTNATIVE_ANDROID
+    [System.Diagnostics.CodeAnalysis.DynamicDependency(
+        System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All,
+        typeof(NativeExportRoots)
+    )]
+#endif
     internal static void Initialize()
     {
 #if !DOTNATIVE_ANDROID
         // The Apple SDK links Rust into its runtime-owned native executable.
         NativeLibrary.SetDllImportResolver(typeof(NativeTransport).Assembly, ResolveCore);
+#if DOTNATIVE_SKIA
+        NativeLibrary.SetDllImportResolver(
+            typeof(DotNative.Skia.SkiaRenderer).Assembly,
+            (name, _, _) =>
+                name == "dotnative_skia_layout" ? NativeLibrary.GetMainProgramHandle() : 0
+        );
+#endif
 #endif
         var callbacks = new Callbacks
         {
@@ -74,9 +87,43 @@ public sealed class ManagedApplication : Android.App.Application
     public ManagedApplication(nint handle, Android.Runtime.JniHandleOwnership ownership)
         : base(handle, ownership) { }
 
+#if DOTNATIVE_SKIA
+    internal static Android.App.Activity? CurrentActivity;
+
+    private sealed class Activities
+        : Java.Lang.Object,
+            Android.App.Application.IActivityLifecycleCallbacks
+    {
+        public void OnActivityCreated(Android.App.Activity activity, Android.OS.Bundle? state) =>
+            CurrentActivity = activity;
+
+        public void OnActivityDestroyed(Android.App.Activity activity)
+        {
+            if (ReferenceEquals(CurrentActivity, activity))
+                CurrentActivity = null;
+        }
+
+        public void OnActivityPaused(Android.App.Activity activity) { }
+
+        public void OnActivityResumed(Android.App.Activity activity) => CurrentActivity = activity;
+
+        public void OnActivitySaveInstanceState(
+            Android.App.Activity activity,
+            Android.OS.Bundle state
+        ) { }
+
+        public void OnActivityStarted(Android.App.Activity activity) { }
+
+        public void OnActivityStopped(Android.App.Activity activity) { }
+    }
+#endif
+
     public override void OnCreate()
     {
         base.OnCreate();
+#if DOTNATIVE_SKIA
+        RegisterActivityLifecycleCallbacks(new Activities());
+#endif
         ManagedBootstrap.Initialize();
     }
 }

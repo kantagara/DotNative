@@ -17,7 +17,15 @@ C# runs under `dotnet watch` on the Mac. Native previews render the existing bin
 commands using Rust and UIKit, Android controls or AppKit. Input returns through
 the binary event protocol. Layout and native UI work stay on the OS main thread;
 socket reads and writes in the native runner use background threads. Preview
-ports 4971–4973 bind to loopback; Android uses `adb reverse`.
+ports 4971–4973 bind to loopback; Android uses `adb reverse`. For macOS and the
+iOS Simulator the CLI generates a per-launch secret (`DOTNATIVE_PREVIEW_TOKEN`,
+passed to the simulator as `SIMCTL_CHILD_DOTNATIVE_PREVIEW_TOKEN`). The renderer
+and host authenticate each other with an HMAC challenge-response and a protocol
+version check, so another process on the port cannot drive the UI or the plugin
+channel. Android and physical iOS cannot receive the secret yet. They use the
+legacy unauthenticated handshake, and the host warns about it. The renderer
+retries the connection with exponential backoff (25 ms to 1 s) for up to 60 s,
+then reports a clear error.
 
 Edit a string or styling expression in `HomeScreen.Build` and save. Supported
 .NET code updates trigger the existing RenderHost invalidation hook. The managed
@@ -40,7 +48,7 @@ From the repository root (one time):
 
 ```sh
 dotnet pack tools/DotNative.Cli -c Release -o artifacts/cli
-dotnet tool install --global DotNative.Cli --add-source artifacts/cli --version 0.1.0-beta.1
+dotnet tool install --global DotNative.Cli --add-source artifacts/cli --version 0.1.0-preview.10
 ```
 
 Then run `dotnative run ios --hot-reload` from the repository or sample directory.

@@ -54,3 +54,6 @@ Samples/FaliNamIgrac/fni.public.json
 # Local handoff material is not part of source distributions.
 /docs/agent-prompts/
 /Samples/FaliNamIgrac/Archive.zip
+
+# Claude Code agent worktrees
+.claude/worktrees/

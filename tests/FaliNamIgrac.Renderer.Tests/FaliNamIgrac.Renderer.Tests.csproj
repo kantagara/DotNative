@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Samples/FaliNamIgrac/FaliNamIgrac.csproj" />
+    <ProjectReference Include="../../src/DotNative.Skia/DotNative.Skia.csproj" />
+    <Compile Include="../FaliNamIgrac.Tests/AccountChatFixtures.cs" Link="AccountChatFixtures.cs" />
+    <Compile Include="../FaliNamIgrac.Tests/ApplicationPreview.cs" Link="ApplicationPreview.cs" />
+    <Compile Include="../FaliNamIgrac.Tests/Fixtures.cs" Link="Fixtures.cs" />
+    <None
+      Include="../../native/skia-layout/target/debug/libdotnative_skia_layout.dylib"
+      Link="libdotnative_skia_layout.dylib"
+      CopyToOutputDirectory="PreserveNewest"
+      Condition="$([MSBuild]::IsOSPlatform('OSX'))"
+    />
+  </ItemGroup>
+</Project>

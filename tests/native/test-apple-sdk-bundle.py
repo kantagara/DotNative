@@ -41,7 +41,7 @@ int32_t dotnative_register_platform_view(const char *name, intptr_t count, void 
 @end
 int main(int argc, char **argv) { @autoreleasepool { return UIApplicationMain(argc, argv, nil, @"FixtureDelegate"); } }
 ''')
-link = '@"' + str(output / 'plugins.link.rsp') + '" -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics -framework CoreText -lc++ -lsqlite3 -lz -L/usr/lib/swift'
+link = '@"' + str(output / 'plugins.link.rsp') + '" -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics -framework CoreText -framework WebKit -lc++ -lsqlite3 -lz -L/usr/lib/swift'
 subprocess.run(['xcodebuild', '-project', str(project / 'Runner.xcodeproj'), '-scheme', 'Runner', '-configuration', 'Debug', '-sdk', sdk,
                 '-derivedDataPath', str(work / 'xcode'), 'CODE_SIGNING_ALLOWED=NO', 'DOTNATIVE_OUT=' + str(output), 'OTHER_LDFLAGS=' + link, 'build'], check=True)
 app = work / ('xcode/Build/Products/Debug-' + sdk + '/AppName.app')

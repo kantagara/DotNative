@@ -11,22 +11,99 @@ internal static class Program
 {
     private const int Limit = 16 * 1024 * 1024;
 
+    internal const string Usage =
+        "Usage: DotNative.DevHost <IOS|Android|MacOS|Windows|Linux> [--once]\n"
+        + "Environment: DOTNATIVE_PREVIEW_TOKEN (per-launch hex secret), DOTNATIVE_PREVIEW_PORT "
+        + "(0 = ephemeral; requires DOTNATIVE_PREVIEW_PORT_FILE), DotNativePreviewReadyFile.";
+
+    /// <summary>Parses the command line; returns null (with an error) on invalid input.</summary>
+    internal static (NativePlatform Platform, bool Once)? ParseArguments(
+        string[] args,
+        out string? error
+    )
+    {
+        error = null;
+        bool once = false;
+        var positional = new List<string>();
+        foreach (var arg in args)
+        {
+            if (arg == "--once")
+                once = true;
+            else if (arg.StartsWith('-'))
+            {
+                error = $"Unknown option '{arg}'.";
+                return null;
+            }
+            else
+                positional.Add(arg);
+        }
+        if (positional.Count != 1)
+        {
+            error = "Expected exactly one platform argument.";
+            return null;
+        }
+        // Names only: Enum.TryParse would also accept numbers such as "7".
+        var name = Enum.GetNames<NativePlatform>()
+            .FirstOrDefault(n =>
+                n != nameof(NativePlatform.Unknown)
+                && string.Equals(n, positional[0], StringComparison.OrdinalIgnoreCase)
+            );
+        if (name is null)
+        {
+            error = $"Unknown platform '{positional[0]}'.";
+            return null;
+        }
+        return (Enum.Parse<NativePlatform>(name), once);
+    }
+
     public static void Main(string[] args)
     {
-        bool singleSession = args.Contains("--once");
-        args = args.Where(arg => arg != "--once").ToArray();
-        var platform =
-            args.Length == 1 && Enum.TryParse<NativePlatform>(args[0], true, out var parsed)
-                ? parsed
-                : NativePlatform.IOS;
-        if (platform is NativePlatform.Unknown || !Enum.IsDefined(platform))
-            throw new ArgumentException("Expected IOS, Android, MacOS, Windows or Linux.");
+        if (ParseArguments(args, out var argumentError) is not (var platform, var singleSession))
+        {
+            Console.Error.WriteLine($"DotNative.DevHost: {argumentError}\n{Usage}");
+            Environment.ExitCode = 2;
+            return;
+        }
+        byte[]? key;
+        try
+        {
+            key = PreviewAuthentication.TakeToken();
+        }
+        catch (ArgumentException error)
+        {
+            Console.Error.WriteLine($"DotNative.DevHost: {error.Message}");
+            Environment.ExitCode = 2;
+            return;
+        }
+        if (key is null)
+            Console.Error.WriteLine(
+                $"Warning: {PreviewAuthentication.TokenVariable} is not set; accepting unauthenticated loopback renderers. Launch through `dotnative run` to authenticate the preview."
+            );
         var port = 4970 + (int)platform;
+        string? portFile = null;
         if (Environment.GetEnvironmentVariable("DOTNATIVE_PREVIEW_PORT") is { } configuredPort)
         {
-            if (!ushort.TryParse(configuredPort, out var parsedPort) || parsedPort == 0)
-                throw new ArgumentException("DOTNATIVE_PREVIEW_PORT must be between 1 and 65535.");
+            if (!ushort.TryParse(configuredPort, out var parsedPort))
+            {
+                Console.Error.WriteLine(
+                    "DotNative.DevHost: DOTNATIVE_PREVIEW_PORT must be between 0 and 65535."
+                );
+                Environment.ExitCode = 2;
+                return;
+            }
             port = parsedPort;
+            if (port == 0)
+            {
+                portFile = Environment.GetEnvironmentVariable("DOTNATIVE_PREVIEW_PORT_FILE");
+                if (string.IsNullOrEmpty(portFile))
+                {
+                    Console.Error.WriteLine(
+                        "DotNative.DevHost: DOTNATIVE_PREVIEW_PORT=0 requires DOTNATIVE_PREVIEW_PORT_FILE to publish the bound port."
+                    );
+                    Environment.ExitCode = 2;
+                    return;
+                }
+            }
         }
         var listener = new TcpListener(IPAddress.Loopback, port);
         try
@@ -41,6 +118,17 @@ internal static class Program
             );
             Environment.ExitCode = 1;
             return;
+        }
+        if (portFile is not null)
+        {
+            // Publish atomically so a polling launcher never reads a partial port.
+            var bound = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var temporary = portFile + ".tmp";
+            File.WriteAllText(
+                temporary,
+                bound.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            );
+            File.Move(temporary, portFile, overwrite: true);
         }
         if (
             Environment.GetEnvironmentVariable("DotNativePreviewReadyFile") is { Length: > 0 } ready
@@ -61,7 +149,7 @@ internal static class Program
                 bool sessionStarted = false;
                 try
                 {
-                    Run(client, platform, out sessionStarted);
+                    Run(client, platform, key, out sessionStarted);
                 }
                 catch (Exception error)
                 {
@@ -81,14 +169,20 @@ internal static class Program
         }
     }
 
-    private static void Run(TcpClient client, NativePlatform platform, out bool sessionStarted)
+    private static void Run(
+        TcpClient client,
+        NativePlatform platform,
+        byte[]? key,
+        out bool sessionStarted
+    )
     {
         sessionStarted = false;
         using var stream = client.GetStream();
         // A cancelled connect or port probe must not consume --once, and a
         // client that never sends a hello must not block subsequent launches.
         stream.ReadTimeout = 5000;
-        var (kind, hello) = Read(stream);
+        // Authenticate before any UI or plugin channel exists for this peer.
+        var (kind, hello) = PreviewAuthentication.Accept(stream, key);
         if (
             kind != 1
             || hello.Length is not (20 or 32)
@@ -157,6 +251,8 @@ internal static class Program
             context.Cancel();
             transport.Disconnect();
             client.Close();
+            // A reader blocked on a full queue must not deadlock shutdown.
+            dispatcher.ReleaseProducers();
             // Keep pumping the UI context while scoped services perform async cleanup.
             var stopping = session.DisposeAsync().AsTask();
             while (!stopping.IsCompleted)
@@ -297,26 +393,66 @@ internal sealed class PreviewTransport(NetworkStream stream, NativePlatform plat
     }
 }
 
+/// <summary>
+/// UI-thread queue for the preview host. Cross-thread producers (the socket
+/// reader, thread-pool continuations) get backpressure: when the bounded queue
+/// is full they wait for the UI thread to drain it, which in turn stops reading
+/// the socket and lets TCP flow control slow the renderer. Posts from the UI
+/// thread itself never block (that would deadlock) and go to a local overflow.
+/// </summary>
 internal sealed class PreviewDispatcher : IUiDispatcher, IDisposable
 {
+    internal const int Capacity = 1024;
     private readonly int _thread = Environment.CurrentManagedThreadId;
-    private readonly BlockingCollection<Action> _queue = new(1024);
+    private readonly BlockingCollection<Action> _queue = new(Capacity);
+    private readonly ConcurrentQueue<Action> _overflow = new();
+    private readonly CancellationTokenSource _closing = new();
 
     public bool CheckAccess() => Environment.CurrentManagedThreadId == _thread;
 
     public void Post(Action action)
     {
-        if (!_queue.TryAdd(action))
-            throw new InvalidOperationException("Preview dispatcher queue is full.");
+        ArgumentNullException.ThrowIfNull(action);
+        if (CheckAccess() || _closing.IsCancellationRequested)
+        {
+            _overflow.Enqueue(action);
+            return;
+        }
+        try
+        {
+            _queue.Add(action, _closing.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutdown began while waiting: keep the work so cleanup can run it.
+            _overflow.Enqueue(action);
+        }
     }
+
+    /// <summary>Unblocks producers waiting for room; later posts are queued without a bound.</summary>
+    public void ReleaseProducers() => _closing.Cancel();
 
     public void Pump()
     {
         if (!CheckAccess())
             throw new InvalidOperationException("Wrong preview dispatcher thread.");
-        if (_queue.TryTake(out var action, 16))
-            action();
+        // Alternate sources so neither a self-reposting UI continuation nor a
+        // busy socket can starve the other.
+        _preferOverflow = !_preferOverflow;
+        Action? pending;
+        bool found = _preferOverflow
+            ? _overflow.TryDequeue(out pending) || _queue.TryTake(out pending)
+            : _queue.TryTake(out pending) || _overflow.TryDequeue(out pending);
+        if (found || _queue.TryTake(out pending, 16))
+            pending!();
     }
 
-    public void Dispose() => _queue.Dispose();
+    private bool _preferOverflow;
+
+    public void Dispose()
+    {
+        _closing.Cancel();
+        _queue.Dispose();
+        _closing.Dispose();
+    }
 }

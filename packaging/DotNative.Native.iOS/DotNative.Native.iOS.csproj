@@ -3,7 +3,6 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <TargetFramework>net9.0</TargetFramework>
     <PackageId>DotNative.Native.iOS</PackageId>
-    <Version>0.1.0-beta.1</Version>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Authors>DotNative</Authors>
     <Description>DotNative Rust/UIKit static libraries and automatic NativeAOT linking inputs.</Description>

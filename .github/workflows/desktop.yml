@@ -15,16 +15,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: |
-            9.0.x
-            10.0.x
-      - name: Install Rust
-        run: |
-          rustup toolchain install 1.94.0 --profile minimal
-          rustup override set 1.94.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-toolchains
       - name: Install GTK and virtual display
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev xvfb dbus-x11 python3-pyatspi xdotool
@@ -33,13 +25,13 @@ jobs:
       - name: Build CLI
         run: dotnet build tools/DotNative.Cli -c Release
       - name: Build native desktop preview
-        run: cargo build --release --locked --manifest-path native/core/Cargo.toml --features desktop,dev-host --bin dotnative-desktop
+        run: cargo build --locked --release --manifest-path native/core/Cargo.toml --features desktop,dev-host --bin dotnative-desktop
       - name: Exercise GTK controls
         if: runner.os == 'Linux'
         run: xvfb-run -a dbus-run-session -- native/core/target/release/dotnative-desktop --smoke
       - name: Configure MSVC for WinUI NativeAOT
         if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
       - name: Build the Windows performance collector
         if: runner.os == 'Windows'
         run: dotnet build benchmarks/windows/Driver -c Release
@@ -61,7 +53,7 @@ jobs:
           tests/native/run-winui-navigation.ps1 -AppDirectory "$env:GITHUB_WORKSPACE/native/core/target/release" -OutputDirectory "$env:RUNNER_TEMP/winui-navigation"
       - name: Preserve WinUI navigation evidence
         if: always() && runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: winui-navigation
           path: ${{ runner.temp }}/winui-navigation
@@ -79,7 +71,7 @@ jobs:
 
       - name: Configure MSVC for native plugins
         if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
       - name: Test C++ plugin codec and cancellation
         if: runner.os == 'Linux'
         run: |

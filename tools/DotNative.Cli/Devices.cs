@@ -31,6 +31,51 @@ internal static class Devices
                 )
         );
 
+    internal static IEnumerable<Device> ParseAppleDevices(JsonElement root)
+    {
+        static string? Text(JsonElement item, string key) =>
+            item.ValueKind == JsonValueKind.Object
+            && item.TryGetProperty(key, out var value)
+            && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+        static JsonElement Child(JsonElement item, string key) =>
+            item.ValueKind == JsonValueKind.Object && item.TryGetProperty(key, out var value)
+                ? value
+                : default;
+        foreach (var item in root.GetProperty("result").GetProperty("devices").EnumerateArray())
+        {
+            var properties = Child(item, "properties");
+            var hardware = Child(properties, "hardware");
+            var legacy = Child(item, "hardwareProperties");
+            var state = Child(properties, "state");
+            var device = Child(item, "deviceProperties");
+            var connection = Child(properties, "connection");
+            string? platform = Text(hardware, "platform") ?? Text(legacy, "platform");
+            // Xcode 27 includes simulators in devicectl; simctl owns those entries.
+            string? udid = Text(hardware, "udid") ?? Text(legacy, "udid");
+            if (platform != "iOS" || udid is null || Guid.TryParse(udid, out _))
+                continue;
+            string? id = Text(item, "identifier");
+            if (id is null)
+                continue;
+            string architecture = Text(Child(legacy, "cpuType"), "name") ?? "arm64";
+            yield return new Device(
+                id,
+                Text(state, "name") ?? Text(device, "name") ?? udid,
+                "ios",
+                "physical",
+                Text(connection, "state")
+                    ?? Text(Child(item, "connectionProperties"), "tunnelState")
+                    ?? "unknown",
+                architecture,
+                (Text(state, "developerModeStatus") ?? Text(device, "developerModeStatus"))
+                    == "enabled",
+                udid
+            );
+        }
+    }
+
     public static async Task<List<Device>> Discover()
     {
         var devices = new List<Device>();
@@ -107,35 +152,7 @@ internal static class Devices
                             ["devicectl", "list", "devices", "--json-output", path]
                         );
                         using var json = JsonDocument.Parse(await File.ReadAllTextAsync(path));
-                        foreach (
-                            var item in json
-                                .RootElement.GetProperty("result")
-                                .GetProperty("devices")
-                                .EnumerateArray()
-                        )
-                        {
-                            var hw = item.GetProperty("hardwareProperties");
-                            if (hw.GetProperty("platform").GetString() != "iOS")
-                                continue;
-                            devices.Add(
-                                new(
-                                    item.GetProperty("identifier").GetString()!,
-                                    item.GetProperty("deviceProperties")
-                                        .GetProperty("name")
-                                        .GetString()!,
-                                    "ios",
-                                    "physical",
-                                    item.GetProperty("connectionProperties")
-                                        .GetProperty("tunnelState")
-                                        .GetString()!,
-                                    hw.GetProperty("cpuType").GetProperty("name").GetString()!,
-                                    item.GetProperty("deviceProperties")
-                                        .GetProperty("developerModeStatus")
-                                        .GetString() == "enabled",
-                                    hw.GetProperty("udid").GetString()
-                                )
-                            );
-                        }
+                        devices.AddRange(ParseAppleDevices(json.RootElement));
                     }
                     finally
                     {

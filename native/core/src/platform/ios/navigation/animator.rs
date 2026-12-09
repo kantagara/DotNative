@@ -15,6 +15,8 @@ pub(super) struct Spec {
     pub kind: u8,
     pub duration: f64,
     pub easing: u8,
+    /// Right-to-left navigation: pushes enter from the left edge.
+    pub rtl: bool,
 }
 impl Default for Spec {
     fn default() -> Self {
@@ -22,6 +24,7 @@ impl Default for Spec {
             kind: 0,
             duration: 0.18,
             easing: 1,
+            rtl: false,
         }
     }
 }
@@ -129,7 +132,7 @@ impl Animator {
             container.insertSubview_belowSubview(&to_view, &from_view);
         }
         let duration = self.animation_duration();
-        let width = container.bounds().size.width;
+        let width = container.bounds().size.width * if self.ivars().spec.rtl { -1. } else { 1. };
         let mut from_end = from_frame;
         let mut to_start = to_frame;
         if stationary || fade {

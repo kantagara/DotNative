@@ -9,7 +9,7 @@
         <activity
             android:name="com.dotnative.runtime.NativeHost"
             android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|locale|layoutDirection"
         >
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

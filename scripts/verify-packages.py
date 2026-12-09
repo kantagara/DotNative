@@ -1,11 +1,16 @@
 """Verify the NuGet file layout that dotnet new and MSBuild actually consume."""
 from pathlib import Path
+import importlib.util
+import os
 import xml.etree.ElementTree as ET
 import zipfile
 
 repo = Path(__file__).resolve().parents[1]
-version = ET.parse(repo / 'src/DotNative/DotNative.csproj').findtext('.//Version')
-feed = repo / 'bin/packages'
+_spec = importlib.util.spec_from_file_location('check_versions', repo / 'scripts/check-versions.py')
+_versions = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_versions)
+version = _versions.package_version()
+feed = Path(os.environ.get('DOTNATIVE_PACKAGE_FEED', repo / 'bin/packages'))
 expected = {
     'DotNative': {'lib/net9.0/DotNative.dll', 'README.md'},
     'DotNative.Native.iOS': {
@@ -17,7 +22,16 @@ expected = {
     'DotNative.Native.Android': {'buildTransitive/DotNative.Native.Android.targets','runtimes/linux-bionic-arm64/native/libcore.a'},
     'DotNative.DeviceInfo': {'lib/net9.0/DotNative.DeviceInfo.dll', 'native/ios/device_info.m', 'buildTransitive/DotNative.DeviceInfo.targets', 'README.md'},
     'DotNative.Essentials': {'README.md'},
-    'DotNative.App': {'buildTransitive/DotNative.App.targets', 'tools/AppEntry.cs', 'tools/build-ios-plugins.py', 'README.md'},
+    'DotNative.App': {
+        'buildTransitive/DotNative.App.targets', 'tools/AppEntry.cs', 'README.md',
+        'tools/NativeBuild/DotNative.NativeBuild.dll',
+        'tools/NativeBuild/DotNative.NativeBuild.runtimeconfig.json',
+    },
+    'DotNative.FilePicker': {
+        'lib/net9.0/DotNative.FilePicker.dll', 'buildTransitive/DotNative.FilePicker.targets',
+        'dotnative/plugin.json', 'README.md',
+    },
+    'DotNative.Cli': {'tools/net10.0/any/DotNative.Cli.dll', 'tools/net10.0/any/DotnetToolSettings.xml'},
     'DotNative.Templates': {
         'content/DotNative.App/.template.config/template.json',
         'content/DotNative.App/AppName.csproj',
@@ -28,8 +42,7 @@ expected = {
     },
 }
 for name, required in expected.items():
-    package_version = ET.parse(repo / 'templates/DotNative.Templates.csproj').findtext('.//Version') if name == 'DotNative.Templates' else version
-    with zipfile.ZipFile(feed / f'{name}.{package_version}.nupkg') as package:
+    with zipfile.ZipFile(feed / f'{name}.{version}.nupkg') as package:
         files = set(package.namelist())
         assert required <= files, f'{name}: missing {required - files}'
         assert not any(any(f'/{part}/' in p for part in ('bin', 'obj', 'artifacts', 'xcuserdata', '.gradle')) for p in files)

@@ -1,4 +1,4 @@
-# DotNative command protocol v1
+# DotNative command protocol v2
 
 This specifies the shared contract implemented by the C# writer and Rust engine
 in `native/core`. iOS presentation and intrinsic OS measurement are implemented in `platform/ios.rs`;
@@ -6,11 +6,47 @@ Android and macOS presentation are implemented in their corresponding platform m
 little-endian. Fields are packed with no padding. Dimensions are logical points
 on iOS and density-independent units on Android, never physical pixels.
 
-Each flush contains a 16-byte header: ASCII `DNTV`, u16 version (1), u16 header
-size (16), u32 total byte length including header, u32 command count. Each command
+Each flush contains a 16-byte header: ASCII `DNTV`, u16 protocol version (2),
+u16 header size (16), u32 total byte length including header, u32 command count. Each command
 is u8 opcode, u32 payload byte length, then exactly that many payload bytes.
 Maximum batch size is 16 MiB. IDs are nonzero u32, monotonically allocated for
 the lifetime of an engine session and never reused. ID 0 represents no root.
+
+## Versioning and compatibility
+
+One integer, the protocol version, covers the whole managed/native contract: the
+batch header and every opcode payload, the event and plugin encodings, and the C
+ABI in `native/core/include/dotnative_core.h`. It is defined once per side:
+`PROTOCOL_VERSION` in `native/core/src/protocol.rs` and
+`CommandBuffer.ProtocolVersion` in C#. The current version is **2**.
+
+- Bump the version for any contract change. Additive changes (a new opcode, a new
+  node kind, a new export) only bump the current version; changing or removing an
+  existing payload, encoding or export also raises the native minimum
+  (`MIN_PROTOCOL_VERSION`).
+- The native core accepts batches whose header version `v` satisfies
+  `MIN_PROTOCOL_VERSION <= v <= PROTOCOL_VERSION` (today `1..=3`). Anything else
+  is rejected (status 1, state unchanged) with a message that names the accepted
+  range and which package to update, instead of a later "unknown opcode".
+- v1 batches are still accepted: v1 and v2 share the identical layout and opcode
+  numbering, and v2 only adds the startup handshake. Native-generated smoke
+  batches (dev host, Objective-C smoke tests) still write v1.
+- Startup handshake: before the first native flush, plugin request or event poll,
+  `NativeTransport.EnsureCompatibleNativeCore()` calls
+  `uint32_t dotnative_protocol_version(void)` and
+  `uint32_t dotnative_min_protocol_version(void)` once per process. If
+  `CommandBuffer.ProtocolVersion` is outside the native range it throws
+  `NativeProtocolMismatchException` naming both versions and telling the user to
+  align the managed DotNative package and the native core library to one
+  release. A core without these exports predates v2 and is reported as v1.
+- The managed-host callback table (`dotnative_register_managed_host`) has its own
+  layout version, `DOTNATIVE_MANAGED_HOST_VERSION` (2), checked together with
+  `sizeof(dotnative_managed_callbacks)`.
+- The dev-host TCP hello may carry `PROTOCOL_VERSION` (it is `pub(crate)`), so a
+  preview client can reject a mismatched host the same way.
+
+Packages are still expected to ship together; versioning makes a mismatch fail
+early and clearly, it is not capability negotiation.
 
 Payloads, in order:
 
@@ -44,8 +80,17 @@ frames, including on rotation via `SET_VIEWPORT`.
 
 ## FFI lifetime, ownership and failure
 
-`void flush_commands(const uint8_t *buffer, size_t len)` runs synchronously on the
-OS main thread. The bytes are borrowed, pinned managed memory, valid only until
+`native/core/include/dotnative_core.h` is the complete public C ABI: every
+`#[no_mangle] extern "C"` function in `native/core/src` is declared and documented
+there, grouped by area with threading and ownership notes. The Rust test
+`public_header_declares_every_c_export` fails when an export is missing, so
+runners should include the header rather than hand-declare prototypes. Apple
+static links must also keep new exports alive in `tools/DotNative.Cli/ManagedProject.cs`.
+
+`int32_t dotnative_flush(const uint8_t *buffer, size_t len)` runs synchronously on the
+OS main thread and returns 0 (ok), 1 (rejected, state unchanged) or 2 (fatal); the
+message is read with `dotnative_last_error`. The legacy `void flush_commands` remains
+for old runners and aborts on any failure. The bytes are borrowed, pinned managed memory, valid only until
 the call returns. The engine must not retain pointers/slices into this memory or
 queue deferred reads. Text and retained properties require engine-owned storage.
 The handoff avoids copying the full buffer, but serialization, UTF-8 encoding,
@@ -57,7 +102,7 @@ references, parent uniqueness, cycles, legal removals and final reachability.
 Use checked arithmetic and bounded reads; never cast an unaligned pointer into
 a Rust struct. Unknown opcodes/versions are errors rather than silently skipped.
 
-The requested void ABI cannot report recoverable rejection. For v1, returning
+The legacy void ABI (`flush_commands`) cannot report recoverable rejection: returning
 means successful commit. A native error must be fail-stop (log and terminate),
 never silently reject and return; no panic may unwind across C. Before supporting
 recoverable native errors, revise both sides together to return a status and
@@ -336,3 +381,279 @@ Desktop uses the existing native scroll views with reusable row containers
 (NSView on macOS, HWND on Windows, GtkFixed on Linux). All three unbind retired
 content before reusing a container; at most 32 idle containers are retained per
 list. The managed window still owns row realization.
+
+## Accessibility semantics
+
+Opcodes 50–53 and events 30–34. None of these commands runs layout. A malformed
+payload rejects the whole flush (status 1) and leaves the tree unchanged.
+Strings are a u32 byte length followed by UTF-8, with no NUL bytes.
+
+Opcode **50 SetAccessibilitySemantics**: node ID u32, role u8, heading u8,
+checked u8, expanded u8, flags u8, live u8, sort key f32, label, hint, value
+(26 bytes minimum). Each command replaces the node's previous semantics; all
+zero and empty values restore the native defaults.
+
+- role (0–15): 0 auto, 1 button, 2 header, 3 link, 4 image, 5 text, 6 checkbox,
+  7 switch, 8 radio, 9 slider, 10 tab, 11 list, 12 group, 13 progress, 14 alert,
+  15 none (not exposed to assistive technology).
+- heading: 0, or 1–6 when role is header.
+- checked: 0 not checkable, 1 unchecked, 2 checked, 3 mixed.
+- expanded: 0 not expandable, 1 collapsed, 2 expanded.
+- flags: 1 selected, 2 disabled, 4 busy, 8 hidden (removes the subtree),
+  16 merge descendants, 32 sort key present. Other bits are rejected.
+- live: 0 off, 1 polite, 2 assertive.
+- sort key: finite; must be 0 unless flag 32 is set.
+- label, hint, value: at most 4096 bytes each. An empty label falls back to the
+  control's own text.
+
+A container is a *merged* element when it is not hidden, its role is not none,
+and it has the merge flag, any standard action, or an element role (button,
+header, link, image, text, checkbox, switch, radio, slider, tab, progress). Its
+children are hidden from assistive technology. If it has no explicit label, its
+label is its visible descendants' text joined with ", ". Children with sort keys
+are traversed in ascending key order; unkeyed children count as 0 and ties keep
+tree order.
+
+Opcode **51 SetAccessibilityActions**: node ID u32, standard u8 (1 activate,
+2 increment, 4 decrement; at most 7), count u8 (at most 32), then count names.
+Names are 1–256 bytes, not blank and unique. Index order is the event index.
+
+Opcode **52 Announce**: node ID u32 (0 = window), priority u8 (0 polite,
+1 assertive), text (1–4096 bytes, not blank).
+
+Opcode **53 AccessibilityFocus**: node ID u32 (nonzero). Moves the screen
+reader cursor to the node.
+
+Announce and focus target nodes must exist after the batch is applied. Hosts
+queue them and run them once, after presentation. At most 32 are kept; older
+ones are dropped first.
+
+Events: **30 AccessibilityActivate**, **31 AccessibilityIncrement**,
+**32 AccessibilityDecrement** (value 0), **33 AccessibilityCustomAction**
+(value = action index, text = action name) and **34 AccessibilityFocusChanged**
+(value 1 gained, 0 lost). Managed code checks a custom action's index and name
+against the current set and ignores actions on disabled nodes. Activate falls
+back to the node's click handler.
+
+| Feature | macOS | iOS | Android | GTK4 | Windows |
+| --- | --- | --- | --- | --- | --- |
+| Role, label, hint, value | yes | yes (traits) | yes (class name) | construct-time role + label/description/value | name, help, value, control type |
+| Heading level | yes | header trait | heading flag | yes | yes |
+| Checked, expanded, selected, disabled | yes | traits/value | yes | yes | selected via item status |
+| Busy | no | no | no | yes | no-op |
+| Hidden, merge | yes | yes | yes | yes | hidden (`Raw` view) |
+| Sort order | yes | yes | traversal-after | no | no-op |
+| Live regions | synthesized | synthesized | native | no | `LiveSetting` |
+| Standard and custom actions | yes | yes | yes | no | no-op |
+| Announce, focus | yes | yes | yes | no (needs GTK 4.14) | no-op |
+| Focus changed event | no | yes | yes | no | no-op |
+
+## Modal hosts and back interception
+
+Kind **17 ModalHost** is a container with exactly one child. It may only appear
+as an additional child of a NavigationPage (managed code attaches modal hosts to
+the root page, after the screen) and is never the tree root. Layout ignores its
+style: the engine positions it absolutely at the page origin with the window
+viewport size. Native adapters do not mount it inside the page; they present it.
+
+Opcode **55 SetModal**: id u32, style u8 (0 full screen, 1 sheet), flags u8,
+selected u8, detent count u8 (0–8), then per detent kind u8 + value f32. Flags:
+1 grabber, 2 dismiss on drag (Escape on macOS, Back/drag on Android), 4 confirm
+dismissal (user dismissal reports 36 instead of dismissing), 8 animated,
+16 presented; other bits are rejected. Detent kinds: 0 medium and 1 large (value
+must be 0), 2 fixed height in logical units (0, 100000]. Full screen requires no
+detents and selected 0; a sheet requires at least one detent and a selected index
+inside the list. Only ModalHost nodes accept it. A sheet host without detents is
+rejected at commit. Malformed payloads reject the whole batch.
+
+Opcode **56 SetBackInterception**: Navigation id u32, intercept u8 (0/1). While
+set, platform back gestures and the system back button report event 35 on the
+Navigation node (value = current depth) instead of popping natively: iOS disables
+the UIKit interactive pop recognizers, routes the edge pan to event 35 and
+replaces the header back button; Android skips the predictive back animation and
+reports 35 from the back callback. macOS, Windows and GTK have no native back
+gesture; their header Back button is already managed, so the command is accepted
+and has no native effect.
+
+Events (value f32): **35 BackRequested** (Navigation id, depth),
+**36 ModalDismissRequested** (host id; a confirm-flagged user dismissal was
+blocked), **37 ModalDismissed** (host id; the presentation ended, after a user
+dismissal or after flag 16 was cleared), **38 ModalPresented** (host id),
+**39 ModalDetentChanged** (host id, selected detent index; coalesced per node).
+Events 35–38 are not shed when the queue is full. After a user dismissal an
+adapter does not present the host again until a flush clears flag 16, and
+deleting a presented host dismisses it without event 37.
+
+| Platform | Presentation |
+| --- | --- |
+| iOS | `UIViewController` presented over the topmost controller; sheets use `UISheetPresentationController` (medium, large, custom-height detents on iOS 16+, grabber, `isModalInPresentation` for guarded or non-draggable sheets). |
+| macOS | Document sheet window (`beginSheet:`) sized by the selected detent; Escape dismisses or reports 36; no detent drag (39 never reported). |
+| Android | Overlay above the mount: bottom sheet with scrim, rounded corners, grabber, drag between detents from the top 56dp grip, scrim tap and Back dismissal; or a full-screen cover. |
+| Windows, GTK, Skia | Managed in-window overlay; no native confirmation. |
+
+## Gestures, pull-to-refresh and swipe actions
+
+Opcodes 60–64 and event kinds 40–46 are reserved for gestures; 63 and 64 are
+unused. All three opcodes are presentation-only (no layout pass) and are
+validated transactionally like every other opcode: a malformed payload rejects
+the whole batch (status 1, state unchanged). User guide: `docs/gestures.md`.
+
+Opcode **60 SetGestures** (any node kind): u32 ID, u8 mask (1 tap, 2 long press,
+4 pan, 8 pinch, 16 rotation, 32 swipe; at most 63, zero removes every
+recognizer), u8 tap count (1–3), f32 long-press seconds (finite, 0.1–10), u8 pan
+axis (0 free, 1 horizontal, 2 vertical), u8 swipe directions (1 right, 2 left,
+4 up, 8 down; nonzero exactly when mask bit 32 is set), u8 flags (bit 0: the
+pan may run simultaneously with an enclosing scroll view). Exactly 13 bytes.
+The writer sends the defaults (0, 1, 0.5, 0, 0, 0) to unsubscribe. Adapters
+install only subscribed recognizers.
+
+Opcode **61 SetRefresh** (ScrollView only): u32 ID, u8 enabled, u8 refreshing
+(0/1; refreshing requires enabled), u32 completion revision. Exactly 10 bytes.
+A user pull starts the native indicator and queues event 46 with value -1. The
+writer bumps the revision whenever its refresh task completes, so an end request
+(`refreshing = 0`) always reaches native even when a fast task completed before
+`refreshing = 1` was ever committed. `refreshing = 1` without a user pull starts
+the indicator programmatically.
+
+Opcode **62 SetSwipeActions** (not ScrollView, navigation or bar kinds): u32 ID,
+u8 leading count (0–3), u8 trailing count (0–3), then per action, leading first:
+u8 destructive (0/1), RGBA background, RGBA foreground, u32 UTF-8 length
+(1–128), title (not blank, no NUL). Zero counts remove the actions.
+
+Events (value / text, text is comma-separated invariant decimals, locations in
+logical units in the node's coordinate space):
+
+| Kind | Name | value | text |
+| ---- | ---- | ----- | ---- |
+| 40 | Tap | tap count | `x,y` |
+| 41 | LongPress | phase | `x,y` |
+| 42 | Pan | phase | `tx,ty,vx,vy,x,y` (cumulative translation, units/s velocity) |
+| 43 | Pinch | phase | `scale,velocity,x,y` (cumulative scale, scale/s) |
+| 44 | Rotation | phase | `radians,velocity,x,y` (clockwise positive) |
+| 45 | Swipe | direction bit | `x,y` |
+| 46 | GestureAction | -1 refresh; 0–2 leading, 16–18 trailing action | empty |
+
+Phases: 1 began, 2 changed, 3 ended, 4 cancelled. The event queue coalesces a
+"changed" report (kinds 42–44, value 2) into the newest queued report of the same
+node and kind unless a later phase was queued after it. Taps, long presses,
+swipes, actions and every began/ended/cancelled phase are never shed when the
+queue is full. Managed dispatch ignores malformed text, out-of-range phases and
+events for unmounted or disabled nodes; a refresh request for a node without a
+handler still ends the native indicator.
+
+Support: iOS (UIKit recognizers, UIRefreshControl, custom row swipe actions),
+Android (touch-stream recognizers in `NativeHost`, built-in pull indicator,
+row swipe actions), macOS (NSClick/NSPress/NSPan/NSMagnification/NSRotation
+recognizers; swipes from drag release velocity; pull-to-refresh via overscroll
+and NSProgressIndicator; custom row swipe actions). GTK, WinUI and the Skia
+renderer accept the commands and present nothing.
+
+## Pickers, date pickers, dialogs and web views
+
+Node kinds **18 Picker**, **19 DatePicker** and **20 WebView** are leaf nodes.
+Strings are a u32 byte length followed by strict UTF-8. All payloads must be
+consumed exactly. A violation rejects the whole batch (status 1, state unchanged).
+User documentation: [native-controls.md](native-controls.md).
+
+- **65 SetPicker**: id u32, selected i32 (-1 means none, otherwise less than count),
+  style u8 (0 menu, 1 wheel), count u32 (0–10000), placeholder string, then
+  count option strings. Only Picker nodes accept it. The user's selection is
+  reported as event **3 ValueChanged** with value = the option index.
+- **66 SetDatePicker**: id u32, mode u8 (0 date, 1 time, 2 dateTime),
+  style u8 (0 automatic, 1 inline, 2 wheels), flags u8 (bit 0 has minimum,
+  bit 1 has maximum), then value, minimum and maximum, each i64. Exactly 31 bytes.
+  - Date and dateTime values are UTC .NET ticks (0–`DateTime.MaxValue.Ticks`).
+    Date values must be whole UTC days.
+  - Time values are minutes after midnight (0–1439).
+  - A minimum or maximum that is not present must be zero.
+  - minimum ≤ value ≤ maximum.
+
+  Event **47 DateChanged**: text = the new value as decimal i64, in the same
+  units. Native code normalizes and clamps it.
+- **67 SetWebSource**: id u32, revision u32, source u8 (0 none, 1 URL, 2 HTML),
+  content string, base URL string.
+  - A URL must be `http(s)://host…` or `about:blank`, at most 8 KiB.
+  - Base URLs are empty or `http(s)`, and only valid with HTML.
+
+  Native code loads the source when the revision changes. The source URL is
+  always allowed through the navigation policy.
+- **68 SetWebPolicy**: id u32, flags u8 (bit 0 restrict navigation to the hosts,
+  bit 1 disable JavaScript), count u32 (0–256), then host patterns. A pattern is
+  a lowercase DNS name, `*.` followed by one, or `*`.
+- **69 EvaluateScript**: id u32 (an existing WebView), request u32 (not zero),
+  script string (at most 1 MiB). Does not modify the node.
+- **70 SetWebBridge**: id u32, name string. The name is empty (bridge disabled)
+  or a JavaScript identifier of at most 64 ASCII characters.
+- **71 ShowDialog**: request u32 (not zero), style u8 (0 alert, 1 action sheet),
+  flags u8 (bit 0 text input, bit 1 secure input), anchor u32 (0 or an existing
+  node), then title, message, placeholder and initial-text strings, button
+  count u32, and for each button: role u8 (0 default, 1 cancel, 2 destructive)
+  and a non-blank label string.
+  - Secure input requires text input.
+  - Action sheets have no input.
+  - Alerts allow 1–8 buttons, action sheets 1–16.
+  - At most one button can have the cancel role.
+- **72 DismissDialog**: request u32 (not zero). Closes the dialog if it is still shown.
+- **73 WebCommand**: id u32 (an existing WebView), command u8 (0 back, 1 forward,
+  2 reload, 3 stop, 4 load approved URL), argument string. The argument is
+  empty, except for command 4, where it is an `http(s)` URL that may be loaded
+  once despite the allow-list.
+- 74 is reserved.
+
+Opcodes 69, 71, 72 and 73 are imperative. The engine validates them with the
+batch. After the commit they become actions, which the platform adapter takes
+with `Engine::take_actions` once it has synchronized its views. If a batch is
+rejected, none of its actions run. They never trigger layout.
+
+Events (id, value, text):
+
+| Kind | Name | id | value | text |
+| --- | --- | --- | --- | --- |
+| 47 | DateChanged | node | 0 | decimal i64 |
+| 48 | WebNavigationStarted | node | 0 | URL |
+| 49 | WebNavigationFinished | node | 0 | URL |
+| 50 | WebNavigationFailed | node | platform error code | `URL\nmessage` |
+| 51 | WebUrlChanged | node | 0 | URL |
+| 52 | WebNavigationBlocked | node | 0 | URL denied by the allow-list |
+| 53 | WebScriptResult | node | 0 ok / 1 error | `request:JSON` or `request:message` |
+| 54 | WebMessage | node | 0 | message posted by the page |
+| 55 | DialogResult | request | -2 presented, -1 dismissed, ≥0 button index | text input |
+
+Native code never rebinds DialogResult IDs to recycled rows. When the queue is
+full, DialogResult and WebScriptResult events are kept and other events are
+dropped first. DateChanged events are merged like other controlled-value events.
+## Localization and layout direction
+
+| Opcode | Payload | Meaning |
+|---|---|---|
+| 75 `SetLayoutDirection` | `u32 target, u8 direction` | `direction` 0 inherit, 1 LTR, 2 RTL. Target 0 sets the application base direction (0 resets to LTR) that root nodes inherit; a node ID sets that node's flow exactly like `AdvancedLayout.flow`. |
+| 76 `SetMirrorInRtl` | `u32 id, u8 mirror` | `mirror` 0/1. Only Image and Icon nodes; the content flips horizontally while its resolved direction is RTL. |
+
+Both are transactional: a short/long payload, a direction above 2, a mirror
+value above 1, an unknown node or a non-Image/Icon mirror target rejects the
+whole batch (flush status 1, state unchanged). RTL mirrors flex rows,
+`start`/`end` justification and alignment, start/end padding, margin and insets
+(Taffy `Direction::Rtl`), text start/end alignment and navigation push/back
+transitions (including the iOS back edge-pan).
+
+Event 56 `LocaleChanged` (node ID 0): `value` 1 LTR or 2 RTL (the OS layout
+direction for the UI language), `text` newline-separated BCP-47 tags, the
+regional formatting locale first, then the preferred UI languages in order.
+Platforms publish it at startup and whenever the system locale changes; an
+identical report is not queued twice.
+
+C exports:
+
+- `int32_t dotnative_report_locale(const uint8_t *text, size_t length, int32_t direction)`:
+  hosts without a built-in observer report a locale (same text format; direction
+  0 derives it from the first preferred language). Returns 0, or -1 on invalid input.
+- `size_t dotnative_current_locale(uint8_t *buffer, size_t capacity)`: the last
+  report as `[u8 direction][UTF-8 tags]`; returns the required length (0 before
+  any report). The managed host reads it before the first render to avoid an
+  LTR/default-language first frame.
+
+Platform sources: Apple `NSLocale` + `kCFLocaleCurrentLocaleDidChangeNotification`;
+Android `Configuration.getLocales()` and layout direction (startup and
+`onConfigurationChanged`, manifest `configChanges` includes `locale|layoutDirection`);
+GTK `LC_ALL`/`LC_MESSAGES`/`LANG`/`LANGUAGE` at startup; Windows has no native
+observer and the managed side falls back to `CultureInfo`.

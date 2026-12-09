@@ -45,6 +45,12 @@ public sealed record ScreenOptions
     public IReadOnlyList<ToolbarAction> Leading { get; init; } = [];
     public IReadOnlyList<ToolbarAction> Trailing { get; init; } = [];
 
+    /// <summary>When set while this screen is above the root, user-initiated back (header
+    /// back, Android system/predictive back, iOS edge swipe) is intercepted and this callback
+    /// decides asynchronously; return true to pop. Read during rendering, so it can depend on
+    /// State. Programmatic <see cref="Navigator.PopAsync()"/> bypasses it.</summary>
+    public Func<ValueTask<bool>>? PopGuard { get; init; }
+
     internal ScreenOptions Snapshot(string title)
     {
         if (!Enum.IsDefined(TitleDisplay))

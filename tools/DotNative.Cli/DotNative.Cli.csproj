@@ -8,7 +8,6 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>dotnative</ToolCommandName>
     <PackageId>DotNative.Cli</PackageId>
-    <Version>0.1.0-beta.1</Version>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <NoDefaultExcludes>true</NoDefaultExcludes>
   </PropertyGroup>

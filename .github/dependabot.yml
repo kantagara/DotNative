@@ -1,0 +1,77 @@
+# Weekly dependency updates. Security updates are raised immediately regardless
+# of this schedule once Dependabot security updates are enabled in repo settings.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # global.json: the SDK also selects the NativeAOT ILCompiler/runtime packs,
+  # so SDK security releases are dependency updates.
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+
+  # .NET packages, including .config/dotnet-tools.json (CSharpier).
+  - package-ecosystem: nuget
+    directories:
+      - /
+      - /src/DotNative
+      - /src/DotNative.Skia
+      - /tools/DotNative.Cli
+      - /tools/DotNative.DevHost
+      - /tools/DotNative.NativeBuild
+      - /plugins/DotNative.DeviceInfo
+      - /plugins/DotNative.FilePicker
+      - /packaging/DotNative.App
+      - /packaging/DotNative.Essentials
+    schedule:
+      interval: weekly
+    groups:
+      microsoft-extensions:
+        patterns: ["Microsoft.Extensions.*"]
+      skiasharp:
+        patterns: ["SkiaSharp*"]
+
+  - package-ecosystem: cargo
+    directories:
+      - /native/core
+      - /native/skia-layout
+    schedule:
+      interval: weekly
+    # Cargo.toml pins exact versions (=x.y.z); let Dependabot bump the pin.
+    versioning-strategy: increase
+    groups:
+      objc2:
+        patterns: ["objc2*", "block2"]
+      gtk:
+        patterns: ["gtk4*", "gdk4*", "gsk4*", "glib*", "gio*", "cairo*", "pango*"]
+
+  # The template and template-parity samples must stay identical
+  # (tests/DotNative.Template.Tests), so they are updated in one grouped PR.
+  - package-ecosystem: gradle
+    directories:
+      - /templates/DotNative.App/Platform/Android
+      - /Samples/Counter/Platform/Android
+      - /Samples/WidgetSamples/Platform/Android
+    schedule:
+      interval: weekly
+    groups:
+      android-template:
+        patterns: ["*"]
+
+  - package-ecosystem: gradle
+    directories:
+      - /Samples/FaliNamIgrac/Platform/Android
+      - /Samples/DatePickerDemo/Platform/Android
+      - /benchmarks/android
+    schedule:
+      interval: monthly
+    groups:
+      android-samples:
+        patterns: ["*"]

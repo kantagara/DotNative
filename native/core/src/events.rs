@@ -46,14 +46,36 @@ pub(crate) fn retain_bindings(live: impl Fn(u32) -> bool) {
 pub(crate) fn enqueue(id: u32) {
     emit(id, 1, 0., String::new());
 }
+const MAX_QUEUED_EVENTS: usize = 1024;
+const MAX_EVENT_TEXT: usize = 1024 * 1024;
+thread_local! { static DROPPED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+fn report_dropped(reason: &str, kind: u32) {
+    let count = DROPPED.with(|d| {
+        d.set(d.get() + 1);
+        d.get()
+    });
+    // Log the first drop and then every power of two to avoid flooding stderr.
+    if count.is_power_of_two() {
+        eprintln!("DotNative: dropped native event kind {kind} ({reason}); {count} dropped so far");
+    }
+}
+#[cfg(test)]
+pub(crate) fn dropped_for_test() -> u64 {
+    DROPPED.with(|d| d.get())
+}
 pub(crate) fn emit(id: u32, kind: u32, value: f32, text: String) {
-    if id == 0 && !matches!(kind, 20 | 21) {
+    if id == 0 && !matches!(kind, 20 | 21 | 56) {
         return;
     }
-    if text.len() > 1024 * 1024 || !value.is_finite() {
-        std::process::abort();
+    if text.len() > MAX_EVENT_TEXT || !value.is_finite() {
+        report_dropped("invalid payload", kind);
+        return;
     }
+    // Dialog results carry a request ID, not a node ID: never rebind them.
     let id = BINDINGS.with(|b| {
+        if kind == crate::native_controls::EVENT_DIALOG {
+            return id;
+        }
         let mut b = b.borrow_mut();
         let id = b.physical.get(&id).copied().unwrap_or(id);
         let bit = match kind {
@@ -82,7 +104,7 @@ pub(crate) fn emit(id: u32, kind: u32, value: f32, text: String) {
                 q.remove(index);
             }
         }
-        if matches!(kind, 10 | 11) {
+        if matches!(kind, 10 | 11 | 39) {
             if let Some(index) = q.iter().position(|e| e.id == id && e.kind == kind) {
                 q.remove(index);
             }
@@ -93,8 +115,39 @@ pub(crate) fn emit(id: u32, kind: u32, value: f32, text: String) {
         {
             return;
         }
-        if q.len() >= 1024 {
-            std::process::abort();
+        // Controlled inputs carry the full current value, so only the newest one
+        // matters while it is still the last queued event (ordering is preserved).
+        if matches!(kind, 2 | 3 | 47) {
+            if let Some(last) = q.back_mut().filter(|e| e.id == id && e.kind == kind) {
+                last.value = value;
+                last.text = text;
+                return;
+            }
+        }
+        // Continuous gesture reports (pan/pinch/rotation "changed") carry
+        // cumulative values: replace the newest queued report of the same
+        // recognizer unless a began/ended phase was queued after it.
+        if crate::gestures::coalesces(kind, value) {
+            if let Some(last) = q.iter_mut().rev().find(|e| e.id == id && e.kind == kind) {
+                if last.value == value {
+                    last.text = text;
+                    return;
+                }
+            }
+        }
+        if q.len() >= MAX_QUEUED_EVENTS {
+            // A stalled managed loop (debugger, long handler) must not kill the app.
+            // Shed the oldest lossy event; keep navigation and activation events.
+            let index = q
+                .iter()
+                .position(|e| {
+                    !matches!(e.kind, 5 | 6 | 20 | 21 | 35..=38 | 53 | 55)
+                        && !crate::gestures::retained(e.kind, e.value)
+                })
+                .unwrap_or(0);
+            if let Some(dropped) = q.remove(index) {
+                report_dropped("queue full", dropped.kind);
+            }
         }
         q.push_back(Event {
             id,
@@ -156,6 +209,10 @@ pub extern "C" fn dotnative_poll_click() -> u32 {
     })
 }
 #[cfg(test)]
+pub(crate) fn clear_for_test() {
+    EVENTS.with(|q| q.borrow_mut().clear());
+}
+#[cfg(test)]
 pub(crate) fn take_for_test() -> Option<(u32, u32, f32, String)> {
     EVENTS.with(|q| {
         q.borrow_mut()
@@ -180,6 +237,37 @@ mod tests {
             Some((0, 20, 0., String::from_utf8(link.to_vec()).unwrap()))
         );
         assert!(super::take_for_test().is_none());
+    }
+
+    #[test]
+    fn text_changes_coalesce_only_when_adjacent() {
+        super::EVENTS.with(|q| q.borrow_mut().clear());
+        super::emit(3, 2, 0., "a".into());
+        super::emit(3, 2, 0., "ab".into());
+        super::emit(9, 1, 0., String::new());
+        super::emit(3, 2, 0., "abc".into());
+        assert_eq!(super::take_for_test(), Some((3, 2, 0., "ab".into())));
+        assert_eq!(super::take_for_test(), Some((9, 1, 0., String::new())));
+        assert_eq!(super::take_for_test(), Some((3, 2, 0., "abc".into())));
+        assert!(super::take_for_test().is_none());
+    }
+
+    #[test]
+    fn full_queue_sheds_oldest_lossy_event_instead_of_aborting() {
+        super::EVENTS.with(|q| q.borrow_mut().clear());
+        let before = super::dropped_for_test();
+        super::emit(1, 5, 0., String::new());
+        for i in 0..2000u32 {
+            super::emit(2 + i, 1, 0., String::new());
+        }
+        assert_eq!(
+            super::dropped_for_test() - before,
+            2001 - super::MAX_QUEUED_EVENTS as u64
+        );
+        assert_eq!(super::take_for_test().map(|e| e.1), Some(5));
+        super::emit(1, 2, f32::NAN, String::new());
+        super::EVENTS.with(|q| assert_eq!(q.borrow().len(), super::MAX_QUEUED_EVENTS - 1));
+        super::EVENTS.with(|q| q.borrow_mut().clear());
     }
 
     #[test]
@@ -248,5 +336,61 @@ pub unsafe extern "C" fn dotnative_open_activation(kind: u32, text: *const u8, l
     }
     if let Ok(value) = std::str::from_utf8(unsafe { std::slice::from_raw_parts(text, length) }) {
         emit(0, kind, 0., value.to_owned());
+    }
+}
+
+#[cfg(test)]
+mod gesture_tests {
+    use super::*;
+
+    #[test]
+    fn gesture_changes_coalesce_and_phases_survive_shedding() {
+        EVENTS.with(|q| q.borrow_mut().clear());
+        BINDINGS.with(|b| *b.borrow_mut() = Bindings::default());
+        emit(9, 42, 1., "0,0,0,0,1,1".into());
+        for i in 0..500 {
+            emit(9, 42, 2., format!("{i},0,0,0,1,1"));
+            emit(5, 1, 0., String::new());
+        }
+        emit(9, 42, 3., "499,0,0,0,1,1".into());
+        emit(9, 42, 1., "0,0,0,0,1,1".into());
+        emit(9, 42, 2., "7,0,0,0,1,1".into());
+        emit(9, 43, 2., "2,0,1,1".into());
+        emit(9, 42, 2., "8,0,0,0,1,1".into());
+        let pan: Vec<_> = EVENTS.with(|q| {
+            q.borrow()
+                .iter()
+                .filter(|e| e.id == 9)
+                .map(|e| (e.kind, e.value, e.text.clone()))
+                .collect()
+        });
+        assert_eq!(
+            pan,
+            vec![
+                (42, 1., "0,0,0,0,1,1".into()),
+                (42, 2., "499,0,0,0,1,1".into()),
+                (42, 3., "499,0,0,0,1,1".into()),
+                (42, 1., "0,0,0,0,1,1".into()),
+                (42, 2., "8,0,0,0,1,1".into()),
+                (43, 2., "2,0,1,1".into()),
+            ]
+        );
+        // Flood the queue: began/ended and discrete gestures are never shed.
+        for _ in 0..2 * MAX_QUEUED_EVENTS {
+            emit(5, 1, 0., String::new());
+        }
+        emit(9, 46, -1., String::new());
+        for _ in 0..2 * MAX_QUEUED_EVENTS {
+            emit(5, 1, 0., String::new());
+        }
+        let kept: Vec<_> = EVENTS.with(|q| {
+            q.borrow()
+                .iter()
+                .filter(|e| e.id == 9)
+                .map(|e| (e.kind, e.value))
+                .collect()
+        });
+        assert_eq!(kept, vec![(42, 1.), (42, 3.), (42, 1.), (46, -1.)]);
+        EVENTS.with(|q| q.borrow_mut().clear());
     }
 }

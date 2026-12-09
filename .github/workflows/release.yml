@@ -1,0 +1,227 @@
+name: Release
+
+# Tag v<version> (matching Directory.Build.props) to build, verify and attest
+# all NuGet packages. Publishing to nuget.org uses NuGet Trusted Publishing
+# (OIDC, no long-lived API key): a nuget.org trusted publishing policy for this
+# repository, workflow file "release.yml" and environment "nuget", plus the
+# repository variable NUGET_USER (the nuget.org account that owns the policy).
+# workflow_dispatch performs a dry run: everything except publishing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check tag and version copies
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            python3 scripts/check-versions.py --tag "$REF_NAME"
+          else
+            python3 scripts/check-versions.py
+          fi
+          echo "version=$(python3 scripts/check-versions.py --print)" >> "$GITHUB_OUTPUT"
+
+  native-apple:
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          dotnet: "false"
+      - name: Build Rust core for iOS, iOS Simulator and macOS
+        run: |
+          for target in aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin; do
+            cargo build --locked --release --manifest-path native/core/Cargo.toml --target "$target"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-apple
+          path: native/core/target/*/release/libcore.a
+          if-no-files-found: error
+          retention-days: 7
+
+  native-android:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NDK_VERSION: 29.0.14206865
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          dotnet: "false"
+      - name: Install Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Build Rust core for Android
+        run: |
+          source eng/android-ndk.sh
+          dotnative_android_ndk
+          cargo build --locked --release --manifest-path native/core/Cargo.toml --target aarch64-linux-android
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-android
+          path: native/core/target/*/release/libcore.a
+          if-no-files-found: error
+          retention-days: 7
+
+  pack:
+    needs: [version, native-apple, native-android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # Sigstore signing for build provenance
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # SourceLink and repository commit metadata
+      - uses: ./.github/actions/setup-toolchains
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*
+          path: native/core/target
+          merge-multiple: true
+      - name: Pack (deterministic, SourceLink, embedded PDBs) and verify layout
+        # GITHUB_ACTIONS=true turns on ContinuousIntegrationBuild in Directory.Build.props.
+        run: bash scripts/pack.sh artifacts/packages
+      - name: Generate CycloneDX SBOMs
+        run: bash scripts/sbom.sh artifacts/sbom
+      - name: Checksums
+        run: |
+          cd artifacts
+          sha256sum packages/*.nupkg sbom/*.json > SHA256SUMS
+          cat SHA256SUMS
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            artifacts/packages/*.nupkg
+            artifacts/sbom/*.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-packages
+          path: |
+            artifacts/packages/*.nupkg
+            artifacts/sbom/*.json
+            artifacts/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
+  # Release gate: the packed template must build for iOS and Android from the
+  # local feed alone, outside the repository.
+  template-smoke:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ios
+            os: macos-15
+          - platform: android
+            os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      NDK_VERSION: 29.0.14206865
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          rust: "false"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android NDK
+        if: matrix.platform == 'android'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-packages
+          path: release
+      - name: Build a new template app from the packed feed
+        run: bash scripts/ci/template-smoke.sh release/packages ${{ matrix.platform }}
+
+  publish:
+    needs: [version, pack, template-smoke]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Configure required reviewers on this environment (Settings > Environments)
+    # and store NUGET_API_KEY as an environment secret, not a repository secret.
+    environment: nuget
+    permissions:
+      contents: read
+      attestations: read
+      id-token: write # NuGet Trusted Publishing exchanges the OIDC token for a short-lived key
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-packages
+          path: release
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Verify provenance of every package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          for package in release/packages/*.nupkg; do
+            gh attestation verify "$package" --repo "$REPOSITORY"
+          done
+          (cd release && sha256sum --check SHA256SUMS)
+      - name: Exchange OIDC token for a short-lived NuGet API key
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "release/packages/*.nupkg" \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate

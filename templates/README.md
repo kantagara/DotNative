@@ -7,7 +7,7 @@ Xcode, .NET SDK 9 or newer, Android SDK 36 and NDK 29.0.14206865, then package:
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin aarch64-linux-android
 bash scripts/pack-local.sh
 dotnet new uninstall DotNative.Templates  # if an older version is installed
-dotnet new install ./bin/packages/DotNative.Templates.0.1.0-beta.1.nupkg
+dotnet new install ./bin/packages/DotNative.Templates.0.1.0-preview.10.nupkg
 dotnet new dotnative -n MyApp -o MyApp --bundleId com.example.myapp
 ```
 
@@ -43,3 +43,11 @@ The package validator checks the native import paths and a single generated cspr
 
 References: [NativeAOT interop](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/interop),
 [Android Bionic NativeAOT](https://github.com/dotnet/runtime/blob/main/src/coreclr/nativeaot/docs/android-bionic.md).
+
+### Renderer
+
+`dotnet new dotnative -n MyApp --renderer native` selects platform-native controls
+and is the default. `--renderer skia` writes `DotNativeRenderer=skia` into the project.
+Skia remains private experimental: mobile application hosts are not yet runnable.
+Use `dotnative renderers` for availability. The CLI's `--renderer` overrides the
+project choice without changing it; renderer and .NET runtime are separate settings.

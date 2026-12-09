@@ -116,7 +116,12 @@ pub(super) fn node_packet(id: u32, node: &Node, frame: Frame) -> Vec<u8> {
     for v in [
         node.visual.translate_x,
         node.visual.translate_y,
-        node.visual.scale_x,
+        // RTL-mirrored icons flip like a negative X scale about the center.
+        if node.mirrored() {
+            -node.visual.scale_x
+        } else {
+            node.visual.scale_x
+        },
         node.visual.scale_y,
         node.visual.rotation,
     ] {
@@ -134,7 +139,11 @@ pub(super) fn node_packet(id: u32, node: &Node, frame: Frame) -> Vec<u8> {
     ] {
         u(&mut out, v);
     }
-    bytes(&mut out, node.text.as_bytes());
+    if node.kind == Kind::Icon {
+        bytes(&mut out, icon_glyph(&node.text).as_bytes());
+    } else {
+        bytes(&mut out, node.text.as_bytes());
+    }
     bytes(&mut out, node.typography.family.as_bytes());
     for v in [
         node.typography.weight as u32,
@@ -239,7 +248,57 @@ pub(super) fn node_packet(id: u32, node: &Node, frame: Frame) -> Vec<u8> {
         border_svg(node, frame.width, frame.height).as_bytes(),
     );
     bytes(&mut out, node.platform_view.as_bytes());
+    // Appended in ABI order; RendererBridge.PresentationNode.Read mirrors this.
+    optional_color(&mut out, node.image_tint);
+    optional_color(&mut out, node.text_input.placeholder_color);
+    out.extend(node.visual.shadow_color);
+    for v in [
+        node.visual.shadow_blur,
+        node.visual.shadow_x,
+        node.visual.shadow_y,
+    ] {
+        f(&mut out, v);
+    }
+    u(&mut out, node.bottom_navigation.selected as u32);
+    u(&mut out, node.bottom_navigation.items.len() as u32);
+    for (icon, label) in &node.bottom_navigation.items {
+        u(&mut out, *icon);
+        bytes(&mut out, label.as_bytes());
+    }
+    u(&mut out, node.semantics.role as u32);
+    u(&mut out, node.semantics.heading as u32);
+    u(&mut out, node.semantics.checked as u32);
+    u(&mut out, node.semantics.expanded as u32);
+    u(&mut out, node.semantics.flags as u32);
+    u(&mut out, node.semantics.live as u32);
+    f(&mut out, node.semantics.sort_key);
+    bytes(&mut out, node.semantics.label.as_bytes());
+    bytes(&mut out, node.semantics.hint.as_bytes());
+    bytes(&mut out, node.semantics.value.as_bytes());
     out
+}
+
+fn optional_color(out: &mut Vec<u8>, color: Option<[u8; 4]>) {
+    u(out, color.is_some() as u32);
+    out.extend(color.unwrap_or_default());
+}
+
+/// Icon names map to Segoe Fluent glyphs. A single character passes through as
+/// an explicit glyph; anything else renders the "unknown" glyph with a warning.
+fn icon_glyph(name: &str) -> String {
+    if let Some(&(_, _, glyph)) = crate::platform::desktop::icon(name) {
+        return glyph.to_string();
+    }
+    let mut chars = name.chars();
+    match (chars.next(), chars.next()) {
+        (Some(glyph), None) => glyph.to_string(),
+        _ => {
+            crate::platform::desktop::warn_once(
+                "WinUI: unknown icon name; rendering a placeholder glyph",
+            );
+            '\u{E9CE}'.to_string()
+        }
+    }
 }
 
 fn border_svg(node: &Node, width: f32, height: f32) -> String {
@@ -400,17 +459,24 @@ pub(super) struct NativeMeasurer {
     order: std::collections::VecDeque<Vec<u8>>,
 }
 impl Measure for NativeMeasurer {
+    // Styling never rejects a batch. Linear/radial gradients, image tint
+    // (composition mask) and elevation shadows (ThemeShadow) render natively;
+    // the rest degrades to the closest WinUI look with a one-time warning.
     fn validate_style(&self, node: &Node) -> Result<()> {
-        if node.kind == Kind::BottomNavigationBar {
-            return Err(Error::Tree("BottomNavigationBar is mobile-only"));
+        use crate::platform::desktop::warn_once;
+        if node.font_asset.is_some() {
+            warn_once("WinUI: embedded fonts are not registered; the family name resolves against installed fonts");
         }
-        if node.font_asset.is_some()
-            || !node.font_axes.is_empty()
-            || node.gradient.as_ref().is_some_and(|g| g.kind != 1)
-            || node.image_tint.is_some()
-            || node.visual.shadow_color[3] != 0
-        {
-            return Err(Error::Tree("WinUI renderer does not yet support embedded/variable fonts, non-linear gradients, tint or shadows"));
+        if !node.font_axes.is_empty() {
+            warn_once("WinUI: variable font axes are ignored");
+        }
+        if node.gradient.as_ref().is_some_and(|g| g.kind == 3) {
+            warn_once("WinUI: conic gradients render as radial gradients");
+        }
+        if node.visual.shadow_color[3] != 0 {
+            warn_once(
+                "WinUI: shadows render as ThemeShadow elevation; color and offset are approximated",
+            );
         }
         Ok(())
     }
@@ -425,6 +491,10 @@ impl Measure for NativeMeasurer {
                 width: known.width.unwrap_or(0.),
                 height: known.height.unwrap_or(0.),
             });
+        }
+        // WinUI has no Picker/DatePicker/WebView backend yet: empty layout slots.
+        if let Some(size) = crate::native_controls::placeholder_size(node, known) {
+            return Ok(size);
         }
         let constraint = |known: Option<f32>, space: AvailableSpace| {
             known

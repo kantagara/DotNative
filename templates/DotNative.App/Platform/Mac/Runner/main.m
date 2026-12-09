@@ -10,6 +10,7 @@ extern int32_t dotnative_app_accessibility(int32_t motion,float scale,int32_t co
 extern int32_t dotnative_app_system_theme(int32_t theme);
 extern int32_t dotnative_app_stop(void);
 extern int32_t dotnative_app_activity(int32_t activity);
+extern void dotnative_open_activation(uint32_t kind, const uint8_t *text, size_t length);
 static void Check(int32_t status) { if(status) abort(); }
 static void SyncAccessibility(void) {
     static int previousMotion=-1,previousContrast=-1;static float previousScale=-1;
@@ -84,6 +85,13 @@ static void SyncSystemTheme(void) {
 - (void)applicationDidResignActive:(NSNotification *)notification { Check(dotnative_app_activity(1)); }
 - (void)applicationDidHide:(NSNotification *)notification { Check(dotnative_app_activity(2)); }
 - (void)applicationDidUnhide:(NSNotification *)notification { Check(dotnative_app_activity(NSApp.isActive ? 0 : 1)); }
+// Custom schemes need CFBundleURLTypes in Info.plist; payloads are untrusted.
+- (void)application:(NSApplication *)application openURLs:(NSArray<NSURL *> *)urls {
+    for (NSURL *url in urls) {
+        NSData *data = [url.absoluteString dataUsingEncoding:NSUTF8StringEncoding];
+        if (data.length <= 16384) dotnative_open_activation(20, data.bytes, data.length);
+    }
+}
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app {return YES;}
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     [self.timer invalidate];

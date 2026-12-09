@@ -1,6 +1,12 @@
 use super::*;
+use crate::gestures::{self as g, Refresh};
+use objc2::runtime::{AnyClass, AnyObject};
 use objc2_app_kit::NSClipView;
-use objc2_app_kit::{NSClickGestureRecognizer, NSGestureRecognizerState, NSPanGestureRecognizer};
+use objc2_app_kit::{
+    NSClickGestureRecognizer, NSGestureRecognizerState, NSPanGestureRecognizer, NSView,
+};
+use objc2_core_foundation::CGSize;
+use std::cell::RefCell;
 
 pub(super) struct ScrollIvars {
     id: u32,
@@ -12,6 +18,10 @@ pub(super) struct ScrollIvars {
     horizontal: Cell<bool>,
     updating: Cell<bool>,
     last: Cell<Option<(u32, f32, f32)>>,
+    refresh_enabled: Cell<bool>,
+    refreshing: Cell<bool>,
+    refresh_armed: Cell<bool>,
+    indicator: RefCell<Option<Retained<NSView>>>,
 }
 define_class!(
     #[unsafe(super(NSScrollView))]
@@ -50,8 +60,10 @@ define_class!(
                     state.drag_velocity.set(Some((now, speed)));
                 }
                 let maximum = if horizontal { extent.width-bounds.size.width } else { extent.height-bounds.size.height };
-                let offset = (state.drag_origin.get()-distance).clamp(0., maximum.max(0.));
+                let min = if !horizontal && state.refresh_enabled.get() { -REFRESH_TRAVEL } else { 0. };
+                let offset = (state.drag_origin.get()-distance).clamp(min, maximum.max(0.));
                 document.scrollPoint(if horizontal { CGPoint::new(offset,0.) } else { CGPoint::new(0.,offset) });
+                self.layout_indicator(offset);
                 self.report();
             }
             if matches!(gesture.state(), NSGestureRecognizerState::Ended | NSGestureRecognizerState::Cancelled | NSGestureRecognizerState::Failed) {
@@ -63,6 +75,15 @@ define_class!(
                         state.drag_velocity.get().filter(|(time, _)| time.elapsed().as_millis() < 150).map_or(0., |(time, velocity)| velocity * (-8. * time.elapsed().as_secs_f64()).exp())
                     };
                     crate::events::emit(state.id, 14, speed as f32, String::new());
+                    if !horizontal && state.refresh_enabled.get() && !state.refreshing.get() {
+                        let pull = self.contentView().bounds().origin.y;
+                        if pull < -REFRESH_THRESHOLD {
+                            state.refresh_armed.set(true);
+                            state.refreshing.set(true);
+                            self.layout_indicator(-REFRESH_THRESHOLD);
+                            crate::events::emit(state.id, g::EVENT_ACTION, g::REFRESH, String::new());
+                        }
+                    }
                 }
             }
         }
@@ -91,6 +112,10 @@ impl NativeScroll {
             horizontal: Cell::new(false),
             updating: Cell::new(true),
             last: Cell::new(None),
+            refresh_enabled: Cell::new(false),
+            refreshing: Cell::new(false),
+            refresh_armed: Cell::new(false),
+            indicator: RefCell::new(None),
         });
         let scroll: Retained<Self> =
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
@@ -149,4 +174,94 @@ impl NativeScroll {
             crate::events::emit(state.id, 10, offset, format!("{}:{}", value.0, viewport));
         }
     }
+
+    pub(super) fn sync_refresh(&self, refresh: Refresh) {
+        let enabled = refresh.enabled && !self.ivars().horizontal.get();
+        self.ivars().refresh_enabled.set(enabled);
+        let was = self.ivars().refreshing.replace(refresh.refreshing);
+        if !enabled {
+            self.ivars().refresh_armed.set(false);
+            self.remove_indicator();
+            return;
+        }
+        self.ensure_indicator();
+        if refresh.refreshing {
+            self.spin_indicator(true);
+            self.layout_indicator(-REFRESH_THRESHOLD);
+        } else {
+            self.ivars().refresh_armed.set(false);
+            self.spin_indicator(false);
+            if was {
+                self.layout_indicator(0.);
+            } else {
+                self.layout_indicator(self.contentView().bounds().origin.y.min(0.));
+            }
+        }
+    }
+
+    fn ensure_indicator(&self) {
+        if self.ivars().indicator.borrow().is_some() {
+            return;
+        }
+        let Some(class) = AnyClass::get(c"NSProgressIndicator") else {
+            return;
+        };
+        let indicator: Retained<AnyObject> = unsafe { msg_send![class, new] };
+        let Ok(indicator) = indicator.downcast::<NSView>() else {
+            return;
+        };
+        indicator.setFrame(CGRect::new(CGPoint::ZERO, CGSize::new(16., 16.)));
+        unsafe {
+            let _: () = msg_send![&indicator, setStyle: 1isize]; // spinning
+            let _: () = msg_send![&indicator, setDisplayedWhenStopped: false];
+            let _: () = msg_send![&indicator, setControlSize: 1isize]; // small
+        }
+        indicator.setHidden(true);
+        self.addSubview(&indicator);
+        *self.ivars().indicator.borrow_mut() = Some(indicator);
+    }
+
+    fn remove_indicator(&self) {
+        if let Some(indicator) = self.ivars().indicator.borrow_mut().take() {
+            indicator.removeFromSuperview();
+        }
+    }
+
+    fn spin_indicator(&self, on: bool) {
+        let Some(indicator) = self.ivars().indicator.borrow().clone() else {
+            return;
+        };
+        unsafe {
+            if on {
+                let _: () = msg_send![&indicator, startAnimation: None::<&AnyObject>];
+            } else {
+                let _: () = msg_send![&indicator, stopAnimation: None::<&AnyObject>];
+            }
+        }
+    }
+
+    fn layout_indicator(&self, pull: f64) {
+        let Some(indicator) = self.ivars().indicator.borrow().clone() else {
+            return;
+        };
+        let bounds = self.bounds();
+        let visible = self.ivars().refreshing.get() || pull < -8.;
+        indicator.setHidden(!visible);
+        if visible {
+            self.spin_indicator(true);
+        }
+        let size = 16.;
+        let y = if self.isFlipped() {
+            (-pull - size).max(4.)
+        } else {
+            bounds.size.height - 4. - size + pull.min(0.)
+        };
+        indicator.setFrame(CGRect::new(
+            CGPoint::new(((bounds.size.width - size) * 0.5).max(0.), y),
+            CGSize::new(size, size),
+        ));
+    }
 }
+
+const REFRESH_TRAVEL: f64 = 80.;
+const REFRESH_THRESHOLD: f64 = 56.;

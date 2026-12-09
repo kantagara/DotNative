@@ -53,12 +53,28 @@ Debug-only visual routes accept `DOTNATIVE_FNI_PREVIEW_PAGE=login`, `registratio
 supply backend credentials or establish successful registration. Normal startup
 uses the saved session when the variable is absent; Release builds omit these routes.
 
+## Native / Skia comparison
+
+The private renderer work uses this application's original `AppRoutes`, screens, assets,
+notifiers and theme as its integration target. On macOS, after restoring plugin
+sources, run:
+
+```sh
+bash Samples/FaliNamIgrac/compare-renderers.sh
+```
+
+This opens native AppKit and Skia views side by side with independent, local test
+fixtures. Login, landing, registration, recovery, authenticated home and sign-out
+use the actual route graph. It does not connect to the real backend, catalog search
+or mobile plugins. See [renderer status and checks](../../docs/skia-renderer.md)
+for the supported behavior and remaining mobile/production work.
+
 ## Verification and remaining work
 
 [Publication evidence](../../docs/publication-readiness.md) records checks actually
-run. `tests/FaliNamIgrac.Tests` and the feature test projects contain managed
-regressions; they do not establish notification delivery, ad behavior, keyboard
-geometry, visual parity or store acceptance.
+run. `tests/FaliNamIgrac.Tests` and `tests/FniFeatures.Tests` (all feature suites;
+run both with `bash tools/fni/test-features.sh`) contain managed regressions;
+they do not establish notification delivery, ad behavior, keyboard geometry, visual parity or store acceptance.
 
 Real-account authentication/recovery, two-account chat/reconnect, push deep links,
 permissions, signed device distribution, accessibility and full light/dark visual

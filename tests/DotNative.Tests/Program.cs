@@ -74,7 +74,19 @@ var tests = new (string Name, Action Run)[]
     ("System appearance and explicit theme overrides", SystemAppearanceTests.Run),
     ("Native radio selection, group validation and stable identity", RadioTests.Run),
     ("Platform view type is wired and validated", PlatformViewTests.Run),
+    (
+        "Pickers, date pickers, web views and dialogs: wire, events and recovery",
+        NativeControlTests.Run
+    ),
+    (
+        "Localization: catalogs, CLDR plurals, locale events, language switch and RTL",
+        LocalizationTests.Run
+    ),
     ("Navigation headers, reactive options and native actions", HeaderTests.Run),
+    (
+        "Routes, typed results, deep links, modals and back guards",
+        NavigationCompletenessTests.Run
+    ),
     ("Nested scroll policy updates", ScrollPolicyTests.Run),
     (
         "Incremental row extents, fractional boundaries and allocation-free updates",
@@ -109,6 +121,16 @@ var tests = new (string Name, Action Run)[]
     (
         "Native event subscriptions, disposal, cancelled listen and competing consumers",
         EventChannelTests.Run
+    ),
+    (
+        "Accessibility semantics, actions, announcements and focus diff and dispatch",
+        SemanticsTests.Run
+    ),
+    ("Protocol version handshake names both versions and the fix", ProtocolVersionTests.Run),
+    ("Gestures, pull-to-refresh and swipe actions wire, dispatch and reset", GestureTests.Run),
+    (
+        "Error boundaries, rejected batch rollback and interaction-local diffing",
+        ErrorRecoveryTests.Run
     ),
 };
 foreach (var test in tests)
@@ -207,7 +229,7 @@ static void Wire()
     var b = new CommandBuffer(16);
     b.Create(0x01020304, NodeKind.Text);
     Check(
-        Convert.ToHexString(b.WrittenSpan) == "444E5456010010001A0000000100000001050000000403020102"
+        Convert.ToHexString(b.WrittenSpan) == "444E5456030010001A0000000100000001050000000403020102"
     );
     b.Reset();
     b.SetText(1, "é\0🙂");
@@ -529,14 +551,26 @@ sealed class NativeModel : ICommandTransport
         public byte[] FontAsset = [];
         public byte[] ImageTint = [];
         public byte[] NavigationTransition = [];
+        public byte[] Modal = [];
+        public bool BackInterception;
         public float HeaderOpacity = 1;
         public List<uint> Children = [];
+        public byte[] Semantics = [];
+        public byte[] AccessibilityActions = [];
+        public byte[] Gestures = [];
+        public byte[] Refresh = [];
+        public byte[] SwipeActions = [];
+        public bool MirrorInRtl;
     }
 
     public readonly Dictionary<uint, NativeNode> Nodes = [];
     public readonly Dictionary<uint, byte[]> Fonts = [];
     public uint Root;
     public int Flushes;
+    public byte BaseDirection = 1;
+    public int DirectionWrites;
+    public readonly List<(uint Node, bool Assertive, string Text)> Announcements = [];
+    public readonly List<uint> AccessibilityFocus = [];
 
     public uint Find(string text) => Nodes.Single(x => x.Value.Text == text).Key;
 
@@ -551,7 +585,7 @@ sealed class NativeModel : ICommandTransport
     public void Flush(ReadOnlySpan<byte> commands)
     {
         Require(commands[..4].SequenceEqual("DNTV"u8));
-        Require(BinaryPrimitives.ReadUInt16LittleEndian(commands[4..]) == 1);
+        Require(BinaryPrimitives.ReadUInt16LittleEndian(commands[4..]) == CommandBuffer.ProtocolVersion);
         Require(BinaryPrimitives.ReadUInt16LittleEndian(commands[6..]) == 16);
         Require(U32(commands[8..]) == commands.Length);
         uint count = U32(commands[12..]);
@@ -579,7 +613,7 @@ sealed class NativeModel : ICommandTransport
                     break;
                 case 4:
                     Require(
-                        (Nodes[id].Kind is 1 or 4 or 10 or 11 or 15)
+                        (Nodes[id].Kind is 1 or 4 or 10 or 11 or 15 or 17)
                             && length == 8 + U32(p[4..]) * 4
                     );
                     Nodes[id].Children.Clear();
@@ -743,9 +777,80 @@ sealed class NativeModel : ICommandTransport
                     );
                     Fonts.Add(id, p[4..].ToArray());
                     break;
+                case 55:
+                    Require(length >= 8 && length == 8 + 5 * p[7] && Nodes[id].Kind == 17);
+                    Nodes[id].Modal = p[4..].ToArray();
+                    break;
+                case 56:
+                    Require(length == 5 && Nodes[id].Kind == 10 && p[4] <= 1);
+                    Nodes[id].BackInterception = p[4] == 1;
+                    break;
                 case 41:
                     Require(length == 8 + (int)U32(p[4..]) && Nodes[id].Kind == 16);
                     Nodes[id].ViewType = new UTF8Encoding(false, true).GetString(p[8..]);
+                    break;
+                case 50:
+                {
+                    Require(length >= 26 && Nodes.ContainsKey(id));
+                    int offset = 14;
+                    for (int field = 0; field < 3; field++)
+                    {
+                        int size = checked((int)U32(p[offset..]));
+                        Require(size <= 4096);
+                        new UTF8Encoding(false, true).GetString(p.Slice(offset + 4, size));
+                        offset += 4 + size;
+                    }
+                    Require(offset == length);
+                    Nodes[id].Semantics = p[4..].ToArray();
+                    break;
+                }
+                case 51:
+                {
+                    Require(length >= 6 && Nodes.ContainsKey(id) && p[4] <= 7 && p[5] <= 32);
+                    int offset = 6;
+                    for (int action = 0; action < p[5]; action++)
+                        offset += 4 + checked((int)U32(p[offset..]));
+                    Require(offset == length);
+                    Nodes[id].AccessibilityActions = p[4..].ToArray();
+                    break;
+                }
+                case 52:
+                    Require(
+                        length == 9 + U32(p[5..]) && p[4] <= 1 && (id == 0 || Nodes.ContainsKey(id))
+                    );
+                    Announcements.Add(
+                        (id, p[4] == 1, new UTF8Encoding(false, true).GetString(p[9..]))
+                    );
+                    break;
+                case 53:
+                    Require(length == 4 && Nodes.ContainsKey(id));
+                    AccessibilityFocus.Add(id);
+                    break;
+                case 60:
+                    Require(length == 13 && p[4] <= 63 && p[5] is >= 1 and <= 3);
+                    Nodes[id].Gestures = p[4..].ToArray();
+                    break;
+                case 61:
+                    Require(length == 10 && Nodes[id].Kind == 4 && (p[4] == 1 || p[5] == 0));
+                    Nodes[id].Refresh = p[4..].ToArray();
+                    break;
+                case 62:
+                    Require(length >= 6 && p[4] <= 3 && p[5] <= 3 && Nodes[id].Kind != 4);
+                    Nodes[id].SwipeActions = p[4..].ToArray();
+                    break;
+                case 75:
+                    Require(length == 5 && p[4] <= 2);
+                    if (id == 0)
+                    {
+                        BaseDirection = p[4] == 2 ? (byte)2 : (byte)1;
+                        DirectionWrites++;
+                    }
+                    else
+                        Require(Nodes.ContainsKey(id));
+                    break;
+                case 76:
+                    Require(length == 5 && p[4] <= 1 && Nodes[id].Kind is 8 or 9);
+                    Nodes[id].MirrorInRtl = p[4] == 1;
                     break;
                 default:
                     throw new Exception("Unknown opcode");

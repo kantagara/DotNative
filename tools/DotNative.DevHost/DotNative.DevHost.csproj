@@ -35,8 +35,10 @@
       Condition="'$(DotNativeSourcePlatform)' != '' and '$(DotNativePreviewAppProject)' == ''"
     />
     <ProjectReference Include="../../plugins/DotNative.DeviceInfo/DotNative.DeviceInfo.csproj" Condition="'$(DotNativePreviewAppProject)' == ''" />
+    <ProjectReference Include="../../plugins/DotNative.FilePicker/DotNative.FilePicker.csproj" Condition="'$(DotNativePreviewAppProject)' == ''" />
     <ProjectReference Include="$(DotNativePreviewAppProject)" Condition="'$(DotNativePreviewAppProject)' != ''" />
   </ItemGroup>
+  <Import Project="../../plugins/DotNative.FilePicker/buildTransitive/DotNative.FilePicker.targets" Condition="'$(DotNativePreviewAppProject)' == ''" />
   <Import Project="$(DotNativePreviewPlugins)" Condition="Exists('$(DotNativePreviewPlugins)') and '$(DotNativePreviewAppProject)' == ''" />
   <ItemGroup Condition="('$(DotNativeBindingsPlatform)' == 'windows' or '$(DotNativeBindingsPlatform)' == 'linux') and '$(DotNativeStartupType)' == 'Counter.Program'">
     <ProjectReference Include="../../plugins/DotNative.BindingsProbe/DotNative.BindingsProbe.csproj" />

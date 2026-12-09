@@ -3,7 +3,6 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <TargetFramework>net9.0</TargetFramework>
     <PackageId>DotNative.Essentials</PackageId>
-    <Version>0.1.0-beta.1</Version>
     <Authors>DotNative</Authors>
     <Description>Standard first-party DotNative modules. Currently bundles DeviceInfo.</Description>
     <IncludeBuildOutput>false</IncludeBuildOutput>

@@ -140,6 +140,9 @@ public sealed class LoginScreen : ScreenComponent
                 form.ShowPassword ? "\ue6bd" : "\ue6be",
                 () => form.ShowPassword = !form.ShowPassword
             )
+            {
+                AccessibilityLabel = form.ShowPassword ? Loc.HidePassword : Loc.ShowPassword,
+            }
                 .TextStyle(TextStyleFor("Icons"))
                 .FontSize(24 * sp)
                 .ForegroundColor(Ink)
@@ -164,17 +167,14 @@ public sealed class LoginScreen : ScreenComponent
                 .MainAlignment(MainAxisAlignment.Center)
                 .CrossAlignment(CrossAxisAlignment.Center)
                 .Height(56 * h),
-            new Button("", () => _ = SignInAsync())
+            new Button("", () => _ = SignInAsync()) { AccessibilityLabel = Loc.SignIn }
                 .Enabled(canSignIn && !session.Busy)
                 .Width(width)
                 .Height(56 * h)
                 .Position(PositionMode.Absolute)
                 .Left(0)
                 .Top(0)
-        )
-            .Height(56 * h)
-            .BackgroundColor(canSignIn ? Accent : (theme.Primary with { A = 51 }))
-            .CornerRadius(16 * r);
+        ).Height(56 * h).BackgroundColor(canSignIn ? Accent : (theme.Primary with { A = 51 })).CornerRadius(16 * r);
 
         return new VStack(
             AuthAppBar(() => NavigateAuth(ApplicationScreen.Landing)),
@@ -218,11 +218,12 @@ public sealed class LoginScreen : ScreenComponent
                     .Width(dimensions.Width)
                     .Padding(16 * w, 0)
             )
+            {
+                AccessibilityLabel = Loc.SignIn,
+            }
                 .Grow()
                 .Shrink()
-        )
-            .HeightPercent(100)
-            .BackgroundColor(theme.Background);
+        ).HeightPercent(100).BackgroundColor(theme.Background);
     }
 
     public override Element Build() => SafeArea(SignIn());

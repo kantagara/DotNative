@@ -3,7 +3,6 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <TargetFramework>net9.0</TargetFramework>
     <PackageId>DotNative.Native.Mac</PackageId>
-    <Version>0.1.0-beta.1</Version>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <NoWarn>$(NoWarn);NU5128</NoWarn>
   </PropertyGroup>

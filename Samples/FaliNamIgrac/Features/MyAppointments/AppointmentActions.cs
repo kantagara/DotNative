@@ -36,6 +36,7 @@ public sealed class AppointmentActions(
     public MyAppointmentsNotifier Model => notifier;
     public AppointmentNavigation Navigation => navigation;
     public IAppointmentText Labels => text;
+
     private sealed record Selection(
         AppointmentSnapshot? Details,
         IReadOnlyDictionary<int, int> Values

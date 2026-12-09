@@ -1,0 +1,64 @@
+# cargo-deny policy for native/core and native/skia-layout.
+#   cargo deny --manifest-path native/core/Cargo.toml check
+# CI runs advisories, bans, licenses and sources for every shipped target.
+
+[graph]
+targets = [
+  "aarch64-apple-darwin",
+  "aarch64-apple-ios",
+  "aarch64-apple-ios-sim",
+  "aarch64-linux-android",
+  "x86_64-linux-android",
+  "x86_64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+  "aarch64-pc-windows-msvc",
+]
+all-features = true
+
+[advisories]
+# RustSec database. Unmaintained/unsound notices fail for direct and transitive
+# dependencies; add reviewed exceptions here with a reason and an expiry plan.
+unmaintained = "all"
+yanked = "deny"
+ignore = [
+  # im 15.1.0 and its internals are archived/unmaintained (2026-05). native/core
+  # only uses im::HashMap; the unsound path is OrdSet insertion, which is not
+  # used. Replace im (e.g. with imbl) and drop these entries.
+  { id = "RUSTSEC-2023-0126", reason = "im::OrdSet is not used; only im::HashMap" },
+  { id = "RUSTSEC-2026-0247", reason = "bitmaps via im; replacement of im tracked" },
+  { id = "RUSTSEC-2026-0248", reason = "im unmaintained; replacement tracked" },
+  { id = "RUSTSEC-2026-0251", reason = "sized-chunks via im; replacement of im tracked" },
+]
+
+[licenses]
+# Every shipped binary is MIT. Keep this list to licenses compatible with that
+# and recorded in THIRD_PARTY_NOTICES.
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Zlib",
+  "Unlicense",
+  "Unicode-3.0",
+  # im, sized-chunks, bitmaps (file-level copyleft; unmodified sources).
+  "MPL-2.0",
+  # target-lexicon (build-time only, via system-deps for the optional GTK host).
+  "Apache-2.0 WITH LLVM-exception",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+# native/skia-layout depends on ../core by path without a version; that is
+# allowed because skia-layout is publish = false.
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

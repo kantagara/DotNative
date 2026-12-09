@@ -685,5 +685,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "showPassword": "Prikaži lozinku",
+  "hidePassword": "Sakrij lozinku"
 }

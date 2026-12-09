@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# AppKit runtime, Swift plugin codec, Apple dependency staging and native smokes.
+source "$(dirname "$0")/_common.sh"
+[[ "$(uname)" == Darwin ]] || { echo "apple job requires macOS" >&2; exit 2; }
+step "Extract font collection faces"
+dotnet run --project tests/DotNative.Tests -c Release -- --export-font-collections "$ci_temp/font-collections"
+step "Measure extracted faces with AppKit"
+DOTNATIVE_FONT_COLLECTION_FIXTURES="$ci_temp/font-collections" \
+  cargo test --locked --manifest-path native/core/Cargo.toml --features dev-host asset_family_and_variation_change_native_glyph_metrics
+step "Swift plugin codec and native service"
+clang -c tests/native/plugins/swift-sdk-stubs.c -o "$ci_temp/plugin-stubs.o"
+swiftc -parse-as-library native/plugins/apple/PluginChannels.swift tests/native/plugins/swift-sdk-test.swift "$ci_temp/plugin-stubs.o" -o "$ci_temp/plugin-swift-test"
+"$ci_temp/plugin-swift-test"
+rm -rf "$ci_temp/native-plugin"
+dotnet run --project tools/DotNative.Cli -- plugin new --output "$ci_temp/native-plugin" --name NativeService
+dotnet run --project tools/DotNative.Cli -- plugin build --project "$ci_temp/native-plugin" --platform mac
+step "Managed quickstart build isolation";     python3 tests/native/test-preview-build.py
+step "Native plugin publication inputs";       python3 tests/native/test-plugin-packaging.py
+step "Apple app without plugins";              python3 tests/native/test-empty-apple-registration.py
+step "Apple dependency integrity and staging"
+dotnet run --project tests/AppleDependencies.Tests -c Release
+python3 tests/native/test-apple-staging-contract.py
+step "Notification dispatch and APNs";         python3 tests/native/test-notification-channels.py
+step "Build native AppKit runtime";            cargo build --locked --manifest-path native/core/Cargo.toml
+step "AppKit virtual list recycling"
+cargo run --locked --manifest-path native/core/Cargo.toml --features dev-host --example desktop_virtual_list_smoke
+lib="native/core/target/debug"
+for smoke in focus navigation multiline gestures modal controls locale accessibility; do
+  step "AppKit $smoke smoke"
+  clang -fobjc-arc -framework AppKit -framework QuartzCore -framework WebKit "tests/native/macos-$smoke-smoke.m" \
+    -L "$lib" -lcore -Wl,-rpath,"$PWD/$lib" -o "$ci_temp/dotnative-$smoke-smoke"
+  "$ci_temp/dotnative-$smoke-smoke"
+done

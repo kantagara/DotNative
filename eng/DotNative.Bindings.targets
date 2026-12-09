@@ -17,7 +17,13 @@
       >Counter.Program</DotNativeStartupType>
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Apple NativeAOT links the system ICU (libicucore), so culture data costs only
+         System.Globalization.Native plus managed culture tables. Android stays invariant:
+         bionic cannot load the platform ICU below API 31. Apps can set it explicitly. -->
+    <InvariantGlobalization
+      Condition="'$(InvariantGlobalization)' == '' and ($(RuntimeIdentifier.StartsWith('ios')) or $(RuntimeIdentifier.StartsWith('osx')) or $(RuntimeIdentifier.StartsWith('maccatalyst')))"
+      >false</InvariantGlobalization>
+    <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
     <EventSourceSupport>false</EventSourceSupport>
   </PropertyGroup>
   <PropertyGroup Condition="'$(DotNativeBindingsPlatform)' == 'android'">

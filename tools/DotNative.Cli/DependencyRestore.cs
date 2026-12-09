@@ -3,13 +3,9 @@ using System.Xml.Linq;
 
 internal static partial class Preview
 {
-    private static async Task<int> RestoreDependencies(string[] arguments)
+    private static async Task<int> RestoreDependencies(string projectPath)
     {
-        if (arguments.Length != 2 || arguments[0] != "--project")
-            throw new ArgumentException(
-                "Use: dotnative restore --project <app-directory-or-csproj>"
-            );
-        var path = Path.GetFullPath(arguments[1]);
+        var path = Path.GetFullPath(projectPath);
         var directory = Directory.Exists(path) ? path : Path.GetDirectoryName(path)!;
         var project = Directory.Exists(path) ? Directory.GetFiles(path, "*.csproj").Single() : path;
         var manifest = Path.Combine(directory, "dotnative.dependencies.props");
@@ -50,10 +46,20 @@ internal static partial class Preview
             var commit = dependency.Revision;
             if (!DependencyRevision.IsCommit(commit))
             {
-                var remote = await CommandOutput("git", ["ls-remote", "--tags", dependency.Repository,
-                    "refs/tags/" + dependency.Revision, "refs/tags/" + dependency.Revision + "^{}"]);
+                var remote = await CommandOutput(
+                    "git",
+                    [
+                        "ls-remote",
+                        "--tags",
+                        dependency.Repository,
+                        "refs/tags/" + dependency.Revision,
+                        "refs/tags/" + dependency.Revision + "^{}",
+                    ]
+                );
                 if (remote.ExitCode != 0)
-                    throw new IOException($"Cannot resolve release {dependency.Revision} for {dependency.Name}: {remote.Output}");
+                    throw new IOException(
+                        $"Cannot resolve release {dependency.Revision} for {dependency.Name}: {remote.Output}"
+                    );
                 commit = DependencyRevision.TagCommit(dependency.Revision, remote.Output);
             }
             var destination = Path.Combine(

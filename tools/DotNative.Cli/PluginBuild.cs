@@ -342,9 +342,47 @@ internal static partial class Preview
             device ? "ios-arm64" : "iossimulator-arm64",
             AppleDependencies.DefaultCache
         );
+        var legacy = await ResolveApplePluginTargets(
+            active,
+            output,
+            platform == "mac" ? "osx-arm64"
+                : device ? "ios-arm64"
+                : "iossimulator-arm64"
+        );
+        if (platform != "mac")
+            dependencyPlan = await IncludeLegacyAppleResources(
+                dependencyPlan,
+                legacy.Paths,
+                output
+            );
         AppleDependencies.WritePlan(output, dependencyPlan);
+        // Legacy search-path items represent a directory of link inputs, just as
+        // in DotNative.NativeBuild. Swift imports alone omit Objective-C categories
+        // and transitive SDK dependencies that have no directly referenced symbol.
+        var legacyFrameworks = legacy
+            .Frameworks.Concat(
+                legacy
+                    .Paths.SelectMany(path => Directory.GetDirectories(path, "*.framework"))
+                    .Select(path => Path.GetFileNameWithoutExtension(path))
+            )
+            .Distinct()
+            .ToArray();
+        var legacyTargets = XDocument.Load(Path.Combine(output, "apple-dependencies.targets"));
+        var legacyItems = new XElement("ItemGroup");
+        foreach (var path in legacy.Paths)
+            legacyItems.Add(new XElement("LinkerArgument", new XAttribute("Include", "-F" + path)));
+        foreach (var framework in legacyFrameworks)
+        {
+            legacyItems.Add(
+                new XElement("LinkerArgument", new XAttribute("Include", "-framework"))
+            );
+            legacyItems.Add(new XElement("LinkerArgument", new XAttribute("Include", framework)));
+        }
+        legacyTargets.Root!.Add(legacyItems);
+        legacyTargets.Save(Path.Combine(output, "apple-dependencies.targets"));
         var frameworkDirs = dependencyPlan
             .FrameworkPaths.Select(p => Path.GetDirectoryName(p)!)
+            .Concat(legacy.Paths)
             .Distinct()
             .ToArray();
         var frameworkArgs = new List<string>();
@@ -357,7 +395,7 @@ internal static partial class Preview
             frameworkArgs.Add("-framework");
             frameworkArgs.Add(Path.GetFileNameWithoutExtension(framework));
         }
-        foreach (var system in dependencyPlan.SystemFrameworks)
+        foreach (var system in dependencyPlan.SystemFrameworks.Concat(legacyFrameworks).Distinct())
             frameworkArgs.AddRange(["-framework", system]);
         if (dependencyPlan.BundleInputs.Any(b => b.Sign))
             frameworkArgs.AddRange(["-rpath", "@executable_path/Frameworks"]);

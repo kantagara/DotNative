@@ -9,12 +9,15 @@ pub fn run_virtual_list_smoke() {
         field: None,
         toggle: None,
         slider: None,
+        multiline: None,
+        segments: None,
         label: NSTextField::new(mtm),
         button: NSButton::new(mtm),
     }));
     let mut registry = Registry {
         toolbar: None,
         navigation: HashMap::new(),
+        sheets: HashMap::new(),
         host,
         entries: HashMap::new(),
         applied: im::HashMap::new(),
@@ -34,6 +37,8 @@ pub fn run_virtual_list_smoke() {
                         field: None,
                         toggle: None,
                         slider: None,
+                        multiline: None,
+                        segments: None,
                         label: label(mtm),
                         button: NSButton::new(mtm),
                     })

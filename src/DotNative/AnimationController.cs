@@ -78,14 +78,17 @@ public sealed class AnimationController : ReactiveSource, IDisposable
                 TimeSpan.FromMilliseconds(16)
             );
             run.Cancellation = cancellationToken.Register(() =>
-                _dispatcher.Post(() =>
-                {
-                    if (ReferenceEquals(_run, run))
+                Hosting.DispatcherPost.TryPost(
+                    _dispatcher,
+                    () =>
                     {
-                        StopCore();
-                        PublishChange();
+                        if (ReferenceEquals(_run, run))
+                        {
+                            StopCore();
+                            PublishChange();
+                        }
                     }
-                })
+                )
             );
             PublishChange();
         }
@@ -126,37 +129,47 @@ public sealed class AnimationController : ReactiveSource, IDisposable
     private void QueueTick(Run run)
     {
         // A stalled UI receives one pending frame, not an unbounded timer backlog.
-        if (Interlocked.Exchange(ref run.Queued, 1) == 0)
-            _dispatcher.Post(() =>
-            {
-                Interlocked.Exchange(ref run.Queued, 0);
-                if (!ReferenceEquals(_run, run))
-                    return;
-                try
+        if (Interlocked.Exchange(ref run.Queued, 1) != 0)
+            return;
+        if (
+            !Hosting.DispatcherPost.TryPost(
+                _dispatcher,
+                () =>
                 {
-                    VerifyCanWrite();
-                    double progress = Math.Clamp(
-                        _clock.GetElapsedTime(run.Start).TotalSeconds / run.Duration.TotalSeconds,
-                        0,
-                        1
-                    );
-                    float eased = progress == 1 ? 1 : run.Easing((float)progress);
-                    Finite(eased);
+                    Interlocked.Exchange(ref run.Queued, 0);
                     if (!ReferenceEquals(_run, run))
                         return;
-                    var next = (float)((double)run.From + ((double)run.Target - run.From) * eased);
-                    Finite(next);
-                    _value = next;
-                    if (progress == 1)
-                        Finish(run);
-                    PublishChange();
+                    try
+                    {
+                        VerifyCanWrite();
+                        double progress = Math.Clamp(
+                            _clock.GetElapsedTime(run.Start).TotalSeconds
+                                / run.Duration.TotalSeconds,
+                            0,
+                            1
+                        );
+                        float eased = progress == 1 ? 1 : run.Easing((float)progress);
+                        Finite(eased);
+                        if (!ReferenceEquals(_run, run))
+                            return;
+                        var next = (float)(
+                            (double)run.From + ((double)run.Target - run.From) * eased
+                        );
+                        Finite(next);
+                        _value = next;
+                        if (progress == 1)
+                            Finish(run);
+                        PublishChange();
+                    }
+                    catch (Exception error)
+                    {
+                        Finish(run, error);
+                        PublishChange();
+                    }
                 }
-                catch (Exception error)
-                {
-                    Finish(run, error);
-                    PublishChange();
-                }
-            });
+            )
+        )
+            Interlocked.Exchange(ref run.Queued, 0);
     }
 
     private void StopCore()

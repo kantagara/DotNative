@@ -1,0 +1,39 @@
+<Project>
+  <!--
+    Repository-wide build settings for framework, packaging, tool and test projects.
+    Samples/ has its own Directory.Build.props and does not import this file.
+
+    Single version source for every DotNative package (runtime, native packages,
+    plugins, CLI and templates). Copies that cannot read MSBuild (the template's
+    PackageReference, sample apps, CLI plugin scaffold, docs) are enforced by
+    scripts/check-versions.py; run it with write to update them after a bump.
+    Release tags must be v$(VersionPrefix)-$(VersionSuffix).
+  -->
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix Condition="'$(VersionSuffix)' == ''">preview.10</VersionSuffix>
+  </PropertyGroup>
+
+  <!-- Reproducible packages: deterministic paths on CI, SourceLink, embedded PDBs. -->
+  <PropertyGroup>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true' or '$(CI)' == 'true'"
+      >true</ContinuousIntegrationBuild>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <DebugType Condition="'$(ContinuousIntegrationBuild)' == 'true'">embedded</DebugType>
+  </PropertyGroup>
+
+  <!--
+    NuGet audit covers transitive packages. CI turns advisories into errors so a
+    vulnerable dependency (including SDK-selected NativeAOT/ILCompiler packs)
+    fails the build instead of scrolling past as a warning.
+  -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <WarningsAsErrors Condition="'$(ContinuousIntegrationBuild)' == 'true'"
+      >$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+</Project>

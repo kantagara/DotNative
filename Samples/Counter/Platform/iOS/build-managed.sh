@@ -22,7 +22,7 @@ if not libs or not any(p.name == 'libcore.a' for p in libs):
     raise SystemExit('NativeAOT link inputs were not staged')
 args = ['"' + str(p) + '"' for p in libs]
 args += ['-framework', 'UIKit', '-framework', 'CoreGraphics', '-framework', 'QuartzCore', '-framework', 'Foundation',
-         '-framework', 'CoreText', '-framework', 'CoreFoundation', '-framework', 'Security', '-framework', 'CryptoKit',
+         '-framework', 'CoreText', '-framework', 'WebKit', '-framework', 'CoreFoundation', '-framework', 'Security', '-framework', 'CryptoKit',
          '-framework', 'GSS', '-licucore', '-lc++', '-lswiftCore', '-lswiftFoundation']
 plugin_args = out / 'plugins.link.rsp'
 if plugin_args.exists():

@@ -21,5 +21,11 @@ Edit generated app scaffolding in `templates/DotNative.App`, then update samples
 and run the template drift tests. Do not commit credentials, generated build
 outputs or machine-specific SDK paths.
 
+Renderer extensions reuse the existing component/state runtime, DNTV parser and
+Taffy engine. Keep Skia drawing and hit testing in the shared Skia backend, not in
+each platform host. Measurement and painting must share a font policy, and input
+must use the same committed geometry/clipping as rendering. See
+[renderer responsibilities](docs/skia-renderer.md#architecture-and-reuse).
+
 Contributions are made under the repository's MIT license. Preserve third-party
 copyright and license notices.

@@ -1,5 +1,6 @@
 //! GTK4 objects are reference counted and confined to GTK's initializing thread.
 //! Styles remain typed values. A fixed GTK reset prevents double-painted button chrome.
+mod accessibility;
 mod navigation;
 #[cfg(feature = "dev-host")]
 mod radio_smoke;
@@ -350,24 +351,35 @@ fn configure_label(label: &gtk::Label, node: &Node) {
         _ => gtk::pango::EllipsizeMode::None,
     });
 }
+const MISSING_IMAGE: &str = "image-missing-symbolic";
+fn icon_name(name: &str) -> &'static str {
+    match super::icon(name) {
+        Some(&(_, icon, _)) => icon,
+        None => {
+            super::warn_once("GTK: unknown icon name; rendering a placeholder icon");
+            MISSING_IMAGE
+        }
+    }
+}
+// Icons and undecodable bitmaps degrade to a placeholder (no texture is painted)
+// instead of failing the whole presentation batch.
 fn image(node: &Node) -> Result<gtk::Image> {
     if node.kind == Kind::Icon {
-        return Ok(gtk::Image::from_icon_name(match &*node.text {
-            "star" => "starred-symbolic",
-            "check" => "emblem-ok-symbolic",
-            "info" => "dialog-information-symbolic",
-            _ => return Err(Error::Measurement("unknown icon")),
-        }));
+        return Ok(gtk::Image::from_icon_name(icon_name(&node.text)));
     }
     let loader = gtk::gdk_pixbuf::PixbufLoader::new();
-    loader
+    let pixbuf = loader
         .write(&node.image)
-        .map_err(|_| Error::Measurement("invalid image"))?;
-    loader
-        .close()
-        .map_err(|_| Error::Measurement("invalid image"))?;
-    let pixbuf = loader.pixbuf().ok_or(Error::Measurement("empty image"))?;
-    Ok(gtk::Image::from_pixbuf(Some(&pixbuf)))
+        .and_then(|_| loader.close())
+        .ok()
+        .and_then(|_| loader.pixbuf());
+    Ok(match pixbuf {
+        Some(pixbuf) => gtk::Image::from_pixbuf(Some(&pixbuf)),
+        None => {
+            super::warn_once("GTK: image data could not be decoded; rendering nothing");
+            gtk::Image::from_icon_name(MISSING_IMAGE)
+        }
+    })
 }
 fn header(node: &Node, id: u32) -> gtk::HeaderBar {
     let bar = gtk::HeaderBar::new();
@@ -427,14 +439,18 @@ fn native_control(node: &Node, id: u32, suppress: Rc<Cell<bool>>) -> Result<Opti
     }
     let widget: gtk::Widget = match node.kind {
         Kind::Text | Kind::Button => {
-            let label = gtk::Label::new(None);
+            let label: gtk::Label = if node.kind == Kind::Text {
+                accessibility::widget_with_role(node.semantics.role)
+            } else {
+                gtk::Label::new(None)
+            };
             configure_label(&label, node);
             if node.kind == Kind::Text {
                 label.set_yalign(0.);
                 label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
                 label.upcast()
             } else {
-                let button = gtk::Button::new();
+                let button: gtk::Button = accessibility::widget_with_role(node.semantics.role);
                 button.set_has_frame(false);
                 // The enclosing Surface owns the background, border and state
                 // styles. GTK's "flat" class still paints a theme hover fill.
@@ -455,18 +471,42 @@ fn native_control(node: &Node, id: u32, suppress: Rc<Cell<bool>>) -> Result<Opti
             }
         }
         Kind::TextField => {
-            let field = gtk::Entry::new();
+            let field: gtk::Entry = accessibility::widget_with_role(node.semantics.role);
             field.set_has_frame(false);
+            let echo = TextEchoRef::default();
+            // SAFETY: the key is private to this module and always stores TextEchoRef.
+            unsafe { field.set_data(TEXT_ECHO, echo.clone()) };
+            // GtkText reports IME preedit separately from the committed buffer.
+            if let Some(text) = field.delegate().and_downcast::<gtk::Text>() {
+                let composing = echo.clone();
+                text.connect_local("preedit-changed", false, move |values| {
+                    let preedit = values
+                        .get(1)
+                        .and_then(|value| value.get::<Option<String>>().ok())
+                        .flatten()
+                        .unwrap_or_default();
+                    composing.borrow_mut().set_composing(!preedit.is_empty());
+                    None
+                });
+            }
             let blocked = suppress.clone();
             field.connect_changed(move |field| {
                 if !blocked.get() {
-                    crate::events::emit(id, 2, 0., field.text().to_string());
+                    let text = field.text().to_string();
+                    echo.borrow_mut().emitted(&text);
+                    crate::events::emit(id, 2, 0., text);
+                }
+            });
+            field.connect_activate(move |field| {
+                if !suppress.get() {
+                    crate::events::emit(id, 9, 0., field.text().to_string());
                 }
             });
             field.upcast()
         }
+        Kind::BottomNavigationBar => bottom_navigation(node, id, suppress).upcast(),
         Kind::Switch => {
-            let toggle = gtk::Switch::new();
+            let toggle: gtk::Switch = accessibility::widget_with_role(node.semantics.role);
             toggle.connect_active_notify(move |toggle| {
                 if !suppress.get() {
                     crate::events::emit(
@@ -480,7 +520,7 @@ fn native_control(node: &Node, id: u32, suppress: Rc<Cell<bool>>) -> Result<Opti
             toggle.upcast()
         }
         Kind::RadioButton => {
-            let radio = gtk::CheckButton::new();
+            let radio: gtk::CheckButton = accessibility::widget_with_role(node.semantics.role);
             let label = gtk::Label::new(None);
             configure_label(&label, node);
             radio.set_child(Some(&label));
@@ -492,8 +532,15 @@ fn native_control(node: &Node, id: u32, suppress: Rc<Cell<bool>>) -> Result<Opti
             radio.upcast()
         }
         Kind::Slider => {
-            let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0., 1., 0.001);
-            scale.set_draw_value(false);
+            let adjustment = gtk::Adjustment::new(0., 0., 1., 0.001, 0.1, 0.);
+            let mut scale = gtk::Scale::builder()
+                .orientation(gtk::Orientation::Horizontal)
+                .adjustment(&adjustment)
+                .draw_value(false);
+            if let Some(role) = accessibility::map_role(node.semantics.role) {
+                scale = scale.accessible_role(role);
+            }
+            let scale = scale.build();
             scale.connect_value_changed(move |scale| {
                 if !suppress.get() {
                     crate::events::emit(id, 3, scale.value() as f32, String::new());
@@ -650,6 +697,210 @@ fn attach_radio_pressed(widget: &gtk::Widget, id: u32) {
     });
     widget.connect_unmap(move |_| emit(false));
 }
+const TEXT_ECHO: &str = "dotnative-text-echo";
+const PLACEHOLDER_CSS: &str = "dotnative-placeholder-css";
+type TextEchoRef = Rc<RefCell<super::text_echo::TextEcho>>;
+
+/// Maps TextInputOptions to GTK input purpose/hints. Keyboard types are hints
+/// for on-screen keyboards and input methods, never validation.
+fn configure_text_input(field: &gtk::Entry, node: &Node) {
+    use gtk::{InputHints, InputPurpose};
+    let input = node.text_input;
+    let password = input.password();
+    field.set_visibility(!password);
+    field.set_input_purpose(if password || matches!(input.autofill, 2 | 3) {
+        InputPurpose::Password
+    } else {
+        match (input.keyboard, input.autofill) {
+            (1, _) | (_, 4) => InputPurpose::Email,
+            (2, _) => InputPurpose::Digits,
+            (3, _) => InputPurpose::Number,
+            (4, _) => InputPurpose::Phone,
+            (5, _) => InputPurpose::Url,
+            (_, 5) => InputPurpose::Pin,
+            _ => InputPurpose::FreeForm,
+        }
+    });
+    let mut hints = match input.capitalization {
+        1 => InputHints::UPPERCASE_SENTENCES,
+        2 => InputHints::UPPERCASE_WORDS,
+        3 => InputHints::UPPERCASE_CHARS,
+        _ => InputHints::NONE,
+    };
+    hints |= if input.autocorrect() {
+        InputHints::SPELLCHECK | InputHints::WORD_COMPLETION
+    } else {
+        InputHints::NO_SPELLCHECK
+    };
+    if password {
+        hints |= InputHints::PRIVATE;
+    }
+    field.set_input_hints(hints);
+    placeholder_color(field, input.placeholder_color);
+}
+
+fn find_css_node(widget: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+    if widget.css_name() == name {
+        return Some(widget.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(found) = find_css_node(&current, name) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
+}
+
+// GtkText owns its placeholder label. Style that label with one retained
+// provider per field, reloaded in place when the color changes or resets.
+fn placeholder_color(field: &gtk::Entry, color: Option<[u8; 4]>) {
+    // SAFETY: PLACEHOLDER_CSS is only ever set to a CssProvider below.
+    let existing = unsafe { field.data::<gtk::CssProvider>(PLACEHOLDER_CSS) }
+        .map(|provider| unsafe { provider.as_ref() }.clone());
+    let provider = match (existing, color) {
+        (Some(provider), _) => provider,
+        (None, None) => return,
+        (None, Some(_)) => {
+            let provider = gtk::CssProvider::new();
+            unsafe { field.set_data(PLACEHOLDER_CSS, provider.clone()) };
+            provider
+        }
+    };
+    provider.load_from_data(&color.map_or(String::new(), |[r, g, b, a]| {
+        format!("* {{ color: rgba({r}, {g}, {b}, {}); }}", a as f32 / 255.)
+    }));
+    if let Some(label) = find_css_node(field.upcast_ref(), "placeholder") {
+        // SAFETY: the marker key only stores a bool.
+        if unsafe { label.data::<bool>(PLACEHOLDER_CSS) }.is_none() {
+            #[allow(deprecated)]
+            label
+                .style_context()
+                .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+            unsafe { label.set_data(PLACEHOLDER_CSS, true) };
+        }
+    }
+}
+
+/// GTK has no tab bar control. A homogeneous row of flat buttons (icon over
+/// label) is the closest native equivalent; the selected tab keeps its frame.
+fn bottom_navigation(node: &Node, id: u32, suppress: Rc<Cell<bool>>) -> gtk::Box {
+    const ICONS: [&str; 5] = ["home", "search", "star", "person", "settings"];
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    bar.set_homogeneous(true);
+    for (index, (icon, label)) in node.bottom_navigation.items.iter().enumerate() {
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        content.append(&gtk::Image::from_icon_name(icon_name(
+            ICONS.get(*icon as usize).copied().unwrap_or(""),
+        )));
+        let text = gtk::Label::new(Some(&**label));
+        text.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        content.append(&text);
+        let button = gtk::Button::new();
+        button.set_child(Some(&content));
+        let selected = index == node.bottom_navigation.selected;
+        button.set_has_frame(selected);
+        button.set_opacity(if selected { 1. } else { 0.7 });
+        button.update_state(&[gtk::accessible::State::Selected(Some(selected))]);
+        let blocked = suppress.clone();
+        button.connect_clicked(move |_| {
+            if !blocked.get() {
+                crate::events::emit(id, 3, index as f32, String::new());
+            }
+        });
+        bar.append(&button);
+    }
+    bar
+}
+
+/// Native sidebar for DesktopNavigation: GTK has no NavigationView, so a
+/// vertical box of buttons occupies the leading padding the shared layout
+/// reserves (`ExpandedWidth + 1` open, 52 collapsed).
+fn desktop_sidebar(sidebar: &gtk::Box, node: &Node, id: u32, suppress: &Rc<Cell<bool>>) {
+    while let Some(child) = sidebar.first_child() {
+        sidebar.remove(&child);
+    }
+    let nav = &node.desktop_navigation;
+    sidebar.set_sensitive(node.enabled);
+    let toggle = gtk::Button::from_icon_name("open-menu-symbolic");
+    toggle.set_has_frame(false);
+    toggle.set_halign(gtk::Align::Start);
+    toggle.set_tooltip_text(Some(&*nav.title));
+    let blocked = suppress.clone();
+    toggle.connect_clicked(move |_| {
+        if !blocked.get() {
+            crate::events::emit(id, 3, -1., String::new());
+        }
+    });
+    sidebar.append(&toggle);
+    if nav.open {
+        let title = gtk::Label::new(Some(&*nav.title));
+        title.set_xalign(0.);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        title.add_css_class("heading");
+        sidebar.append(&title);
+    }
+    for (index, (label, icon)) in nav.items.iter().enumerate() {
+        // AppKit symbol names do not apply here; other icon text is shown as is.
+        let icon = if icon.starts_with("sf:") { "" } else { &**icon };
+        let text = if nav.open {
+            if icon.is_empty() {
+                label.to_string()
+            } else {
+                format!("{icon}   {label}")
+            }
+        } else if icon.is_empty() {
+            label.chars().next().map(String::from).unwrap_or_default()
+        } else {
+            icon.to_string()
+        };
+        let button = gtk::Button::with_label(&text);
+        if let Some(child) = button.child().and_downcast::<gtk::Label>() {
+            child.set_xalign(0.);
+            child.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        }
+        button.set_tooltip_text(Some(&**label));
+        let selected = index as i32 == nav.selected;
+        button.set_has_frame(selected);
+        button.update_state(&[gtk::accessible::State::Selected(Some(selected))]);
+        let blocked = suppress.clone();
+        button.connect_clicked(move |_| {
+            if !blocked.get() {
+                crate::events::emit(id, 3, index as f32, String::new());
+            }
+        });
+        sidebar.append(&button);
+    }
+}
+
+/// GTK honors `lines` only while ellipsizing. Wrap/Clip line limits measure the
+/// first `max_lines` laid-out lines; the surface clips the remainder.
+fn line_limited(node: &Node) -> bool {
+    node.kind == Kind::Text
+        && node.typography.max_lines > 0
+        && matches!(node.typography.overflow, 1 | 2)
+}
+fn line_limited_height(widget: &gtk::Widget, node: &Node, width: i32) -> Option<i32> {
+    let label = widget.downcast_ref::<gtk::Label>()?;
+    let layout = label.create_pango_layout(Some(&node.text));
+    layout.set_attributes(Some(&attributes(node)));
+    layout.set_width(width.max(1) * gtk::pango::SCALE);
+    layout.set_wrap(gtk::pango::WrapMode::WordChar);
+    let lines = node.typography.max_lines;
+    if layout.line_count() <= lines {
+        return None;
+    }
+    let mut iter = layout.iter();
+    for _ in 1..lines {
+        if !iter.next_line() {
+            return None;
+        }
+    }
+    let (_, logical) = iter.line_extents();
+    Some(((logical.y() + logical.height()) as f32 / gtk::pango::SCALE as f32).ceil() as i32)
+}
+
 fn configure_control(widget: &gtk::Widget, node: &Node) {
     widget.set_sensitive(node.enabled);
     if let Some(label) = widget.downcast_ref::<gtk::Label>() {
@@ -661,11 +912,32 @@ fn configure_control(widget: &gtk::Widget, node: &Node) {
         }
     }
     if let Some(field) = widget.downcast_ref::<gtk::Entry>() {
-        if field.text().as_str() != &*node.text {
+        let current = field.text();
+        // SAFETY: TEXT_ECHO is only ever set to a TextEchoRef in native_control.
+        let apply = match unsafe { field.data::<TextEchoRef>(TEXT_ECHO) } {
+            Some(echo) => unsafe { echo.as_ref() }
+                .borrow_mut()
+                .should_apply(current.as_str(), &node.text),
+            None => current.as_str() != &*node.text,
+        };
+        if apply {
+            // Preserve the caret/selection (character offsets) across the write.
+            let (start, end) = field.selection_bounds().unwrap_or_else(|| {
+                let caret = field.position();
+                (caret, caret)
+            });
             field.set_text(&node.text);
+            let (start, end) =
+                super::text_echo::clamp_selection(start, end, node.text.chars().count() as i32);
+            if start == end {
+                field.set_position(start);
+            } else {
+                field.select_region(start, end);
+            }
         }
         field.set_placeholder_text(Some(&node.control.placeholder));
         field.set_attributes(&attributes(node));
+        configure_text_input(field, node);
     }
     if let Some(toggle) = widget.downcast_ref::<gtk::Switch>() {
         toggle.set_active(node.control.value != 0.);
@@ -688,28 +960,16 @@ struct NativeMeasurer {
     prototypes: HashMap<u8, gtk::Widget>,
 }
 impl Measure for NativeMeasurer {
+    // Optional presentation degrades; only invalid input rejects a batch.
     fn validate_style(&self, node: &Node) -> Result<()> {
-        if node.kind == Kind::TextField
-            && node.text_input != crate::protocol::TextInputOptions::default()
+        if node.kind == Kind::TextField && node.text_input.multiline() {
+            super::warn_once("GTK: multiline TextField renders as a single-line entry");
+        }
+        if node.kind != Kind::Text
+            && node.typography.max_lines > 0
+            && matches!(node.typography.overflow, 1 | 2)
         {
-            return Err(Error::Tree(
-                "TextInputOptions currently requires iOS or Android",
-            ));
-        }
-        if node.kind == Kind::DesktopNavigation {
-            return Err(Error::Tree(
-                "native desktop navigation requires macOS or Windows",
-            ));
-        }
-        if node.kind == Kind::BottomNavigationBar {
-            return Err(Error::Tree(
-                "BottomNavigationBar is supported only on iOS and Android",
-            ));
-        }
-        if node.typography.max_lines > 0 && matches!(node.typography.overflow, 1 | 2) {
-            return Err(Error::Measurement(
-                "GTK line limits require default or ellipsis overflow",
-            ));
+            super::warn_once("GTK: line limits with wrap/clip overflow apply to Text only");
         }
         super::font_assets_linux::register(node)
     }
@@ -724,6 +984,10 @@ impl Measure for NativeMeasurer {
                 width: known.width.unwrap_or(0.),
                 height: known.height.unwrap_or(0.),
             });
+        }
+        // GTK has no Picker/DatePicker/WebView backend yet: empty layout slots.
+        if let Some(size) = crate::native_controls::placeholder_size(node, known) {
+            return Ok(size);
         }
         // Detached prototypes are bounded by control kind; images/headers retain no cache.
         let reusable = matches!(
@@ -758,7 +1022,14 @@ impl Measure for NativeMeasurer {
                 AvailableSpace::MaxContent => natural as f32,
             })
             .max(0.);
-        let (_, height, _, _) = widget.measure(gtk::Orientation::Vertical, width.ceil() as i32);
+        // GTK sizes are integral. Measuring height for the ceiled width matches
+        // the ceiled size_request the frame is later allocated with.
+        let (_, mut height, _, _) = widget.measure(gtk::Orientation::Vertical, width.ceil() as i32);
+        if line_limited(node) {
+            if let Some(limited) = line_limited_height(&widget, node, width.ceil() as i32) {
+                height = height.min(limited);
+            }
+        }
         Ok(Size {
             width,
             height: known.height.unwrap_or(height as f32).max(0.),
@@ -779,6 +1050,7 @@ struct Entry {
     frame: Option<Frame>,
     parent: u32,
     hosted_type: String,
+    sidebar: Option<gtk::Box>,
 }
 impl Entry {
     fn set_radio_group(&mut self, anchor: &gtk::CheckButton) {
@@ -800,7 +1072,12 @@ impl Entry {
     }
 
     fn new(node: &Node, id: u32) -> Result<Self> {
-        let surface: Surface = glib::Object::new();
+        let surface: Surface = match accessibility::map_role(node.semantics.role) {
+            Some(role) => glib::Object::builder()
+                .property("accessible-role", role)
+                .build(),
+            None => glib::Object::new(),
+        };
         let suppress = Rc::new(Cell::new(true));
         let control = native_control(node, id, suppress.clone())?;
         if let Some(control) = &control {
@@ -832,6 +1109,15 @@ impl Entry {
         let scroll_binding = scroll
             .as_ref()
             .map(|view| scroll::Binding::new(view, &surface, id, suppress.clone()));
+        let sidebar = (node.kind == Kind::DesktopNavigation).then(|| {
+            let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 4);
+            sidebar.set_margin_top(8);
+            sidebar.set_margin_bottom(8);
+            sidebar.set_margin_start(6);
+            sidebar.set_margin_end(6);
+            surface.put(&sidebar, 0., 0.);
+            sidebar
+        });
         Ok(Self {
             cells: Default::default(),
             scroll_binding,
@@ -846,6 +1132,7 @@ impl Entry {
             frame: None,
             parent: 0,
             hosted_type: String::new(),
+            sidebar,
         })
     }
 }
@@ -1001,11 +1288,13 @@ impl Registry {
                     entry.surface.set_opacity(node.visual.opacity as f64);
                 }
                 entry.surface.set_visible(node.behavior.visibility == 0);
-                entry.surface.set_overflow(if node.visual.clip {
-                    gtk::Overflow::Hidden
-                } else {
-                    gtk::Overflow::Visible
-                });
+                entry
+                    .surface
+                    .set_overflow(if node.visual.clip || line_limited(node) {
+                        gtk::Overflow::Hidden
+                    } else {
+                        gtk::Overflow::Visible
+                    });
                 if entry
                     .applied
                     .as_ref()
@@ -1043,7 +1332,20 @@ impl Registry {
                         entry.surface.put(control, 0., 0.);
                     }
                 }
+                if let Some(sidebar) = &entry.sidebar {
+                    if entry.applied.as_ref().is_none_or(|old| {
+                        old.desktop_navigation != node.desktop_navigation
+                            || old.enabled != node.enabled
+                    }) {
+                        desktop_sidebar(sidebar, node, *id, &entry.suppress);
+                    }
+                }
                 if node.kind == Kind::NavigationHeader
+                    || (node.kind == Kind::BottomNavigationBar
+                        && entry
+                            .applied
+                            .as_ref()
+                            .is_none_or(|old| old.bottom_navigation != node.bottom_navigation))
                     || (node.kind == Kind::Image
                         && entry
                             .applied
@@ -1060,6 +1362,13 @@ impl Registry {
                     entry.frame = None;
                 }
                 if let Some(control) = &entry.control {
+                    // Entries, switches, scales and label wrapping follow the
+                    // node's resolved direction (GTK ignores unchanged values).
+                    control.set_direction(if node.is_rtl() {
+                        gtk::TextDirection::Rtl
+                    } else {
+                        gtk::TextDirection::Ltr
+                    });
                     configure_control(control, node);
                     if node.kind == Kind::Image {
                         let image = control.downcast_ref::<gtk::Image>().unwrap();
@@ -1079,7 +1388,14 @@ impl Registry {
                         frame.y + v.translate_y + frame.height / 2.,
                     ))
                     .rotate(v.rotation)
-                    .scale(v.scale_x, v.scale_y)
+                    .scale(
+                        if node.mirrored() {
+                            -v.scale_x
+                        } else {
+                            v.scale_x
+                        },
+                        v.scale_y,
+                    )
                     .matrix(&gtk::graphene::Matrix::from_float(node.projection))
                     .translate(&gtk::graphene::Point::new(
                         -frame.width / 2.,
@@ -1097,6 +1413,14 @@ impl Registry {
                     control.set_size_request(
                         (frame.width - p[0] - p[2]).max(0.).ceil() as i32,
                         (frame.height - p[1] - p[3]).max(0.).ceil() as i32,
+                    );
+                }
+                if let Some(sidebar) = &entry.sidebar {
+                    // The shared layout reserves the pane as leading padding.
+                    let pane = node.padding()[0];
+                    sidebar.set_size_request(
+                        (pane - 12.).max(0.).floor() as i32,
+                        (frame.height - 16.).max(0.).floor() as i32,
                     );
                 }
                 entry.frame = Some(*frame);
@@ -1201,7 +1525,11 @@ pub(crate) fn flush(bytes: &[u8]) -> Result<()> {
             let engine = engine.as_mut().ok_or(Error::Tree("missing engine"))?;
             engine.flush(bytes)?;
             engine.report_layouts()?;
-            registry.sync(engine)
+            let plan = accessibility::plan(registry, engine);
+            registry.sync(engine)?;
+            accessibility::apply(registry, engine, plan);
+            crate::native_controls::decline(engine.take_actions());
+            Ok(())
         })
     })
 }
@@ -1247,6 +1575,8 @@ pub fn run_preview(smoke: bool) {
         .child(&viewport)
         .build();
     crate::initialize(Box::new(NativeMeasurer::default())).expect("initialize engine");
+    // GTK follows the POSIX locale environment; report it for the managed side.
+    crate::locale::publish_from_environment(|key| std::env::var(key).ok());
     REGISTRY.with(|r| {
         *r.borrow_mut() = Some(Registry {
             navigation: HashMap::new(),
@@ -1308,7 +1638,7 @@ pub fn run_preview(smoke: bool) {
         themed_header.header.visible = true;
         themed_header.header.can_pop = true;
         themed_header.header.back_visible = true;
-        themed_header.header.actions = vec!["Action".into()].into();
+        themed_header.header.actions = vec!["Action".into()];
         for dark in [true, false, true, false] {
             let ink = if dark { 255 } else { 0 };
             themed_header.style.foreground = [ink, ink, ink, 255];
@@ -1621,7 +1951,7 @@ pub fn run_preview(smoke: bool) {
             let snapshot = gtk::Snapshot::new();
             let bounds = gtk::graphene::Rect::new(0., 0., 64., 64.);
             draw_borders(&snapshot, &bounds, &geometry);
-            let texture = renderer.render_texture(&snapshot.to_node().unwrap(), Some(&bounds));
+            let texture = renderer.render_texture(snapshot.to_node().unwrap(), Some(&bounds));
             let mut pixels = vec![0u8; 64 * 64 * 4];
             texture.download(&mut pixels, 64 * 4);
             let alpha = |x: usize, y: usize| pixels[(y * 64 + x) * 4 + 3];
@@ -1723,6 +2053,74 @@ pub fn run_preview(smoke: bool) {
             host.remove(&control);
         }
         println!("PASS GTK control focus/hover and radio pressed/reset events");
+
+        // Controlled text: stale managed echoes must not overwrite newer typing,
+        // programmatic writes keep the caret, and options never reject a batch.
+        let mut text_node =
+            crate::ENGINE.with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
+        text_node.kind = Kind::TextField;
+        text_node.text = std::sync::Arc::from("");
+        let control = native_control(&text_node, 901, Rc::new(Cell::new(false)))
+            .unwrap()
+            .unwrap();
+        host.put(&control, 0., 0.);
+        let field = control.downcast_ref::<gtk::Entry>().unwrap();
+        let mut caret = 0;
+        for key in ["a", "b", "c"] {
+            field.insert_text(key, &mut caret);
+        }
+        assert_eq!(field.text(), "abc");
+        for stale in ["a", "ab", "abc"] {
+            text_node.text = std::sync::Arc::from(stale);
+            configure_control(&control, &text_node);
+            assert_eq!(field.text(), "abc", "stale echo {stale} overwrote typing");
+        }
+        field.set_position(1);
+        text_node.text = std::sync::Arc::from("xyzw");
+        configure_control(&control, &text_node);
+        assert_eq!(field.text(), "xyzw");
+        assert_eq!(field.position(), 1, "programmatic write moved the caret");
+        text_node.text_input.flags = 1;
+        text_node.text_input.placeholder_color = Some([255, 0, 0, 255]);
+        NativeMeasurer::default()
+            .validate_style(&text_node)
+            .expect("text input options must not reject");
+        configure_control(&control, &text_node);
+        assert!(!field.property::<bool>("visibility"));
+        assert_eq!(field.input_purpose(), gtk::InputPurpose::Password);
+        while crate::events::dotnative_poll_click() != 0 {}
+        field.emit_activate();
+        super::expect_state(901, 9, 0.);
+        host.remove(&control);
+        println!("PASS GTK text echo guard, caret preservation, password and submit");
+
+        let mut tabs =
+            crate::ENGINE.with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
+        tabs.kind = Kind::BottomNavigationBar;
+        tabs.bottom_navigation = crate::protocol::BottomNavigation {
+            selected: 0,
+            items: vec![
+                (0, "Home".into()),
+                (1, "Search".into()),
+                (9, "Other".into()),
+            ],
+        };
+        let bar = native_control(&tabs, 902, Rc::new(Cell::new(false)))
+            .unwrap()
+            .unwrap();
+        let second = bar
+            .first_child()
+            .and_then(|first| first.next_sibling())
+            .and_downcast::<gtk::Button>()
+            .unwrap();
+        second.emit_clicked();
+        super::expect_state(902, 3, 1.);
+        let mut icon =
+            crate::ENGINE.with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
+        icon.kind = Kind::Icon;
+        icon.text = std::sync::Arc::from("not-an-icon");
+        assert!(native_control(&icon, 0, Rc::new(Cell::new(true))).is_ok());
+        println!("PASS GTK bottom navigation fallback and unknown icon placeholder");
 
         let end = main_loop.clone();
         glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || end.quit());

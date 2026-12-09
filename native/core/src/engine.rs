@@ -27,6 +27,9 @@ pub struct Node {
     pub image_tint: Option<[u8; 4]>,
     pub image_fit: u8,
     pub font_revision: u64,
+    /// Content revision: replaced by a new, engine-wide unique value whenever any
+    /// field of this node changes, so renderers can cache per-node work by it.
+    pub revision: u64,
     pub font_asset: Option<crate::font_assets::FontAsset>,
     pub font_axes: Arc<[([u8; 4], f32)]>,
     pub text_runs: Arc<[protocol::TextRun]>,
@@ -52,7 +55,21 @@ pub struct Node {
     pub navigation_duration: f32,
     pub navigation_easing: u8,
     pub platform_view: Arc<str>,
+    /// Opcode 55 (ModalHost only).
+    pub modal: protocol::ModalOptions,
+    /// Opcode 56 (Navigation only): native back gestures/keys must not pop the
+    /// top page; they report event 35 instead.
+    pub back_intercept: bool,
+    pub gestures: crate::gestures::Gestures,
+    pub refresh: crate::gestures::Refresh,
+    pub swipe_actions: Arc<crate::gestures::SwipeActions>,
     pub children: Vec<u32>,
+    /// Picker, DatePicker and WebView state (see `native_controls`).
+    pub widget: crate::native_controls::Widget,
+    /// Image/Icon content flips horizontally when the resolved flow is RTL.
+    pub mirror_in_rtl: bool,
+    pub semantics: protocol::Semantics,
+    pub accessibility_actions: protocol::AccessibilityActions,
 }
 impl Node {
     #[cfg_attr(target_os = "windows", allow(dead_code))]
@@ -113,6 +130,14 @@ impl Node {
             value => value,
         }
     }
+    /// True when the node's resolved layout direction is right-to-left.
+    pub fn is_rtl(&self) -> bool {
+        self.resolved_flow == 2
+    }
+    /// True when adapters must flip the node's content horizontally.
+    pub fn mirrored(&self) -> bool {
+        self.mirror_in_rtl && self.is_rtl()
+    }
     pub fn padding(&self) -> [f32; 4] {
         let mut p = self
             .extended_layout
@@ -132,6 +157,25 @@ impl Node {
         p
     }
 }
+/// What one `Model::apply` changed. Consumers use it to keep the common case
+/// (a few changed nodes) proportional to the change instead of the tree size.
+#[derive(Clone, Default)]
+pub(crate) struct Changes {
+    /// Every node created, mutated or removed by the batch. Nodes outside this
+    /// set still share their `Arc` with the previous model.
+    pub(crate) ids: HashSet<u32>,
+    /// Validate and resolve the whole tree (root changed or ambiguous parents).
+    full: bool,
+    /// A node was listed by two parents at some point; the parent index is rebuilt.
+    ambiguous: bool,
+    new_edges: Vec<(u32, u32)>,
+    detached: Vec<u32>,
+    created: Vec<u32>,
+    paint: HashSet<u32>,
+    z_changed: Vec<u32>,
+    flow: Vec<u32>,
+}
+
 #[derive(Clone, Default)]
 struct Model {
     nodes: im::HashMap<u32, Arc<Node>>,
@@ -139,14 +183,62 @@ struct Model {
     last_id: u32,
     viewport: [f32; 2],
     font_revision: u64,
+    /// Last assigned `Node::revision`.
+    revision: u64,
     font_assets: im::HashMap<u32, crate::font_assets::FontAsset>,
+    /// Child -> parent index. Exact whenever the model is committed.
+    parents: im::HashMap<u32, u32>,
+    /// Navigation, pages, bottom bars and desktop shells (validated every batch).
+    special: im::OrdSet<u32>,
+    /// Nodes with a layout observer revision.
+    observers: im::OrdSet<u32>,
+    changes: Changes,
+    /// Application base flow inherited by the root: 1 LTR, 2 RTL.
+    base_flow: u8,
 }
+
+/// Records the node an error refers to for crash diagnostics.
+fn at(id: u32, error: Error) -> Error {
+    crate::diagnostics::node(id);
+    error
+}
+
+fn is_special(kind: Kind) -> bool {
+    matches!(
+        kind,
+        Kind::Navigation
+            | Kind::NavigationPage
+            | Kind::BottomNavigationBar
+            | Kind::DesktopNavigation
+            | Kind::ModalHost
+    )
+}
+
 impl Model {
-    fn apply(&mut self, commands: &[Command<'_>]) -> Result<()> {
+    /// Navigation may be the window root, the first child of a window shell
+    /// (OverlayHost wraps the app in a VStack), or the sole child of a desktop shell.
+    fn hosts_window_navigation(&self, id: u32) -> bool {
+        if id == self.root {
+            return true;
+        }
+        let Some(root) = self.nodes.get(&self.root) else {
+            return false;
+        };
+        if root.kind == Kind::DesktopNavigation && root.children.as_slice() == [id] {
+            return true;
+        }
+        root.children.first() == Some(&id)
+    }
+
+    fn apply(&mut self, commands: &[Command<'_>]) -> Result<Changes> {
+        self.changes = Changes::default();
+        let start_root = self.root;
         let mut deleted = HashSet::new();
         let mut rich_changed = HashSet::new();
         let mut live = None;
-        for command in commands {
+        let mut accessibility_targets = Vec::new();
+        for (index, command) in commands.iter().enumerate() {
+            crate::diagnostics::command(index);
             if !matches!(command, Command::Delete(_)) && !deleted.is_empty() {
                 self.finish_deletes(&deleted);
                 deleted.clear();
@@ -181,6 +273,7 @@ impl Model {
                             image_tint: None,
                             image_fit: 0,
                             font_revision: self.font_revision,
+                            revision: 0,
                             font_asset: None,
                             font_axes: Arc::from([]),
                             text_runs: Arc::from([]),
@@ -205,9 +298,23 @@ impl Model {
                             navigation_duration: 0.18,
                             navigation_easing: 1,
                             platform_view: Arc::from(""),
+                            modal: protocol::ModalOptions::default(),
+                            back_intercept: false,
+                            gestures: Default::default(),
+                            refresh: Default::default(),
+                            swipe_actions: Default::default(),
                             children: vec![],
+                            widget: Default::default(),
+                            mirror_in_rtl: false,
+                            semantics: protocol::Semantics::default(),
+                            accessibility_actions: protocol::AccessibilityActions::default(),
                         }),
                     );
+                    if is_special(*kind) {
+                        self.special.insert(*id);
+                    }
+                    self.changes.ids.insert(*id);
+                    self.changes.created.push(*id);
                 }
                 Command::Text(id, text) => {
                     rich_changed.insert(*id);
@@ -256,14 +363,20 @@ impl Model {
                 }
                 Command::Style(id, style) => self.node_mut(*id)?.style = *style,
                 Command::Children(id, children) => {
-                    if children.iter().any(|child| !self.nodes.contains_key(child)) {
-                        return Err(Error::Tree("missing child"));
+                    if let Some(missing) = children
+                        .iter()
+                        .find(|child| !self.nodes.contains_key(child))
+                    {
+                        return Err(at(*missing, Error::Tree("missing child")));
                     }
                     let n = self.node_mut(*id)?;
                     if !n.kind.is_container() {
                         return Err(Error::Tree("leaf cannot have children"));
                     }
-                    n.children.clone_from(children);
+                    if n.children != *children {
+                        let old = std::mem::replace(&mut n.children, children.clone());
+                        self.relink(*id, &old, children);
+                    }
                 }
                 Command::Root(id) => {
                     if *id != 0 && !self.nodes.contains_key(id) {
@@ -275,21 +388,19 @@ impl Model {
                     if deleted.contains(id)
                         || *id == self.root
                         || self
-                            .node_mut(*id)?
+                            .nodes
+                            .get(id)
+                            .ok_or(Error::Tree("unknown node ID"))?
                             .children
                             .iter()
                             .any(|child| !deleted.contains(child))
                     {
                         return Err(Error::Tree("delete requires non-root leaf"));
                     }
-                    if live.is_none() {
-                        live = Some(self.reachable()?);
-                    }
-                    if live.as_ref().unwrap().contains(id) {
+                    if self.attached(*id, &mut live)? {
                         return Err(Error::Tree("delete of attached node"));
                     }
                     // Defer physical unlinking until the end of the deletion run.
-                    // This avoids scanning every sibling list for every removed node.
                     deleted.insert(*id);
                 }
                 Command::VirtualList(id) => {
@@ -301,6 +412,11 @@ impl Model {
                 }
                 Command::ObserveLayout(id, revision) => {
                     self.node_mut(*id)?.layout_observer = *revision;
+                    if *revision == 0 {
+                        self.observers.remove(id);
+                    } else {
+                        self.observers.insert(*id);
+                    }
                 }
                 Command::ScrollPosition(id, revision, offset, observe) => {
                     let n = self.node_mut(*id)?;
@@ -339,6 +455,27 @@ impl Model {
                         return Err(Error::Tree("image data on incompatible node"));
                     }
                     n.image = Arc::from(*image);
+                }
+                Command::NativeControl(command) => {
+                    use crate::native_controls::Target;
+                    match command.target() {
+                        Target::Mutate(id) => {
+                            let n = self.node_mut(id)?;
+                            crate::native_controls::apply(command, n.kind, &mut n.widget)
+                                .map_err(|error| at(id, error))?;
+                        }
+                        Target::WebView(id) => {
+                            if self.nodes.get(&id).is_none_or(|n| n.kind != Kind::WebView) {
+                                return Err(at(id, Error::Tree("web command requires a web view")));
+                            }
+                        }
+                        Target::Anchor(id) => {
+                            if id != 0 && !self.nodes.contains_key(&id) {
+                                return Err(at(id, Error::Tree("unknown dialog anchor")));
+                            }
+                        }
+                        Target::None => (),
+                    }
                 }
                 Command::PlatformView(id, name) => {
                     let n = self.node_mut(*id)?;
@@ -452,7 +589,10 @@ impl Model {
                     node.enabled = *value;
                 }
                 Command::BoxDecoration(id, value) => self.node_mut(*id)?.decoration = *value,
-                Command::ZIndex(id, value) => self.node_mut(*id)?.z_index = *value,
+                Command::ZIndex(id, value) => {
+                    self.node_mut(*id)?.z_index = *value;
+                    self.changes.z_changed.push(*id);
+                }
                 Command::Gradient(id, gradient) => {
                     let node = self.node_mut(*id)?;
                     if !node.kind.is_container() {
@@ -461,7 +601,8 @@ impl Model {
                     node.gradient = gradient.clone();
                 }
                 Command::AdvancedLayout(id, style) => {
-                    self.node_mut(*id)?.advanced_layout = style.clone()
+                    self.node_mut(*id)?.advanced_layout = style.clone();
+                    self.changes.flow.push(*id);
                 }
                 Command::LayoutBehavior(id, style) => self.node_mut(*id)?.behavior = *style,
                 Command::Typography(id, style) => self.node_mut(*id)?.typography = style.clone(),
@@ -488,10 +629,89 @@ impl Model {
                     n.navigation_easing = *easing;
                 }
                 Command::Viewport(viewport) => self.viewport = *viewport,
+                Command::Semantics(id, semantics) => {
+                    self.node_mut(*id)?.semantics = semantics.clone()
+                }
+                Command::AccessibilityActions(id, actions) => {
+                    self.node_mut(*id)?.accessibility_actions = actions.clone()
+                }
+                Command::Announce(id, ..) => {
+                    if *id != 0 {
+                        accessibility_targets.push(*id);
+                    }
+                }
+                Command::AccessibilityFocus(id) => accessibility_targets.push(*id),
+                Command::Modal(id, options) => {
+                    let n = self.node_mut(*id)?;
+                    if n.kind != Kind::ModalHost {
+                        return Err(Error::Tree("modal options require a modal host"));
+                    }
+                    n.modal = options.clone();
+                }
+                Command::BackInterception(id, intercept) => {
+                    let n = self.node_mut(*id)?;
+                    if n.kind != Kind::Navigation {
+                        return Err(Error::Tree("back interception requires navigation"));
+                    }
+                    n.back_intercept = *intercept;
+                }
+                Command::Gestures(id, gestures) => self.node_mut(*id)?.gestures = *gestures,
+                Command::Refresh(id, refresh) => {
+                    let n = self.node_mut(*id)?;
+                    if n.kind != Kind::ScrollView {
+                        return Err(Error::Tree("refresh control requires ScrollView"));
+                    }
+                    n.refresh = *refresh;
+                }
+                Command::SwipeActions(id, actions) => {
+                    let n = self.node_mut(*id)?;
+                    if matches!(
+                        n.kind,
+                        Kind::ScrollView
+                            | Kind::Navigation
+                            | Kind::NavigationPage
+                            | Kind::NavigationHeader
+                            | Kind::BottomNavigationBar
+                            | Kind::DesktopNavigation
+                    ) {
+                        return Err(Error::Tree("swipe actions on incompatible node"));
+                    }
+                    n.swipe_actions = Arc::new(actions.clone());
+                }
+                Command::LayoutDirection(0, direction) => {
+                    self.base_flow = if *direction == 2 { 2 } else { 1 };
+                    if self.root != 0 {
+                        self.changes.flow.push(self.root);
+                    }
+                }
+                Command::LayoutDirection(id, direction) => {
+                    self.node_mut(*id)?.advanced_layout.flow = *direction;
+                    self.changes.flow.push(*id);
+                }
+                Command::MirrorInRtl(id, mirror) => {
+                    let node = self.node_mut(*id)?;
+                    if !matches!(node.kind, Kind::Image | Kind::Icon) {
+                        return Err(Error::Tree("RTL mirroring requires an image or icon"));
+                    }
+                    node.mirror_in_rtl = *mirror;
+                }
             }
         }
+        crate::diagnostics::commands_done();
         self.finish_deletes(&deleted);
-        for (id, node) in &self.nodes {
+        if accessibility_targets
+            .iter()
+            .any(|id| !self.nodes.contains_key(id))
+        {
+            return Err(Error::Tree("accessibility request targets a missing node"));
+        }
+        if self.root != start_root {
+            self.changes.full = true;
+        }
+        // Navigation-shaped nodes are few; validate all of them because their
+        // rules depend on the root and on sibling kinds.
+        for id in &self.special {
+            let node = &self.nodes[id];
             if node.kind == Kind::DesktopNavigation
                 && (node.children.len() != 1
                     || !(180. ..=1000.).contains(&node.desktop_navigation.width)
@@ -499,19 +719,16 @@ impl Model {
                     || node.desktop_navigation.selected
                         >= node.desktop_navigation.items.len() as i32)
             {
-                return Err(Error::Tree("invalid desktop navigation"));
+                return Err(at(*id, Error::Tree("invalid desktop navigation")));
             }
             if node.kind == Kind::BottomNavigationBar
                 && (!(2..=5).contains(&node.bottom_navigation.items.len())
                     || node.bottom_navigation.selected >= node.bottom_navigation.items.len())
             {
-                return Err(Error::Tree("invalid bottom navigation"));
+                return Err(at(*id, Error::Tree("invalid bottom navigation")));
             }
             if node.kind == Kind::Navigation
-                && ((*id != self.root
-                    && !self.nodes.get(&self.root).is_some_and(|root| {
-                        root.kind == Kind::DesktopNavigation && root.children.as_slice() == [*id]
-                    }))
+                && (!self.hosts_window_navigation(*id)
                     || node.children.is_empty()
                     || node.control.value < 1.
                     || node.control.focus_revision > 2
@@ -522,29 +739,60 @@ impl Model {
                         .iter()
                         .any(|child| self.nodes[child].kind != Kind::NavigationPage))
             {
-                return Err(Error::Tree("invalid navigation root"));
+                return Err(at(*id, Error::Tree("invalid navigation root")));
+            }
+            // A modal host owns exactly one content subtree and is presented by
+            // the platform above its owner; it can never be the window root.
+            if node.kind == Kind::ModalHost
+                && (node.children.len() != 1
+                    || *id == self.root
+                    || (node.modal.style == 1 && node.modal.detents.is_empty()))
+            {
+                return Err(at(*id, Error::Tree("invalid modal host")));
             }
         }
-        if commands.iter().any(|c| {
-            matches!(
-                c,
-                Command::FontSource(_, Some(_)) | Command::RegisterFont(_, _)
-            )
-        }) {
+        // A registered family can change how every node naming it resolves, so
+        // only those nodes are re-measured; other typography stays cached.
+        let families: Vec<Arc<str>> = commands
+            .iter()
+            .filter_map(|c| match c {
+                Command::FontSource(_, Some(asset)) | Command::RegisterFont(_, asset) => {
+                    Some(asset.family.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        if !families.is_empty() {
             self.font_revision = self
                 .font_revision
                 .checked_add(1)
                 .ok_or(Error::Tree("font revision overflow"))?;
-            let ids: Vec<_> = self.nodes.keys().copied().collect();
+            let uses = |family: &str| families.iter().any(|f| f.eq_ignore_ascii_case(family));
+            let ids: Vec<_> = self
+                .nodes
+                .iter()
+                .filter(|(_, n)| {
+                    uses(&n.typography.family)
+                        || n.text_runs.iter().any(|run| uses(&run.family))
+                        || n.font_asset.as_ref().is_some_and(|a| uses(&a.family))
+                })
+                .map(|(id, _)| *id)
+                .collect();
+            let revision = self.font_revision;
             for id in ids {
-                let revision = self.font_revision;
                 self.node_mut(id)?.font_revision = revision;
             }
         }
-        for node in self.nodes.values() {
+        for id in &self.changes.ids {
+            let Some(node) = self.nodes.get(id) else {
+                continue;
+            };
             if let Some(asset) = &node.font_asset {
                 if !asset.family.eq_ignore_ascii_case(&node.typography.family) {
-                    return Err(Error::Tree("font source and typography families differ"));
+                    return Err(at(
+                        *id,
+                        Error::Tree("font source and typography families differ"),
+                    ));
                 }
             }
         }
@@ -560,16 +808,168 @@ impl Model {
                     .collect::<String>()
                     != node.text.as_ref()
             {
-                return Err(Error::Tree("text runs must match node text"));
+                return Err(at(id, Error::Tree("text runs must match node text")));
             }
         }
-        if self.reachable()?.len() != self.nodes.len() {
-            return Err(Error::Tree("unreachable nodes"));
+        if self.changes.full {
+            self.resolve_all()?;
+        } else {
+            self.resolve_changed()?;
         }
+        let mut changed: Vec<u32> = self
+            .changes
+            .ids
+            .iter()
+            .copied()
+            .filter(|id| self.nodes.contains_key(id))
+            .collect();
+        changed.sort_unstable();
+        for id in changed {
+            self.revision += 1;
+            let revision = self.revision;
+            // Already unique in this candidate model: no additional clone.
+            Arc::make_mut(self.nodes.get_mut(&id).unwrap()).revision = revision;
+        }
+        Ok(std::mem::take(&mut self.changes))
+    }
+
+    /// Keeps the child -> parent index exact for one `Children` command.
+    fn relink(&mut self, parent: u32, old: &[u32], new: &[u32]) {
+        self.changes.paint.insert(parent);
+        let mut listed = HashSet::with_capacity(new.len());
+        for child in new {
+            if !listed.insert(*child) {
+                self.changes.ambiguous = true;
+                self.changes.full = true;
+            }
+        }
+        let previous: HashSet<u32> = old.iter().copied().collect();
+        for child in old {
+            if !listed.contains(child) && self.parents.get(child) == Some(&parent) {
+                self.parents.remove(child);
+                self.changes.detached.push(*child);
+            }
+        }
+        for child in new {
+            if previous.contains(child) {
+                continue;
+            }
+            if self.parents.get(child).is_some_and(|p| *p != parent) {
+                // Listed by two parents (possibly transiently). Fall back to a
+                // full scan; the old parent still lists it.
+                self.changes.ambiguous = true;
+                self.changes.full = true;
+            }
+            self.parents.insert(*child, parent);
+            self.changes.new_edges.push((parent, *child));
+        }
+    }
+
+    /// Whether `id` is currently reachable from the root.
+    fn attached(&self, id: u32, live: &mut Option<HashSet<u32>>) -> Result<bool> {
+        if self.changes.ambiguous {
+            if live.is_none() {
+                *live = Some(self.reachable()?);
+            }
+            return Ok(live.as_ref().unwrap().contains(&id));
+        }
+        let mut current = id;
+        for _ in 0..=MAX_DEPTH + 1 {
+            if current == self.root {
+                return Ok(true);
+            }
+            match self.parents.get(&current) {
+                Some(parent) => current = *parent,
+                None => return Ok(false),
+            }
+        }
+        Err(at(id, Error::Tree("depth limit exceeded")))
+    }
+
+    fn finish_deletes(&mut self, deleted: &HashSet<u32>) {
+        if deleted.is_empty() {
+            return;
+        }
+        for id in deleted {
+            self.nodes.remove(id);
+            self.special.remove(id);
+            self.observers.remove(id);
+            self.changes.ids.insert(*id);
+        }
+        let parents: HashSet<u32> = if self.changes.ambiguous {
+            self.nodes
+                .iter()
+                .filter(|(_, node)| node.children.iter().any(|id| deleted.contains(id)))
+                .map(|(id, _)| *id)
+                .collect()
+        } else {
+            deleted
+                .iter()
+                .filter_map(|id| self.parents.get(id).copied())
+                .filter(|parent| self.nodes.contains_key(parent))
+                .collect()
+        };
+        for id in deleted {
+            self.parents.remove(id);
+        }
+        for id in parents {
+            self.changes.ids.insert(id);
+            self.changes.paint.insert(id);
+            Arc::make_mut(self.nodes.get_mut(&id).unwrap())
+                .children
+                .retain(|id| !deleted.contains(id));
+        }
+    }
+
+    fn node_mut(&mut self, id: u32) -> Result<&mut Node> {
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| at(id, Error::Tree("unknown node ID")))?;
+        self.changes.ids.insert(id);
+        Ok(Arc::make_mut(node))
+    }
+
+    fn reachable(&self) -> Result<HashSet<u32>> {
+        let mut seen = HashSet::with_capacity(self.nodes.len());
         let mut pending = if self.root == 0 {
             vec![]
         } else {
-            vec![(self.root, 1)]
+            vec![(self.root, 0)]
+        };
+        while let Some((id, depth)) = pending.pop() {
+            if depth > MAX_DEPTH {
+                return Err(at(id, Error::Tree("depth limit exceeded")));
+            }
+            if !seen.insert(id) {
+                return Err(at(id, Error::Tree("cycle or duplicate parent")));
+            }
+            let n = self
+                .nodes
+                .get(&id)
+                .ok_or_else(|| at(id, Error::Tree("missing node")))?;
+            pending.extend(n.children.iter().map(|child| (*child, depth + 1)));
+        }
+        Ok(seen)
+    }
+
+    /// Whole-tree validation, parent index, writing direction and paint order.
+    /// Used when the root changes or a node was listed by two parents.
+    fn resolve_all(&mut self) -> Result<()> {
+        if self.reachable()?.len() != self.nodes.len() {
+            return Err(Error::Tree("unreachable nodes"));
+        }
+        let mut parents = im::HashMap::new();
+        for (id, node) in &self.nodes {
+            for child in &node.children {
+                parents.insert(*child, *id);
+            }
+        }
+        self.parents = parents;
+        let mut pending = if self.root == 0 {
+            vec![]
+        } else {
+            vec![(self.root, self.base_flow.max(1))]
         };
         while let Some((id, inherited)) = pending.pop() {
             let node = &self.nodes[&id];
@@ -579,15 +979,8 @@ impl Model {
                 node.advanced_layout.flow
             };
             pending.extend(node.children.iter().map(|child| (*child, flow)));
-            let mut painting = node.children.clone();
-            if node.kind == Kind::Navigation
-                && painting.iter().any(|id| self.nodes[id].z_index != 0)
-            {
-                return Err(Error::Tree("navigation pages cannot override stack order"));
-            }
-            painting.sort_by_key(|id| self.nodes[id].z_index);
             let flow_changed = node.resolved_flow != flow;
-            if painting != node.paint_children {
+            if let Some(painting) = self.paint_order(id)? {
                 self.node_mut(id)?.paint_children = painting;
             }
             if flow_changed {
@@ -596,49 +989,141 @@ impl Model {
         }
         Ok(())
     }
-    fn finish_deletes(&mut self, deleted: &HashSet<u32>) {
-        if deleted.is_empty() {
-            return;
+
+    /// Paint order for `id`, or `None` when unchanged.
+    fn paint_order(&self, id: u32) -> Result<Option<Vec<u32>>> {
+        let node = &self.nodes[&id];
+        if node.kind == Kind::Navigation
+            && node.children.iter().any(|id| self.nodes[id].z_index != 0)
+        {
+            return Err(at(
+                id,
+                Error::Tree("navigation pages cannot override stack order"),
+            ));
         }
-        for id in deleted {
-            self.nodes.remove(id);
+        if node.children.iter().all(|id| self.nodes[id].z_index == 0) {
+            // Stable sort of equal keys is the identity.
+            return Ok((node.paint_children != node.children).then(|| node.children.clone()));
         }
-        let parents: Vec<_> = self
-            .nodes
-            .iter()
-            .filter(|(_, node)| node.children.iter().any(|id| deleted.contains(id)))
-            .map(|(id, _)| *id)
-            .collect();
-        for id in parents {
-            Arc::make_mut(self.nodes.get_mut(&id).unwrap())
-                .children
-                .retain(|id| !deleted.contains(id));
-        }
+        let mut painting = node.children.clone();
+        painting.sort_by_key(|id| self.nodes[id].z_index);
+        Ok((painting != node.paint_children).then_some(painting))
     }
-    fn node_mut(&mut self, id: u32) -> Result<&mut Node> {
-        self.nodes
-            .get_mut(&id)
-            .map(Arc::make_mut)
-            .ok_or(Error::Tree("unknown node ID"))
-    }
-    fn reachable(&self) -> Result<HashSet<u32>> {
-        let mut seen = HashSet::new();
-        let mut pending = if self.root == 0 {
-            vec![]
-        } else {
-            vec![(self.root, 0)]
-        };
-        while let Some((id, depth)) = pending.pop() {
+
+    /// Depth of an attached node (root is 0).
+    fn depth(&self, id: u32) -> Result<usize> {
+        let mut depth = 0;
+        let mut current = id;
+        while current != self.root {
+            current = *self
+                .parents
+                .get(&current)
+                .ok_or_else(|| at(current, Error::Tree("unreachable nodes")))?;
+            depth += 1;
             if depth > MAX_DEPTH {
-                return Err(Error::Tree("depth limit exceeded"));
+                return Err(at(id, Error::Tree("depth limit exceeded")));
             }
-            if !seen.insert(id) {
-                return Err(Error::Tree("cycle or duplicate parent"));
-            }
-            let n = self.nodes.get(&id).ok_or(Error::Tree("missing node"))?;
-            pending.extend(n.children.iter().map(|child| (*child, depth + 1)));
         }
-        Ok(seen)
+        Ok(depth)
+    }
+
+    /// Validates and resolves only what this batch touched. The committed tree
+    /// was valid, so every new cycle, orphan or depth overflow involves a
+    /// created node, a detached node or a new parent/child edge.
+    fn resolve_changed(&mut self) -> Result<()> {
+        let root = self.root;
+        for id in self.changes.created.iter().chain(&self.changes.detached) {
+            if *id != root && self.nodes.contains_key(id) && !self.parents.contains_key(id) {
+                return Err(at(*id, Error::Tree("unreachable nodes")));
+            }
+        }
+        let mut moved = Vec::new();
+        for (parent, child) in &self.changes.new_edges {
+            if self.parents.get(child) != Some(parent) || !self.nodes.contains_key(child) {
+                continue;
+            }
+            let mut depth = 1;
+            let mut current = *parent;
+            loop {
+                if current == *child {
+                    return Err(at(*child, Error::Tree("cycle or duplicate parent")));
+                }
+                if current == root {
+                    break;
+                }
+                current = *self
+                    .parents
+                    .get(&current)
+                    .ok_or_else(|| at(current, Error::Tree("unreachable nodes")))?;
+                depth += 1;
+                if depth > MAX_DEPTH {
+                    return Err(at(*child, Error::Tree("depth limit exceeded")));
+                }
+            }
+            moved.push((depth, *child));
+        }
+        moved.sort_unstable();
+        moved.dedup();
+        // Moved or created subtrees may now be deeper than the limit.
+        let mut visited = HashSet::new();
+        for (depth, child) in &moved {
+            let mut pending = vec![(*child, *depth)];
+            while let Some((id, depth)) = pending.pop() {
+                if depth > MAX_DEPTH {
+                    return Err(at(id, Error::Tree("depth limit exceeded")));
+                }
+                if !visited.insert(id) {
+                    continue;
+                }
+                pending.extend(self.nodes[&id].children.iter().map(|c| (*c, depth + 1)));
+            }
+        }
+        let mut paint = std::mem::take(&mut self.changes.paint);
+        for id in &self.changes.z_changed {
+            if let Some(parent) = self.parents.get(id) {
+                paint.insert(*parent);
+            }
+        }
+        for id in paint {
+            if !self.nodes.contains_key(&id) {
+                continue;
+            }
+            if let Some(painting) = self.paint_order(id)? {
+                self.node_mut(id)?.paint_children = painting;
+            }
+        }
+        // Writing direction is inherited: re-resolve from the shallowest
+        // changed node down, stopping wherever the resolved value is unchanged.
+        let mut flow_roots = moved;
+        for id in std::mem::take(&mut self.changes.flow) {
+            if self.nodes.contains_key(&id) {
+                flow_roots.push((self.depth(id)?, id));
+            }
+        }
+        flow_roots.sort_unstable();
+        flow_roots.dedup();
+        for (_, id) in flow_roots {
+            let inherited = self
+                .parents
+                .get(&id)
+                .map_or(self.base_flow.max(1), |parent| {
+                    self.nodes[parent].resolved_flow
+                });
+            let mut pending = vec![(id, inherited)];
+            while let Some((id, inherited)) = pending.pop() {
+                let node = &self.nodes[&id];
+                let flow = if node.advanced_layout.flow == 0 {
+                    inherited
+                } else {
+                    node.advanced_layout.flow
+                };
+                if node.resolved_flow != flow {
+                    pending.extend(node.children.iter().map(|child| (*child, flow)));
+                    self.node_mut(id)?.resolved_flow = flow;
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -691,13 +1176,43 @@ pub struct Frame {
     pub height: f32,
 }
 
+/// Everything outside the node itself that shapes a node's Taffy style. When it
+/// matches the context a tree was built with, only changed nodes are restyled.
+#[derive(Clone, Debug, PartialEq)]
+struct LayoutContext {
+    viewport: [f32; 2],
+    root: u32,
+    bottom_safe_area: f32,
+    root_owns_bottom: bool,
+    bar_height: f32,
+    scrollbar_width: f32,
+    navigation_viewport: [f32; 2],
+    /// (page or page child, bottom inset, subtract navigation bar).
+    pages: Vec<(u32, f32, bool)>,
+}
+
+/// One committed layout generation.
+struct Generation {
+    model: Model,
+    tree: TaffyTree<u32>,
+    ids: HashMap<u32, NodeId>,
+    context: Option<LayoutContext>,
+    /// Nodes changed between this generation and the active one.
+    delta: HashSet<u32>,
+}
+
 pub struct Engine {
     model: Model,
     tree: TaffyTree<u32>,
     ids: HashMap<u32, NodeId>,
+    context: Option<LayoutContext>,
     measure: Box<dyn Measure>,
-    spare: Option<(Model, TaffyTree<u32>, HashMap<u32, NodeId>)>,
+    spare: Option<Generation>,
+    /// Nodes changed by presentation-only commits since the active layout.
+    dirty_since_layout: HashSet<u32>,
     reported_layouts: HashMap<u32, (u32, f32, f32)>,
+    /// Committed imperative requests (dialogs, scripts) awaiting presentation.
+    actions: Vec<crate::native_controls::Action>,
     #[cfg(test)]
     pub(crate) layout_passes: usize,
 }
@@ -710,9 +1225,12 @@ impl Engine {
             model: Model::default(),
             tree,
             ids: HashMap::new(),
+            context: None,
             measure,
             spare: None,
+            dirty_since_layout: HashSet::new(),
             reported_layouts: HashMap::new(),
+            actions: Vec::new(),
             #[cfg(test)]
             layout_passes: 0,
         }
@@ -730,9 +1248,44 @@ impl Engine {
     pub fn root(&self) -> u32 {
         self.model.root
     }
+
+    /// Window-level navigation, including OverlayHost wrapping it as the first child.
+    pub fn window_navigation(&self) -> Option<&Node> {
+        let root = self.node(self.root())?;
+        if root.kind == Kind::Navigation {
+            return Some(root);
+        }
+        root.children
+            .first()
+            .and_then(|id| self.node(*id))
+            .filter(|node| node.kind == Kind::Navigation)
+    }
+    /// Parent of an attached node; `None` for the root and unknown IDs.
+    pub fn parent(&self, id: u32) -> Option<u32> {
+        self.model.parents.get(&id).copied()
+    }
+    /// Application base flow inherited by the root (1 LTR, 2 RTL).
+    pub fn base_direction(&self) -> u8 {
+        self.model.base_flow.max(1)
+    }
     /// O(1) shared presentation snapshot. Unchanged payloads are never deep-cloned.
     pub(crate) fn presentation_nodes(&self) -> im::HashMap<u32, Arc<Node>> {
         self.model.nodes.clone()
+    }
+    /// Drains committed imperative requests in batch order. Presentation
+    /// adapters call this after syncing views, so anchors and web views exist.
+    pub fn take_actions(&mut self) -> Vec<crate::native_controls::Action> {
+        std::mem::take(&mut self.actions)
+    }
+    fn queue_actions(&mut self, actions: Vec<crate::native_controls::Action>) {
+        // Renderers that never drain (e.g. the Skia layout session) stay bounded;
+        // managed callers recover dropped requests through their timeouts.
+        const LIMIT: usize = 256;
+        self.actions.extend(actions);
+        if self.actions.len() > LIMIT {
+            let excess = self.actions.len() - LIMIT;
+            self.actions.drain(..excess);
+        }
     }
     pub fn node_count(&self) -> usize {
         self.model.nodes.len()
@@ -741,27 +1294,28 @@ impl Engine {
     /// runs until the native flush returns successfully. Deduplicated across commits.
     pub(crate) fn report_layouts(&mut self) -> Result<()> {
         let mut current = HashMap::new();
-        for (id, node) in self.nodes() {
-            if node.layout_observer == 0 {
-                continue;
-            }
-            let frame = self.frame(id)?;
+        for id in &self.model.observers {
+            let node = &self.model.nodes[id];
+            let frame = self.frame(*id)?;
             let value = (node.layout_observer, frame.width, frame.height);
-            if self.reported_layouts.get(&id) != Some(&value) {
+            if self.reported_layouts.get(id) != Some(&value) {
                 crate::events::emit(
-                    id,
+                    *id,
                     11,
                     frame.height,
                     format!("{}:{}", node.layout_observer, frame.width),
                 );
             }
-            current.insert(id, value);
+            current.insert(*id, value);
         }
         self.reported_layouts = current;
         Ok(())
     }
     pub fn frame(&self, id: u32) -> Result<Frame> {
-        let id = self.ids.get(&id).ok_or(Error::Tree("unknown frame ID"))?;
+        let id = self
+            .ids
+            .get(&id)
+            .ok_or_else(|| at(id, Error::Tree("unknown frame ID")))?;
         let layout = self.tree.layout(*id)?;
         Ok(Frame {
             x: layout.location.x,
@@ -770,14 +1324,111 @@ impl Engine {
             height: layout.size.height,
         })
     }
+    fn layout_context(&mut self, model: &Model) -> LayoutContext {
+        let bottom_safe_area = self.measure.bottom_safe_area();
+        let mut has_navigation = false;
+        let mut root_owns_bottom = false;
+        let mut pages_with_bar = HashSet::new();
+        for id in &model.special {
+            match model.nodes[id].kind {
+                Kind::Navigation => has_navigation = true,
+                Kind::BottomNavigationBar => {
+                    root_owns_bottom = true;
+                    let mut current = *id;
+                    while let Some(parent) = model.parents.get(&current) {
+                        if model.nodes[parent].kind == Kind::NavigationPage {
+                            pages_with_bar.insert(*parent);
+                        }
+                        current = *parent;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut pages = vec![];
+        for id in &model.special {
+            let node = &model.nodes[id];
+            if node.kind != Kind::NavigationPage {
+                continue;
+            }
+            let inset = if bottom_safe_area == 0. || pages_with_bar.contains(id) {
+                0.
+            } else {
+                bottom_safe_area
+            };
+            let scroll_root = node
+                .children
+                .first()
+                .and_then(|id| model.nodes.get(id))
+                .is_some_and(|child| child.kind == Kind::ScrollView);
+            let subtract_bar = node.header.visible
+                && !scroll_root
+                && !node.header.large_title
+                && node.header.opacity == 1.;
+            pages.push((*id, inset, subtract_bar));
+            pages.extend(
+                node.children
+                    .iter()
+                    .map(|child| (*child, inset, subtract_bar)),
+            );
+        }
+        // A desktop shell can own a single navigation host. Its reserved pane
+        // is outside the page viewport; pages must not be sized to the OS window.
+        let navigation_viewport = model
+            .nodes
+            .get(&model.root)
+            .filter(|root| root.kind == Kind::DesktopNavigation)
+            .map(|root| {
+                let [left, top, right, bottom] = root.padding();
+                [
+                    (model.viewport[0] - left - right).max(0.),
+                    (model.viewport[1] - top - bottom).max(0.),
+                ]
+            })
+            .unwrap_or(model.viewport);
+        LayoutContext {
+            viewport: model.viewport,
+            root: model.root,
+            bottom_safe_area,
+            root_owns_bottom,
+            bar_height: if has_navigation {
+                self.measure.navigation_bar_height(model.viewport[0])
+            } else {
+                0.
+            },
+            scrollbar_width: self.measure.scrollbar_width(),
+            navigation_viewport,
+            pages,
+        }
+    }
     /// Parses borrowed bytes, validates a candidate, and commits only a fully
     /// laid-out tree. Old state survives errors. The native measurer must not
     /// perform presentation mutations; those belong after successful commit.
     pub fn flush(&mut self, bytes: &[u8]) -> Result<()> {
+        crate::diagnostics::reset();
         let commands = protocol::parse(bytes)?;
+        self.commit(&commands)?;
+        crate::accessibility::queue_requests(&commands);
+        Ok(())
+    }
+    fn commit(&mut self, commands: &[Command<'_>]) -> Result<()> {
+        let actions: Vec<_> = commands
+            .iter()
+            .filter_map(|command| match command {
+                Command::NativeControl(control) => control.action(),
+                _ => None,
+            })
+            .collect();
         let mut model = self.model.clone();
-        model.apply(&commands)?;
-        for (id, node) in &model.nodes {
+        let changes = model.apply(commands).inspect_err(|_| {
+            crate::diagnostics::describe_command(commands);
+        })?;
+        let changed = &changes.ids;
+        for id in changed {
+            let Some(node) = model.nodes.get(id) else {
+                continue;
+            };
+            let old = self.model.nodes.get(id);
             if node.virtual_list {
                 if node.scroll_axis != 0
                     || node.children.len() != 1
@@ -786,41 +1437,39 @@ impl Engine {
                         .get(&node.children[0])
                         .is_none_or(|n| n.kind != Kind::VStack)
                 {
-                    return Err(Error::Tree(
-                        "virtual list requires vertical scrolling and one VStack document",
+                    return Err(at(
+                        *id,
+                        Error::Tree(
+                            "virtual list requires vertical scrolling and one VStack document",
+                        ),
                     ));
                 }
-                if self
-                    .model
-                    .nodes
-                    .get(id)
-                    .is_some_and(|old| !old.virtual_list)
-                {
-                    return Err(Error::Tree("changing scroll backend requires a new node"));
+                if old.is_some_and(|old| !old.virtual_list) {
+                    return Err(at(
+                        *id,
+                        Error::Tree("changing scroll backend requires a new node"),
+                    ));
                 }
             }
             if node.kind == Kind::TextField
-                && self
-                    .model
-                    .nodes
-                    .get(id)
-                    .is_some_and(|old| old.text_input.multiline() != node.text_input.multiline())
+                && old.is_some_and(|old| old.text_input.multiline() != node.text_input.multiline())
             {
-                return Err(Error::Tree(
-                    "changing multiline mode requires a new text field node",
+                return Err(at(
+                    *id,
+                    Error::Tree("changing multiline mode requires a new text field node"),
                 ));
             }
-            if self
-                .model
-                .nodes
-                .get(id)
-                .is_none_or(|old| !Arc::ptr_eq(old, node))
-            {
-                self.measure.validate_style(node)?;
+            if old.is_none_or(|old| !Arc::ptr_eq(old, node)) {
+                self.measure
+                    .validate_style(node)
+                    .map_err(|error| at(*id, error))?;
             }
         }
         // Background assets do not participate in layout, but decoding must still be transactional.
-        for (id, node) in &model.nodes {
+        for id in changed {
+            let Some(node) = model.nodes.get(id) else {
+                continue;
+            };
             if !node.background_image.is_empty()
                 && self
                     .model
@@ -828,17 +1477,9 @@ impl Engine {
                     .get(id)
                     .is_none_or(|old| old.background_image != node.background_image)
             {
-                self.measure.measure(
-                    &node.background_asset(),
-                    Size {
-                        width: None,
-                        height: None,
-                    },
-                    Size {
-                        width: AvailableSpace::MaxContent,
-                        height: AvailableSpace::MaxContent,
-                    },
-                )?;
+                self.measure
+                    .measure(&node.background_asset(), UNKNOWN, MAX_CONTENT)
+                    .map_err(|error| at(*id, error))?;
             }
         }
         // Presentation-only commits keep the active layout and the spare's
@@ -861,7 +1502,17 @@ impl Engine {
             | Command::ScrollPosition(..)
             | Command::ObserveLayout(..)
             | Command::VirtualList(..)
-            | Command::PlatformView(..) => false,
+            | Command::PlatformView(..)
+            | Command::Semantics(..)
+            | Command::AccessibilityActions(..)
+            | Command::Announce(..)
+            | Command::AccessibilityFocus(..)
+            | Command::Modal(..)
+            | Command::BackInterception(..)
+            | Command::Gestures(..)
+            | Command::Refresh(..)
+            | Command::SwipeActions(..) => false,
+            Command::NativeControl(command) => command.affects_layout(),
             Command::Control(id, _) => {
                 let old = self.model.nodes.get(id);
                 let new = model.nodes.get(id);
@@ -888,11 +1539,17 @@ impl Engine {
         });
         if !needs_layout {
             self.model = model;
+            self.dirty_since_layout.extend(changes.ids);
+            self.queue_actions(actions);
+            crate::mark_committed();
             return Ok(());
         }
         // Fixed-size image nodes may bypass Taffy's measurement callback. Decode
         // changed assets before commit so invalid data cannot reach presentation.
-        for (id, node) in &model.nodes {
+        for id in changed {
+            let Some(node) = model.nodes.get(id) else {
+                continue;
+            };
             if matches!(node.kind, Kind::Image | Kind::Icon)
                 && self
                     .model
@@ -900,27 +1557,51 @@ impl Engine {
                     .get(id)
                     .is_none_or(|old| old.image != node.image || old.text != node.text)
             {
-                self.measure.measure(
-                    node,
-                    Size {
-                        width: None,
-                        height: None,
-                    },
-                    Size {
-                        width: AvailableSpace::MaxContent,
-                        height: AvailableSpace::MaxContent,
-                    },
-                )?;
+                self.measure
+                    .measure(node, UNKNOWN, MAX_CONTENT)
+                    .map_err(|error| at(*id, error))?;
             }
         }
+        // Nodes whose committed state differs from the active layout's model.
+        let mut since_active = changes.ids.clone();
+        since_active.extend(self.dirty_since_layout.iter().copied());
         // Two committed layout generations alternate. A failed candidate is
         // discarded; the active tree remains intact and seeds the next attempt.
-        let (baseline, mut tree, mut ids) = self
-            .spare
-            .take()
-            .unwrap_or_else(|| (self.model.clone(), self.tree.clone(), self.ids.clone()));
+        let Generation {
+            model: baseline,
+            mut tree,
+            mut ids,
+            context: baseline_context,
+            delta: mut since_baseline,
+        } = self.spare.take().unwrap_or_else(|| Generation {
+            model: self.model.clone(),
+            tree: self.tree.clone(),
+            ids: self.ids.clone(),
+            context: self.context.clone(),
+            delta: HashSet::new(),
+        });
+        since_baseline.extend(since_active.iter().copied());
+        #[cfg(debug_assertions)]
+        {
+            for (id, node) in &model.nodes {
+                debug_assert!(
+                    since_baseline.contains(id)
+                        || baseline
+                            .nodes
+                            .get(id)
+                            .is_some_and(|old| Arc::ptr_eq(old, node)),
+                    "untracked change to node {id}"
+                );
+            }
+            for id in baseline.nodes.keys() {
+                debug_assert!(model.nodes.contains_key(id) || since_baseline.contains(id));
+            }
+        }
         // Unlink removed hierarchies first, before reparenting/removing Taffy IDs.
-        for (id, old) in &baseline.nodes {
+        for id in &since_baseline {
+            let Some(old) = baseline.nodes.get(id) else {
+                continue;
+            };
             if model
                 .nodes
                 .get(id)
@@ -929,108 +1610,45 @@ impl Engine {
                 tree.set_children(ids[id], &[])?;
             }
         }
-        for id in baseline
-            .nodes
-            .keys()
-            .filter(|id| !model.nodes.contains_key(id))
-        {
-            tree.remove(ids.remove(id).unwrap())?;
+        for id in &since_baseline {
+            if baseline.nodes.contains_key(id) && !model.nodes.contains_key(id) {
+                tree.remove(ids.remove(id).unwrap())?;
+            }
         }
         // Scroll pages fill the navigation viewport. UIKit animates their
         // adjusted content inset together with large/inline header transitions.
         // Subtracting a static bar height here gives the two pages incompatible
         // geometry while the native header is still animating.
-        let bottom_safe_area = self.measure.bottom_safe_area();
-        let owns_bottom = |root: u32| {
-            let mut pending = vec![root];
-            while let Some(id) = pending.pop() {
-                if let Some(node) = model.nodes.get(&id) {
-                    if node.kind == Kind::BottomNavigationBar {
-                        return true;
-                    }
-                    pending.extend(node.children.iter().copied());
-                }
-            }
-            false
-        };
-        // A desktop shell can own a single navigation host. Its reserved pane
-        // is outside the page viewport; pages must not be sized to the OS window.
-        let navigation_viewport = model
-            .nodes
-            .get(&model.root)
-            .filter(|root| root.kind == Kind::DesktopNavigation)
-            .map(|root| {
-                let [left, top, right, bottom] = root.padding();
-                [
-                    (model.viewport[0] - left - right).max(0.),
-                    (model.viewport[1] - top - bottom).max(0.),
-                ]
-            })
-            .unwrap_or(model.viewport);
+        let context = self.layout_context(&model);
         let mut page_bottom_insets = HashMap::new();
         let mut page_content = HashMap::new();
-        for (id, node) in &model.nodes {
-            if node.kind != Kind::NavigationPage {
-                continue;
-            }
-            let inset = if bottom_safe_area == 0. || owns_bottom(*id) {
-                0.
-            } else {
-                bottom_safe_area
-            };
-            page_bottom_insets.insert(*id, inset);
-            for child in &node.children {
-                page_bottom_insets.insert(*child, inset);
-            }
-            let scroll_root = node
-                .children
-                .first()
-                .and_then(|id| model.nodes.get(id))
-                .is_some_and(|child| child.kind == Kind::ScrollView);
-            let subtract_bar = node.header.visible
-                && !scroll_root
-                && !node.header.large_title
-                && node.header.opacity == 1.;
-            page_content.insert(*id, subtract_bar);
-            for child in &node.children {
-                page_content.insert(*child, subtract_bar);
-            }
+        for (id, inset, subtract) in &context.pages {
+            page_bottom_insets.insert(*id, *inset);
+            page_content.insert(*id, *subtract);
         }
-        let bar_height = if model
-            .nodes
-            .values()
-            .any(|node| node.kind == Kind::Navigation)
-        {
-            self.measure.navigation_bar_height(model.viewport[0])
+        let restyle_all = baseline_context.as_ref() != Some(&context);
+        let targets: Vec<u32> = if restyle_all {
+            model.nodes.keys().copied().collect()
         } else {
-            0.
+            since_baseline
+                .iter()
+                .copied()
+                .filter(|id| model.nodes.contains_key(id))
+                .collect()
         };
-        let stable_context = bottom_safe_area == 0.
-            && model.viewport == baseline.viewport
-            && model.root == baseline.root
-            && page_content.is_empty();
-        for (id, node) in &model.nodes {
-            // Shared nodes already have the right style and measurement cache.
-            // Navigation geometry also depends on native bar metrics, so do not
-            // take this shortcut for navigation pages or their content.
-            if stable_context
-                && baseline
-                    .nodes
-                    .get(id)
-                    .is_some_and(|old| Arc::ptr_eq(old, node))
-            {
-                continue;
-            }
+        for id in &targets {
+            let node = &model.nodes[id];
             let mut root_viewport = model.viewport;
-            if bottom_safe_area > 0.
+            if context.bottom_safe_area > 0.
                 && *id == model.root
                 && node.kind != Kind::Navigation
-                && !owns_bottom(*id)
+                && !context.root_owns_bottom
             {
-                root_viewport[1] = (root_viewport[1] - bottom_safe_area).max(0.);
+                root_viewport[1] = (root_viewport[1] - context.bottom_safe_area).max(0.);
             }
             let mut style = layout_style(node, *id == model.root, root_viewport);
-            style.scrollbar_width = self.measure.scrollbar_width();
+            style.scrollbar_width = context.scrollbar_width;
+            let navigation_viewport = context.navigation_viewport;
             if node.kind == Kind::Navigation && *id != model.root {
                 style.size = Size {
                     width: Dimension::length(navigation_viewport[0]),
@@ -1051,12 +1669,28 @@ impl Engine {
                                     && !node.header.large_title
                                     && node.header.opacity == 1.,
                             ) {
-                                bar_height
+                                context.bar_height
                             } else {
                                 0.
                             })
                         .max(0.),
                     ),
+                };
+            }
+            if node.kind == Kind::ModalHost {
+                // Presented above the owner in its own native container: always
+                // the full window viewport, independent of the owner's geometry.
+                style.position = Position::Absolute;
+                style.inset = taffy::Rect {
+                    left: LengthPercentageAuto::length(0.),
+                    top: LengthPercentageAuto::length(0.),
+                    right: LengthPercentageAuto::auto(),
+                    bottom: LengthPercentageAuto::auto(),
+                };
+                style.margin = taffy::Rect::zero();
+                style.size = Size {
+                    width: Dimension::length(model.viewport[0]),
+                    height: Dimension::length(model.viewport[1]),
                 };
             }
             if let Some(taffy_id) = ids.get(id).copied() {
@@ -1086,7 +1720,10 @@ impl Engine {
                 ids.insert(*id, taffy_id);
             }
         }
-        for (id, node) in &model.nodes {
+        for id in &since_baseline {
+            let Some(node) = model.nodes.get(id) else {
+                continue;
+            };
             if baseline
                 .nodes
                 .get(id)
@@ -1128,11 +1765,11 @@ impl Engine {
                         }
                         Ok(size) => {
                             eprintln!("Invalid native measurement: node {id}, kind {:?}, known {known:?}, available {available:?}, result {size:?}", model.nodes[id].kind);
-                            failure = Some(Error::Measurement("invalid measured size"));
+                            failure = Some(at(*id, Error::Measurement("invalid measured size")));
                             Size::ZERO
                         }
                         Err(error) => {
-                            failure = Some(error);
+                            failure = Some(at(*id, error));
                             Size::ZERO
                         }
                     }
@@ -1141,24 +1778,86 @@ impl Engine {
             if let Some(error) = failure {
                 return Err(error);
             }
-            for id in ids.values() {
-                let l = tree.layout(*id)?;
-                if ![l.location.x, l.location.y, l.size.width, l.size.height]
-                    .iter()
-                    .all(|v| v.is_finite())
-                {
-                    return Err(Error::Measurement("layout overflow"));
+            let check_all = restyle_all || self.context.as_ref() != Some(&context);
+            self.verify_finite(&model, &tree, &ids, &since_active, check_all)?;
+        }
+        self.dirty_since_layout.clear();
+        self.spare = Some(Generation {
+            model: std::mem::replace(&mut self.model, model),
+            tree: std::mem::replace(&mut self.tree, tree),
+            ids: std::mem::replace(&mut self.ids, ids),
+            context: self.context.replace(context),
+            delta: since_active,
+        });
+        self.queue_actions(actions);
+        crate::mark_committed();
+        Ok(())
+    }
+
+    /// Rejects non-finite geometry. Subtrees with no changes since the active
+    /// layout and an identical frame there were already verified and are skipped.
+    fn verify_finite(
+        &self,
+        model: &Model,
+        tree: &TaffyTree<u32>,
+        ids: &HashMap<u32, NodeId>,
+        since_active: &HashSet<u32>,
+        check_all: bool,
+    ) -> Result<()> {
+        let finite = |id: u32| -> Result<&taffy::Layout> {
+            let l = tree.layout(ids[&id])?;
+            if [l.location.x, l.location.y, l.size.width, l.size.height]
+                .iter()
+                .all(|v| v.is_finite())
+            {
+                Ok(l)
+            } else {
+                Err(at(id, Error::Measurement("layout overflow")))
+            }
+        };
+        if check_all {
+            for id in ids.keys() {
+                finite(*id)?;
+            }
+            return Ok(());
+        }
+        let mut changed_paths = HashSet::new();
+        for id in since_active {
+            let mut current = *id;
+            while model.nodes.contains_key(&current) && changed_paths.insert(current) {
+                match model.parents.get(&current) {
+                    Some(parent) => current = *parent,
+                    None => break,
                 }
             }
         }
-        self.spare = Some((
-            std::mem::replace(&mut self.model, model),
-            std::mem::replace(&mut self.tree, tree),
-            std::mem::replace(&mut self.ids, ids),
-        ));
+        // Child geometry is relative to the parent and depends only on the
+        // parent's size and the (unchanged) subtree, so a moved but same-sized
+        // unchanged node keeps the already verified subtree below it.
+        let mut pending = vec![model.root];
+        while let Some(id) = pending.pop() {
+            let layout = finite(id)?;
+            let unchanged = !changed_paths.contains(&id)
+                && self
+                    .ids
+                    .get(&id)
+                    .and_then(|active| self.tree.layout(*active).ok())
+                    .is_some_and(|active| active.size == layout.size);
+            if !unchanged {
+                pending.extend(model.nodes[&id].children.iter().copied());
+            }
+        }
         Ok(())
     }
 }
+const UNKNOWN: Size<Option<f32>> = Size {
+    width: None,
+    height: None,
+};
+const MAX_CONTENT: Size<AvailableSpace> = Size {
+    width: AvailableSpace::MaxContent,
+    height: AvailableSpace::MaxContent,
+};
 fn layout_style(node: &Node, root: bool, viewport: [f32; 2]) -> taffy::Style {
     let a = &node.advanced_layout;
     let mut margin = node.extended_layout.margin;
@@ -1388,3 +2087,8 @@ fn layout_style(node: &Node, root: bool, viewport: [f32; 2]) -> taffy::Style {
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+mod incremental_tests;
+#[cfg(test)]
+mod perf;

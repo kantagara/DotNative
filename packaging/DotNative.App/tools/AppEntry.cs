@@ -82,7 +82,11 @@ internal static partial class AppEntry
             _session = DotNative.Hosting.ApplicationSession.Begin(
                 InvokeMain,
                 _dispatcher,
+#if DOTNATIVE_SKIA
+                CreateSkiaTransport(_transport),
+#else
                 _transport,
+#endif
                 width,
                 height,
                 _systemTheme,
@@ -190,7 +194,11 @@ internal static partial class AppEntry
             if (_session.MountedHost is { } host)
                 _context?.Run(() =>
                 {
+#if DOTNATIVE_SKIA
+                    TickSkia(host);
+#else
                     _transport?.DispatchPendingEvents(host);
+#endif
                     host.AdvanceAnimationFrame();
                 });
             return 0;
@@ -272,6 +280,9 @@ internal static partial class AppEntry
         {
             if (_shutdown?.IsCompleted == true)
             {
+#if DOTNATIVE_SKIA
+                StopSkia();
+#endif
                 _transport?.ResetPlugins();
                 _session = null;
                 _transport = null;

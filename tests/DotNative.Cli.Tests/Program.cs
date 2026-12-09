@@ -134,3 +134,112 @@ catch (InvalidDataException) { }
 Console.WriteLine(
     "PASS dependency version validation and lightweight/annotated release tag resolution"
 );
+
+Require(RendererSelection.Resolve(null, null) == ApplicationRenderer.Native);
+Require(RendererSelection.Resolve(null, "skia") == ApplicationRenderer.Skia);
+Require(RendererSelection.Resolve("native", "skia") == ApplicationRenderer.Native);
+Require(RendererSelection.Resolve("SKIA", "native") == ApplicationRenderer.Skia);
+try
+{
+    RendererSelection.Parse("unknown");
+    throw new Exception("Invalid renderer accepted");
+}
+catch (ArgumentException) { }
+foreach (var platform in new[] { "macos", "windows", "linux" })
+{
+    RendererSelection.RequireApplicationHost(ApplicationRenderer.Native, platform);
+    try
+    {
+        RendererSelection.RequireApplicationHost(ApplicationRenderer.Skia, platform);
+        throw new Exception("Unavailable Skia host accepted");
+    }
+    catch (NotSupportedException) { }
+}
+Console.WriteLine(
+    "PASS renderer default, project selection, CLI override and unavailable-host diagnostics"
+);
+
+RendererSelection.RequireApplicationHost(ApplicationRenderer.Skia, "ios");
+RendererSelection.RequireApplicationHost(ApplicationRenderer.Skia, "android");
+
+using (
+    var json = System.Text.Json.JsonDocument.Parse(
+        """
+{"result":{"devices":[
+ {"identifier":"phone-id","properties":{"hardware":{"platform":"iOS","udid":"00000000-0000000000000000"},"state":{"name":"Phone"},"connection":{"state":"connected"}}},
+ {"identifier":"sim","hardwareProperties":{"platform":"iOS","udid":"48B177A2-ABDF-40C5-A138-27AD48E213F0"}},
+ {"identifier":"old","hardwareProperties":{"platform":"iOS","udid":"legacy-udid","cpuType":{"name":"arm64e"}},"deviceProperties":{"name":"Old","developerModeStatus":"enabled"},"connectionProperties":{"tunnelState":"connected"}}
+]}}
+"""
+    )
+)
+{
+    var apple = Devices.ParseAppleDevices(json.RootElement).ToArray();
+    Require(
+        apple.Length == 2 && apple[0].Name == "Phone" && !apple[0].CanPreview && apple[1].CanPreview
+    );
+}
+var publishTemp = Path.Combine(Path.GetTempPath(), "dotnative-publish-test-" + Guid.NewGuid());
+Directory.CreateDirectory(publishTemp);
+try
+{
+    string profile = Path.Combine(publishTemp, "release.pubxml");
+    void WriteProfile(string properties) =>
+        File.WriteAllText(
+            profile,
+            "<Project><PropertyGroup>" + properties + "</PropertyGroup></Project>"
+        );
+    void RejectProfile(string platform)
+    {
+        try
+        {
+            MobilePublishProfile.Load(profile, platform);
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+        throw new Exception("Unsafe release profile accepted");
+    }
+    WriteProfile(
+        "<CodesignKey>Apple Development: Test</CodesignKey><CodesignProvision>Test</CodesignProvision>"
+    );
+    RejectProfile("ios");
+    WriteProfile(
+        "<CodesignKey>Apple Distribution: Test</CodesignKey><CodesignProvision>Automatic</CodesignProvision>"
+    );
+    RejectProfile("ios");
+    WriteProfile(
+        "<CodesignKey>Apple Distribution: Test</CodesignKey><CodesignProvision>DistributionProfile</CodesignProvision>"
+    );
+    Require(
+        MobilePublishProfile
+            .Load(profile, "ios")
+            .BuildArguments()
+            .Contains("-p:ValidateXcodeVersion=true")
+    );
+    File.WriteAllText(Path.Combine(publishTemp, "test.keystore"), "fixture");
+    File.WriteAllText(Path.Combine(publishTemp, "password.txt"), "fixture");
+    var android =
+        "<AndroidSigningKeyStore>test.keystore</AndroidSigningKeyStore><AndroidSigningKeyAlias>release</AndroidSigningKeyAlias><AndroidSigningStorePass>file:password.txt</AndroidSigningStorePass><AndroidSigningKeyPass>file:password.txt</AndroidSigningKeyPass>";
+    WriteProfile(android);
+    Require(
+        MobilePublishProfile
+            .Load(profile, "android")
+            .BuildArguments()
+            .Contains("-p:AndroidPackageFormats=aab")
+    );
+    WriteProfile(android.Replace("file:password.txt", "plaintext"));
+    RejectProfile("android");
+    WriteProfile(android.Replace(">release<", ">androiddebugkey<"));
+    RejectProfile("android");
+    WriteProfile(android + "<ValidateXcodeVersion>false</ValidateXcodeVersion>");
+    RejectProfile("android");
+}
+finally
+{
+    Directory.Delete(publishTemp, true);
+}
+Console.WriteLine("PASS Apple device schema compatibility and release signing/profile safety");
+
+CliToolingTests.Run();

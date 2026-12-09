@@ -35,6 +35,9 @@ public readonly record struct Style(
 public abstract record Node : Element
 {
     public string? Key { get; init; }
+
+    /// <summary>Explicit spoken label consumed by accessibility-aware application hosts.</summary>
+    public string? AccessibilityLabel { get; init; }
     internal ControlProperties ResolvedControl { get; init; }
     internal bool HasForegroundOverride { get; init; }
     internal bool HasFontSizeOverride { get; init; }
@@ -57,6 +60,13 @@ public abstract record Node : Element
     public TypographyStyle Typography { get; internal init; } = TypographyStyle.Default;
     public Style Style { get; internal init; } =
         new(0, Color.Transparent, 0, new Color(0, 0, 0), 17);
+    public AccessibilitySemantics AccessibilitySemantics { get; internal init; } =
+        AccessibilitySemantics.Default;
+    internal AccessibilityActionSet AccessibilityActions { get; init; } =
+        AccessibilityActionSet.Empty;
+    internal AccessibilityFocusTarget? AccessibilityTarget { get; init; }
+    internal GestureHandlers? GestureHandlers { get; init; }
+    internal SwipeActionSet? SwipeActionSet { get; init; }
 }
 
 public sealed record VStack : ContainerNode

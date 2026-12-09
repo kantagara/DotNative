@@ -1,11 +1,17 @@
 //! AppKit renderer. Flipped wrapper views give Taffy top-left logical coordinates.
 //! Each leaf contains a real AppKit control; padding belongs to its wrapper.
+mod controls;
+mod gestures;
+mod modal;
 mod navigation;
 mod scroll;
 #[cfg(feature = "dev-host")]
 mod virtual_list_smoke;
 #[cfg(feature = "dev-host")]
 pub use virtual_list_smoke::run_virtual_list_smoke;
+mod accessibility;
+#[path = "ios/sf_symbols.rs"]
+mod sf_symbols;
 mod sidebar;
 mod toolbar;
 use crate::{AvailableSpace, Engine, Error, Kind, Measure, Node, Result, Size};
@@ -36,20 +42,15 @@ define_class!(
     struct NativeField;
     impl NativeField {
         #[unsafe(method(mouseEntered:))]
-        fn entered(&self, _event:&objc2_app_kit::NSEvent) {crate::events::emit(self.ivars().id,8,1.,String::new());}
+        fn entered(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),true);}
         #[unsafe(method(mouseExited:))]
-        fn exited(&self, _event:&objc2_app_kit::NSEvent) {crate::events::emit(self.ivars().id,8,0.,String::new());}
+        fn exited(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),false);}
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking(&self) {
             unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
             update_tracking_area(self, self.ivars());
         }
-        #[unsafe(method(controlTextDidChange:))]
-        fn changed(&self,_notification:&NSNotification){crate::events::emit(self.ivars().id,2,0.,self.stringValue().to_string());}
-        #[unsafe(method(controlTextDidBeginEditing:))]
-        fn focused(&self,_notification:&NSNotification){crate::events::emit(self.ivars().id,4,1.,String::new());}
-        #[unsafe(method(controlTextDidEndEditing:))]
-        fn blurred(&self,_notification:&NSNotification){crate::events::emit(self.ivars().id,4,0.,String::new());}
+
     }
 );
 impl NativeField {
@@ -57,17 +58,50 @@ impl NativeField {
         let allocated = Self::alloc(mtm).set_ivars(MacInteractionState {
             id,
             tracking: RefCell::new(None),
+            hovered: std::cell::Cell::new(false),
         });
         let field: Retained<Self> =
             unsafe { msg_send![super(allocated),initWithFrame:CGRect::ZERO] };
-        // NSTextField's delegate is weak; the field implements these notification
-        // selectors itself and cannot outlive its own callback receiver.
-        unsafe {
-            let _: () = msg_send![&field,setDelegate:&*field];
-        }
         Retained::into_super(field)
     }
 }
+// A single retained delegate handles both normal and secure AppKit editors.
+define_class!(
+    #[unsafe(super(objc2_foundation::NSObject))]
+    #[thread_kind=MainThreadOnly]
+    #[name="DotNativeMacFieldEvents"]
+    #[ivars=u32]
+    struct FieldEvents;
+    impl FieldEvents {
+        #[unsafe(method(controlTextDidChange:))]
+        fn changed(&self, notification: &NSNotification) {
+            if let Some(field) = notification.object().and_then(|o| o.downcast::<NSTextField>().ok()) {
+                crate::events::emit(*self.ivars(), 2, 0., field.stringValue().to_string());
+            }
+        }
+        #[unsafe(method(controlTextDidBeginEditing:))]
+        fn focused(&self, _notification: &NSNotification) { crate::events::emit(*self.ivars(),4,1.,String::new()); }
+        #[unsafe(method(controlTextDidEndEditing:))]
+        fn blurred(&self, _notification: &NSNotification) { crate::events::emit(*self.ivars(),4,0.,String::new()); }
+        #[unsafe(method(control:textView:doCommandBySelector:))]
+        fn command(&self, field: &NSTextField, _editor: &objc2::runtime::AnyObject, selector: objc2::runtime::Sel) -> bool {
+            if selector == sel!(insertNewline:) {
+                crate::events::emit(*self.ivars(),9,0.,field.stringValue().to_string()); true
+            } else { false }
+        }
+    }
+);
+impl FieldEvents {
+    fn attach(id: u32, field: &NSTextField, mtm: MainThreadMarker) -> Retained<Self> {
+        let delegate: Retained<Self> =
+            unsafe { msg_send![super(Self::alloc(mtm).set_ivars(id)), init] };
+        unsafe {
+            let _: () = msg_send![field, setDelegate: &*delegate];
+        }
+        delegate
+    }
+}
+
 define_class!(
     #[unsafe(super(NSSwitch))]
     #[thread_kind=MainThreadOnly]
@@ -76,9 +110,15 @@ define_class!(
     struct NativeToggle;
     impl NativeToggle {
         #[unsafe(method(mouseEntered:))]
-        fn entered(&self, _event:&objc2_app_kit::NSEvent) {crate::events::emit(self.ivars().id,8,1.,String::new());}
+        fn entered(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),true);}
         #[unsafe(method(mouseExited:))]
-        fn exited(&self, _event:&objc2_app_kit::NSEvent) {crate::events::emit(self.ivars().id,8,0.,String::new());}
+        fn exited(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),false);}
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &objc2_app_kit::NSEvent) {
+            // Knob dragging runs a modal tracking loop that swallows mouseExited.
+            unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
+            reconcile_hover(self, self.ivars());
+        }
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking(&self) {
             unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
@@ -105,6 +145,7 @@ impl NativeToggle {
         let allocated = Self::alloc(mtm).set_ivars(MacInteractionState {
             id,
             tracking: RefCell::new(None),
+            hovered: std::cell::Cell::new(false),
         });
         let view: Retained<Self> =
             unsafe { msg_send![super(allocated),initWithFrame:CGRect::ZERO] };
@@ -123,9 +164,16 @@ define_class!(
     struct NativeRadio;
     impl NativeRadio {
         #[unsafe(method(mouseEntered:))]
-        fn entered(&self, _event:&objc2_app_kit::NSEvent) {crate::events::emit(self.ivars().id,8,1.,String::new());}
+        fn entered(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),true);}
         #[unsafe(method(mouseExited:))]
-        fn exited(&self, _event:&objc2_app_kit::NSEvent) {crate::events::emit(self.ivars().id,8,0.,String::new());}
+        fn exited(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),false);}
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &objc2_app_kit::NSEvent) {
+            // AppKit does not always route the final un-highlight through
+            // setHighlighted:, so release the pressed state here explicitly.
+            unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
+            finish_button_tracking(self, self.ivars());
+        }
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking(&self) {
             unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
@@ -152,12 +200,12 @@ impl NativeRadio {
         let allocated = Self::alloc(mtm).set_ivars(MacInteractionState {
             id,
             tracking: RefCell::new(None),
+            hovered: std::cell::Cell::new(false),
         });
         let view: Retained<Self> =
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
         unsafe {
-            let cell: Retained<NativeButtonCell> = msg_send![super(NativeButtonCell::alloc(mtm).set_ivars(id)),initTextCell:&*NSString::from_str("")];
-            view.setCell(Some(&cell));
+            view.setCell(Some(&NativeButtonCell::make(id, mtm)));
             view.setButtonType(objc2_app_kit::NSButtonType::Radio);
             view.setTarget(Some(&view));
             view.setAction(Some(sel!(dotnativeSelect:)));
@@ -181,9 +229,15 @@ define_class!(
     struct NativeRange;
     impl NativeRange {
         #[unsafe(method(mouseEntered:))]
-        fn entered(&self, _event:&objc2_app_kit::NSEvent) {crate::events::emit(self.ivars().id,8,1.,String::new());}
+        fn entered(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),true);}
         #[unsafe(method(mouseExited:))]
-        fn exited(&self, _event:&objc2_app_kit::NSEvent) {crate::events::emit(self.ivars().id,8,0.,String::new());}
+        fn exited(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),false);}
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &objc2_app_kit::NSEvent) {
+            // Knob dragging runs a modal tracking loop that swallows mouseExited.
+            unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
+            reconcile_hover(self, self.ivars());
+        }
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking(&self) {
             unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
@@ -210,6 +264,7 @@ impl NativeRange {
         let allocated = Self::alloc(mtm).set_ivars(MacInteractionState {
             id,
             tracking: RefCell::new(None),
+            hovered: std::cell::Cell::new(false),
         });
         let view: Retained<Self> =
             unsafe { msg_send![super(allocated),initWithFrame:CGRect::ZERO] };
@@ -220,15 +275,265 @@ impl NativeRange {
         Retained::into_super(view)
     }
 }
+// Minimal bindings for AppKit classes whose objc2-app-kit features are not
+// enabled. Only NSView/NSControl APIs are used through Deref; everything
+// class-specific goes through msg_send with the documented AppKit signatures.
+objc2::extern_class!(
+    #[unsafe(super(NSView, objc2_app_kit::NSResponder, objc2_foundation::NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "NSTextView"]
+    struct AppKitTextView;
+);
+objc2::extern_class!(
+    #[unsafe(super(
+        objc2_app_kit::NSControl,
+        NSView,
+        objc2_app_kit::NSResponder,
+        objc2_foundation::NSObject
+    ))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "NSSegmentedControl"]
+    struct AppKitSegmentedControl;
+);
+
+struct MacTextViewState {
+    interaction: MacInteractionState,
+    /// Non-zero when Return submits (event 9) instead of inserting a newline.
+    action: Cell<u8>,
+}
+define_class!(
+    #[unsafe(super(AppKitTextView))]
+    #[thread_kind=MainThreadOnly]
+    #[name="DotNativeMacTextView"]
+    #[ivars=MacTextViewState]
+    struct NativeTextView;
+    impl NativeTextView {
+        #[unsafe(method(mouseEntered:))]
+        fn entered(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(&self.ivars().interaction,true);}
+        #[unsafe(method(mouseExited:))]
+        fn exited(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(&self.ivars().interaction,false);}
+        #[unsafe(method(updateTrackingAreas))]
+        fn update_tracking(&self) {
+            unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
+            update_tracking_area(self, &self.ivars().interaction);
+        }
+        #[unsafe(method(becomeFirstResponder))]
+        fn become_first_responder(&self) -> bool {
+            let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
+            if accepted { crate::events::emit(self.ivars().interaction.id, 4, 1., String::new()); }
+            accepted
+        }
+        #[unsafe(method(resignFirstResponder))]
+        fn resign_first_responder(&self) -> bool {
+            let accepted: bool = unsafe { msg_send![super(self), resignFirstResponder] };
+            if accepted { crate::events::emit(self.ivars().interaction.id, 4, 0., String::new()); }
+            accepted
+        }
+        // Sent for user edits (including IME composition), never for setString:.
+        #[unsafe(method(didChangeText))]
+        fn did_change_text(&self) {
+            unsafe { let _: () = msg_send![super(self), didChangeText]; }
+            crate::events::emit(self.ivars().interaction.id, 2, 0., self.text());
+        }
+        #[unsafe(method(insertNewline:))]
+        fn insert_newline(&self, sender: Option<&objc2::runtime::AnyObject>) {
+            if self.ivars().action.get() != 0 && !self.has_marked_text() {
+                crate::events::emit(self.ivars().interaction.id, 9, 0., self.text());
+            } else {
+                unsafe { let _: () = msg_send![super(self), insertNewline: sender]; }
+            }
+        }
+    }
+);
+impl NativeTextView {
+    fn make(id: u32, mtm: MainThreadMarker) -> Retained<Self> {
+        let allocated = Self::alloc(mtm).set_ivars(MacTextViewState {
+            interaction: MacInteractionState {
+                id,
+                tracking: RefCell::new(None),
+                hovered: Cell::new(false),
+            },
+            action: Cell::new(0),
+        });
+        let view: Retained<Self> =
+            unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        unsafe {
+            let _: () = msg_send![&view, setRichText: false];
+            let _: () = msg_send![&view, setImportsGraphics: false];
+            let _: () = msg_send![&view, setAllowsUndo: true];
+            let _: () = msg_send![&view, setDrawsBackground: false];
+            let _: () = msg_send![&view, setHorizontallyResizable: false];
+            let _: () = msg_send![&view, setVerticallyResizable: true];
+            let _: () = msg_send![&view, setTextContainerInset: CGSize::ZERO];
+            let _: () = msg_send![&view, setMaxSize: CGSize::new(1e7, 1e7)];
+            let container: Option<Retained<objc2::runtime::AnyObject>> =
+                msg_send![&view, textContainer];
+            if let Some(container) = container {
+                let _: () = msg_send![&container, setLineFragmentPadding: 0.0f64];
+                let _: () = msg_send![&container, setWidthTracksTextView: true];
+            }
+        }
+        view.setAutoresizingMask(objc2_app_kit::NSAutoresizingMaskOptions::ViewWidthSizable);
+        view
+    }
+    fn text(&self) -> String {
+        let text: Retained<NSString> = unsafe { msg_send![self, string] };
+        text.to_string()
+    }
+    fn has_marked_text(&self) -> bool {
+        unsafe { msg_send![self, hasMarkedText] }
+    }
+    fn configure(&self, node: &Node) {
+        use objc2_foundation::NSRange;
+        self.ivars().action.set(node.text_input.action);
+        // Do not replace marked text during IME composition; keep the caret
+        // when an edit echoes back through managed state.
+        if self.text() != *node.text && !self.has_marked_text() {
+            unsafe {
+                let selection: NSRange = msg_send![self, selectedRange];
+                let _: () = msg_send![self, setString: &*NSString::from_str(&node.text)];
+                let length = node.text.encode_utf16().count();
+                let start = selection.location.min(length);
+                let range = NSRange::new(start, selection.length.min(length - start));
+                let _: () = msg_send![self, setSelectedRange: range];
+            }
+        }
+        let foreground = color(node.style.foreground);
+        unsafe {
+            let _: () = msg_send![self, setFont: &*styled_font(node)];
+            let _: () = msg_send![self, setTextColor: &*foreground];
+            let _: () = msg_send![self, setInsertionPointColor: &*foreground];
+            let _: () = msg_send![self, setAlignment: text_alignment(node)];
+            let correct = node.text_input.autocorrect();
+            let _: () = msg_send![self, setContinuousSpellCheckingEnabled: correct];
+            let _: () = msg_send![self, setAutomaticSpellingCorrectionEnabled: correct];
+        }
+        // NSTextView draws its placeholder through this (long-standing, informal) API.
+        let placeholder_selector = sel!(setPlaceholderAttributedString:);
+        let view: &NSView = self;
+        if objc2_foundation::NSObjectProtocol::respondsToSelector(view, placeholder_selector) {
+            let mut placeholder = node.clone();
+            placeholder.text = node.control.placeholder.clone();
+            let [r, g, b, _] = node.style.foreground;
+            placeholder.style.foreground =
+                node.text_input.placeholder_color.unwrap_or([r, g, b, 150]);
+            placeholder.text_runs = std::sync::Arc::from([]);
+            unsafe {
+                let _: () = msg_send![self, setPlaceholderAttributedString: &*attributed_text(&placeholder)];
+            }
+            self.setNeedsDisplay(true);
+        }
+    }
+    fn set_enabled(&self, enabled: bool) {
+        unsafe {
+            let _: () = msg_send![self, setEditable: enabled];
+            let _: () = msg_send![self, setSelectable: enabled];
+        }
+    }
+}
+/// Multiline TextField: an NSTextView document inside a borderless NSScrollView.
+fn multiline_input(id: u32, mtm: MainThreadMarker) -> (Retained<NSView>, Retained<NativeTextView>) {
+    let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), CGRect::ZERO);
+    scroll.setDrawsBackground(false);
+    scroll.setHasVerticalScroller(true);
+    scroll.setHasHorizontalScroller(false);
+    scroll.setAutohidesScrollers(true);
+    let text = NativeTextView::make(id, mtm);
+    scroll.setDocumentView(Some(&text));
+    (Retained::into_super(scroll), text)
+}
+/// Keep the text view at least as tall as the visible area so any click focuses it.
+fn fit_multiline(scroll: &NSView, text: &NativeTextView) {
+    let Some(scroll) = scroll.downcast_ref::<NSScrollView>() else {
+        return;
+    };
+    let visible = scroll.contentSize();
+    unsafe {
+        let _: () = msg_send![text, setMinSize: CGSize::new(0., visible.height)];
+    }
+    let frame = text.frame();
+    if frame.size.width != visible.width || frame.size.height < visible.height {
+        text.setFrameSize(CGSize::new(
+            visible.width,
+            frame.size.height.max(visible.height),
+        ));
+    }
+    unsafe {
+        let _: () = msg_send![text, sizeToFit];
+    }
+}
+
+define_class!(
+    #[unsafe(super(AppKitSegmentedControl))]
+    #[thread_kind=MainThreadOnly]
+    #[name="DotNativeMacSegmentedNavigation"]
+    #[ivars=MacInteractionState]
+    struct NativeSegments;
+    impl NativeSegments {
+        #[unsafe(method(mouseEntered:))]
+        fn entered(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),true);}
+        #[unsafe(method(mouseExited:))]
+        fn exited(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),false);}
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &objc2_app_kit::NSEvent) {
+            // Segment tracking is modal and swallows mouseExited.
+            unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
+            reconcile_hover(self, self.ivars());
+        }
+        #[unsafe(method(updateTrackingAreas))]
+        fn update_tracking(&self) {
+            unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
+            update_tracking_area(self, self.ivars());
+        }
+        #[unsafe(method(dotnativeSelect:))]
+        fn selected(&self, _sender: &objc2::runtime::AnyObject) {
+            let index: isize = unsafe { msg_send![self, selectedSegment] };
+            if index >= 0 { crate::events::emit(self.ivars().id, 3, index as f32, String::new()); }
+        }
+    }
+);
+impl NativeSegments {
+    fn make(id: u32, mtm: MainThreadMarker) -> Retained<objc2_app_kit::NSControl> {
+        let allocated = Self::alloc(mtm).set_ivars(MacInteractionState {
+            id,
+            tracking: RefCell::new(None),
+            hovered: Cell::new(false),
+        });
+        let view: Retained<Self> =
+            unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        unsafe {
+            // NSSegmentSwitchTrackingSelectOne, NSSegmentDistributionFillEqually.
+            let _: () = msg_send![&view, setTrackingMode: 0usize];
+            let _: () = msg_send![&view, setSegmentDistribution: 2isize];
+            view.setTarget(Some(&view));
+            view.setAction(Some(sel!(dotnativeSelect:)));
+        }
+        Retained::into_super(Retained::into_super(view))
+    }
+}
+/// AppKit has no bottom tab bar; BottomNavigationBar degrades to a segmented control.
+fn configure_segments(control: &objc2_app_kit::NSControl, node: &Node) {
+    const SYMBOLS: [&str; 5] = ["house", "magnifyingglass", "star", "person", "gearshape"];
+    let items = &node.bottom_navigation.items;
+    unsafe {
+        let _: () = msg_send![control, setSegmentCount: items.len() as isize];
+        for (index, (icon, label)) in items.iter().enumerate() {
+            let image = SYMBOLS.get(*icon as usize).and_then(|name| {
+                NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                    &NSString::from_str(name),
+                    None,
+                )
+            });
+            let _: () = msg_send![control, setLabel: &*NSString::from_str(label), forSegment: index as isize];
+            let _: () = msg_send![control, setImage: image.as_deref(), forSegment: index as isize];
+        }
+        let _: () =
+            msg_send![control, setSelectedSegment: node.bottom_navigation.selected as isize];
+    }
+}
 pub(super) fn decoded_image(node: &Node) -> Result<Retained<NSImage>> {
     let image = if node.kind == Kind::Icon {
-        let name = match &*node.text {
-            "star" => "star.fill",
-            "check" => "checkmark.circle.fill",
-            "info" => "info.circle",
-            _ => return Err(Error::Measurement("unknown icon")),
-        };
-        NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
+        Some(icon_image(&node.text))
     } else {
         NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&node.image))
     };
@@ -249,10 +554,30 @@ pub(super) fn decoded_image(node: &Node) -> Result<Retained<NSImage>> {
     }
     Ok(image)
 }
+/// Resolve a DSL icon name to an SF Symbol. Unknown names degrade to a
+/// placeholder symbol (or an empty image) with a one-time warning.
+fn icon_image(name: &str) -> Retained<NSImage> {
+    let symbol = |name: &str| {
+        NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
+    };
+    if let Some(image) = sf_symbols::candidates(name)
+        .iter()
+        .find_map(|candidate| symbol(candidate))
+    {
+        return image;
+    }
+    sf_symbols::warn_once(&format!("icon:{name}"), || {
+        format!("unknown icon {name:?} has no SF Symbol on macOS; showing a placeholder")
+    });
+    symbol(sf_symbols::PLACEHOLDER_SYMBOL)
+        .unwrap_or_else(|| NSImage::initWithSize(NSImage::alloc(), CGSize::new(16., 16.)))
+}
 fn configure_field(field: &NSTextField, node: &Node) {
     // The outer view owns the DSL background, padding and corner radius.
     // Disable AppKit's separate bezel/fill, which follows the OS appearance
     // and can otherwise produce a dark inset inside a light themed wrapper.
+    field.setEditable(true);
+    field.setSelectable(true);
     field.setBezeled(false);
     field.setBordered(false);
     field.setDrawsBackground(false);
@@ -272,6 +597,17 @@ fn configure_field(field: &NSTextField, node: &Node) {
     field.setPlaceholderString(Some(&NSString::from_str(&node.control.placeholder)));
     field.setFont(Some(&styled_font(node)));
     field.setTextColor(Some(&color(node.style.foreground)));
+    if let Some(placeholder_color) = node.text_input.placeholder_color {
+        let mut placeholder = node.clone();
+        placeholder.text = node.control.placeholder.clone();
+        placeholder.style.foreground = placeholder_color;
+        field.setPlaceholderAttributedString(Some(&attributed_text(&placeholder)));
+    }
+    if let Some(editor) = field.currentEditor() {
+        unsafe {
+            let _: () = msg_send![&editor, setAutomaticSpellingCorrectionEnabled: node.text_input.autocorrect()];
+        }
+    }
 }
 
 struct FlippedViewState {
@@ -300,6 +636,27 @@ define_class!(
         fn layout(&self) {
             unsafe { let _: () = msg_send![super(self), layout]; }
             self.restore_transform();
+        }
+        #[unsafe(method_id(accessibilityChildren))]
+        fn accessibility_children(&self) -> Option<Retained<objc2_foundation::NSArray>> {
+            accessibility::children(self).unwrap_or_else(|| unsafe { msg_send![super(self), accessibilityChildren] })
+        }
+        #[unsafe(method(isAccessibilitySelectorAllowed:))]
+        fn accessibility_selector_allowed(&self, selector: objc2::runtime::Sel) -> bool {
+            accessibility::selector_allowed(self, selector)
+                .unwrap_or_else(|| unsafe { msg_send![super(self), isAccessibilitySelectorAllowed: selector] })
+        }
+        #[unsafe(method(accessibilityPerformPress))]
+        fn accessibility_press(&self) -> bool {
+            accessibility::perform(self, crate::protocol::AccessibilityActions::ACTIVATE, crate::accessibility::event::ACTIVATE)
+        }
+        #[unsafe(method(accessibilityPerformIncrement))]
+        fn accessibility_increment(&self) -> bool {
+            accessibility::perform(self, crate::protocol::AccessibilityActions::INCREMENT, crate::accessibility::event::INCREMENT)
+        }
+        #[unsafe(method(accessibilityPerformDecrement))]
+        fn accessibility_decrement(&self) -> bool {
+            accessibility::perform(self, crate::protocol::AccessibilityActions::DECREMENT, crate::accessibility::event::DECREMENT)
         }
     }
 );
@@ -339,7 +696,7 @@ define_class!(
     #[unsafe(super(objc2_app_kit::NSButtonCell))]
     #[thread_kind=MainThreadOnly]
     #[name="DotNativeMacButtonCell"]
-    #[ivars=u32]
+    #[ivars=ButtonCellState]
     struct NativeButtonCell;
     impl NativeButtonCell {
         #[unsafe(method(drawImage:withFrame:inView:))]
@@ -367,22 +724,65 @@ define_class!(
         }
         #[unsafe(method(setHighlighted:))]
         fn set_highlighted(&self,value:bool) {
-            let changed=self.isHighlighted()!=value;
             unsafe{let _:()=msg_send![super(self),setHighlighted:value];}
-            if changed {crate::events::emit(*self.ivars(),7,if value {1.}else{0.},String::new());}
+            self.set_pressed(value);
         }
     }
 );
+struct ButtonCellState {
+    id: u32,
+    /// Last reported press state; keeps press/release events balanced even when
+    /// AppKit clears highlighting without calling setHighlighted:.
+    pressed: Cell<bool>,
+}
+impl NativeButtonCell {
+    fn make(id: u32, mtm: MainThreadMarker) -> Retained<Self> {
+        let allocated = Self::alloc(mtm).set_ivars(ButtonCellState {
+            id,
+            pressed: Cell::new(false),
+        });
+        unsafe { msg_send![super(allocated), initTextCell: &*NSString::from_str("")] }
+    }
+    fn set_pressed(&self, value: bool) {
+        if self.ivars().pressed.replace(value) != value {
+            crate::events::emit(
+                self.ivars().id,
+                7,
+                if value { 1. } else { 0. },
+                String::new(),
+            );
+        }
+    }
+}
+/// NSButton runs a modal tracking loop inside mouseDown and returns after mouse-up.
+/// Release any press still reported and resync hover the loop swallowed.
+fn finish_button_tracking(button: &NSButton, state: &MacInteractionState) {
+    if let Some(cell) = button
+        .cell()
+        .and_then(|cell| cell.downcast::<NativeButtonCell>().ok())
+    {
+        cell.set_pressed(false);
+    }
+    reconcile_hover(button, state);
+}
 fn update_tracking_area(view: &NSView, state: &MacInteractionState) {
     if let Some(old) = state.tracking.borrow_mut().take() {
         view.removeTrackingArea(&old);
     }
     use objc2_app_kit::{NSTrackingArea, NSTrackingAreaOptions as O};
+    // A tracking area added while the cursor is already inside never reports
+    // mouseExited unless it assumes inside. Re-rendering after a click recreates
+    // areas under the cursor, which used to leave hover stuck on.
+    let inside = reconcile_hover(view, state);
+    let mut options = O::MouseEnteredAndExited | O::ActiveInKeyWindow | O::InVisibleRect;
+    if inside {
+        options |= O::AssumeInside;
+    }
     let area = unsafe {
         NSTrackingArea::initWithRect_options_owner_userInfo(
             NSTrackingArea::alloc(),
             CGRect::ZERO,
-            O::MouseEnteredAndExited | O::ActiveInKeyWindow | O::InVisibleRect,
+            options,
             Some(view),
             None,
         )
@@ -390,9 +790,31 @@ fn update_tracking_area(view: &NSView, state: &MacInteractionState) {
     view.addTrackingArea(&area);
     *state.tracking.borrow_mut() = Some(area);
 }
+fn set_hovered(state: &MacInteractionState, value: bool) {
+    if state.hovered.replace(value) != value {
+        crate::events::emit(state.id, 8, if value { 1. } else { 0. }, String::new());
+    }
+}
+/// Sync the reported hover state with the real cursor position; returns it.
+fn reconcile_hover(view: &NSView, state: &MacInteractionState) -> bool {
+    let inside = view.window().is_some_and(|window| {
+        if !window.isKeyWindow() || view.isHiddenOrHasHiddenAncestor() {
+            return false;
+        }
+        let point = view.convertPoint_fromView(window.mouseLocationOutsideOfEventStream(), None);
+        let visible = view.visibleRect();
+        point.x >= visible.origin.x
+            && point.y >= visible.origin.y
+            && point.x < visible.origin.x + visible.size.width
+            && point.y < visible.origin.y + visible.size.height
+    });
+    set_hovered(state, inside);
+    inside
+}
 struct MacInteractionState {
     id: u32,
     tracking: RefCell<Option<Retained<objc2_app_kit::NSTrackingArea>>>,
+    hovered: std::cell::Cell<bool>,
 }
 define_class!(
     #[unsafe(super(NSButton))]
@@ -406,9 +828,16 @@ define_class!(
         #[unsafe(method(resignFirstResponder))]
         fn resign_first_responder(&self) -> bool { let ok:bool=unsafe{msg_send![super(self),resignFirstResponder]}; if ok {crate::events::emit(self.ivars().id,4,0.,String::new());} ok }
         #[unsafe(method(mouseEntered:))]
-        fn entered(&self, _event:&objc2_app_kit::NSEvent) {crate::events::emit(self.ivars().id,8,1.,String::new());}
+        fn entered(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),true);}
         #[unsafe(method(mouseExited:))]
-        fn exited(&self, _event:&objc2_app_kit::NSEvent) {crate::events::emit(self.ivars().id,8,0.,String::new());}
+        fn exited(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),false);}
+        #[unsafe(method(mouseDown:))]
+        fn mouse_down(&self, event: &objc2_app_kit::NSEvent) {
+            // AppKit does not always route the final un-highlight through
+            // setHighlighted:, so release the pressed state here explicitly.
+            unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
+            finish_button_tracking(self, self.ivars());
+        }
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking(&self) {
             unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
@@ -416,7 +845,11 @@ define_class!(
         }
 
         #[unsafe(method(dotnativeClick:))]
-        fn click(&self, _sender: &NSButton) { crate::events::enqueue(self.ivars().id); }
+        fn click(&self, _sender: &NSButton) {
+            crate::events::enqueue(self.ivars().id);
+            // The button's modal mouse-tracking loop swallows mouseExited.
+            reconcile_hover(self, self.ivars());
+        }
     }
 );
 impl NativeButton {
@@ -424,14 +857,12 @@ impl NativeButton {
         let allocated = Self::alloc(mtm).set_ivars(MacInteractionState {
             id,
             tracking: RefCell::new(None),
+            hovered: std::cell::Cell::new(false),
         });
         // The unretained target is the control itself; no external target lifetime.
         let button: Retained<Self> =
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
-        let cell: Retained<NativeButtonCell> = unsafe {
-            msg_send![super(NativeButtonCell::alloc(mtm).set_ivars(id)),initTextCell:&*NSString::from_str("")]
-        };
-        button.setCell(Some(&cell));
+        button.setCell(Some(&NativeButtonCell::make(id, mtm)));
         unsafe {
             button.setTarget(Some(&button));
             button.setAction(Some(sel!(dotnativeClick:)));
@@ -674,7 +1105,16 @@ fn apply_visual(
         0.,
     )
     .rotate((v.rotation as f64).to_radians(), 0., 0., 1.)
-    .scale(v.scale_x as _, v.scale_y as _, 1.);
+    // RTL-mirrored icons flip about the box center like a negative X scale.
+    .scale(
+        if node.mirrored() {
+            -v.scale_x
+        } else {
+            v.scale_x
+        } as _,
+        v.scale_y as _,
+        1.,
+    );
     let p = node.projection;
     let projection = objc2_quartz_core::CATransform3D {
         m11: p[0] as _,
@@ -810,9 +1250,13 @@ struct Entry {
     extra: Option<Retained<NSView>>,
     document: Option<Retained<NSView>>,
     hosted_type: String,
+    field_events: Option<Retained<FieldEvents>>,
+    /// Multiline TextField editor; `extra` is then its enclosing NSScrollView.
+    text_view: Option<Retained<NativeTextView>>,
 }
 impl Entry {
-    fn new(id: u32, kind: Kind, mtm: MainThreadMarker) -> Self {
+    fn new(id: u32, node: &Node, mtm: MainThreadMarker) -> Self {
+        let kind = node.kind;
         let view = FlippedView::make(mtm);
         let sidebar = (kind == Kind::DesktopNavigation).then(|| sidebar::Sidebar::new(id, mtm));
         if let Some(sidebar) = &sidebar {
@@ -831,9 +1275,8 @@ impl Entry {
             Kind::RadioButton => Some(Retained::into_super(Retained::into_super(
                 NativeRadio::make(id, mtm),
             ))),
-            Kind::TextField => Some(Retained::into_super(Retained::into_super(
-                NativeField::make(id, mtm),
-            ))),
+            Kind::TextField => None,
+            Kind::BottomNavigationBar => Some(Retained::into_super(NativeSegments::make(id, mtm))),
             Kind::Switch => Some(Retained::into_super(Retained::into_super(
                 NativeToggle::make(id, mtm),
             ))),
@@ -846,6 +1289,7 @@ impl Entry {
             Kind::ScrollView => Some(Retained::into_super(Retained::into_super(
                 scroll::NativeScroll::new(id, mtm),
             ))),
+            Kind::Picker | Kind::DatePicker | Kind::WebView => controls::make(id, kind, mtm),
             _ => None,
         };
         let document = if let Some(sidebar) = &sidebar {
@@ -867,7 +1311,9 @@ impl Entry {
         if let Some(v) = &extra {
             view.addSubview(v);
         }
-        Self {
+        let mut entry = Self {
+            field_events: None,
+            text_view: None,
             cells: Default::default(),
             sidebar,
             background: None,
@@ -877,7 +1323,36 @@ impl Entry {
             extra,
             document,
             hosted_type: String::new(),
+        };
+        if kind == Kind::TextField {
+            entry.install_text_input(id, node, mtm);
         }
+        entry
+    }
+
+    /// (Re)create the native editor for a TextField: NSTextField for single-line
+    /// input, NSTextView in an NSScrollView for multiline input.
+    fn install_text_input(&mut self, id: u32, node: &Node, mtm: MainThreadMarker) {
+        let frame = self.extra.as_ref().map(|old| old.frame());
+        if let Some(old) = self.extra.take() {
+            old.removeFromSuperview();
+        }
+        self.field_events = None;
+        self.text_view = None;
+        let extra = if node.text_input.multiline() {
+            let (scroll, text) = multiline_input(id, mtm);
+            self.text_view = Some(text);
+            scroll
+        } else {
+            let field = NativeField::make(id, mtm);
+            self.field_events = Some(FieldEvents::attach(id, &field, mtm));
+            Retained::into_super(Retained::into_super(field))
+        };
+        if let Some(frame) = frame {
+            extra.setFrame(frame);
+        }
+        self.view.addSubview(&extra);
+        self.extra = Some(extra);
     }
 
     fn release_platform_view(&mut self, id: u32) {
@@ -907,6 +1382,7 @@ impl Drop for NoAnimations {
 struct Registry {
     toolbar: Option<Retained<toolbar::NativeToolbar>>,
     navigation: HashMap<u32, navigation::State>,
+    sheets: HashMap<u32, Retained<modal::SheetWindow>>,
     host: Retained<NSView>,
     entries: HashMap<u32, Entry>,
     applied: im::HashMap<u32, std::sync::Arc<Node>>,
@@ -949,6 +1425,7 @@ impl Registry {
                     true
                 } else {
                     e.release_platform_view(*id);
+                    controls::release(*id);
                     e.view.removeFromSuperview();
                     false
                 }
@@ -957,7 +1434,57 @@ impl Registry {
                 let e = self
                     .entries
                     .entry(id)
-                    .or_insert_with(|| Entry::new(id, n.kind, self.mtm));
+                    .or_insert_with(|| Entry::new(id, n, self.mtm));
+                if n.kind == Kind::TextField && e.text_view.is_some() != n.text_input.multiline() {
+                    // Only reachable through row recycling; the protocol forbids
+                    // changing multiline mode on a live node.
+                    e.install_text_input(id, n, self.mtm);
+                    // Force a full style and frame pass for the new editor.
+                    self.applied.remove(&id);
+                    self.frames.remove(&id);
+                }
+                if n.kind == Kind::TextField
+                    && e.text_view.is_none()
+                    && self
+                        .applied
+                        .get(&id)
+                        .is_some_and(|old| old.text_input.password())
+                        != n.text_input.password()
+                {
+                    let old = e
+                        .extra
+                        .as_ref()
+                        .unwrap()
+                        .downcast_ref::<NSTextField>()
+                        .unwrap();
+                    let focused = old.currentEditor().is_some();
+                    let frame = old.frame();
+                    let window = old.window();
+                    if focused {
+                        if let Some(window) = &window {
+                            window.makeFirstResponder(None);
+                        }
+                    }
+                    let field = if n.text_input.password() {
+                        Retained::into_super(objc2_app_kit::NSSecureTextField::initWithFrame(
+                            objc2_app_kit::NSSecureTextField::alloc(self.mtm),
+                            frame,
+                        ))
+                    } else {
+                        NativeField::make(id, self.mtm)
+                    };
+                    field.setFrame(frame);
+                    configure_field(&field, n);
+                    old.removeFromSuperview();
+                    e.field_events = Some(FieldEvents::attach(id, &field, self.mtm));
+                    e.view.addSubview(&field);
+                    if focused {
+                        if let Some(window) = &window {
+                            window.makeFirstResponder(Some(&field));
+                        }
+                    }
+                    e.extra = Some(Retained::into_super(Retained::into_super(field)));
+                }
                 if n.kind == Kind::PlatformView && e.hosted_type != n.platform_view.as_ref() {
                     e.release_platform_view(id);
                     e.hosted_type = n.platform_view.to_string();
@@ -982,6 +1509,26 @@ impl Registry {
                 {
                     scroll.begin_update();
                 }
+                if self
+                    .applied
+                    .get(&id)
+                    .is_none_or(|o| o.resolved_flow != n.resolved_flow)
+                {
+                    // Natural alignment, switches, sliders and text editing follow
+                    // the node's resolved direction rather than the app default.
+                    let direction: isize = if n.is_rtl() { 1 } else { 0 };
+                    let views = [
+                        Some(&*e.view),
+                        e.label.as_deref().map(|v| &***v),
+                        e.button.as_deref().map(|v| &***v),
+                        e.extra.as_deref(),
+                    ];
+                    for view in views.into_iter().flatten() {
+                        unsafe {
+                            let _: () = msg_send![view, setUserInterfaceLayoutDirection: direction];
+                        }
+                    }
+                }
                 if self.applied.get(&id).is_none_or(|o| {
                     o.text != n.text
                         || o.style != n.style
@@ -992,6 +1539,7 @@ impl Registry {
                         || o.control != n.control
                         || o.image != n.image
                         || o.image_tint != n.image_tint
+                        || o.widget != n.widget
                 }) {
                     // Native controls inherit their appearance from the surface
                     // they are drawn on, which may differ from the window theme.
@@ -1028,9 +1576,16 @@ impl Registry {
                             Kind::RadioButton => {
                                 configure_radio(v.downcast_ref::<NSButton>().unwrap(), n)
                             }
-                            Kind::TextField => {
-                                configure_field(v.downcast_ref::<NSTextField>().unwrap(), n)
-                            }
+                            Kind::TextField => match &e.text_view {
+                                Some(text) => text.configure(n),
+                                None => {
+                                    configure_field(v.downcast_ref::<NSTextField>().unwrap(), n)
+                                }
+                            },
+                            Kind::BottomNavigationBar => configure_segments(
+                                v.downcast_ref::<objc2_app_kit::NSControl>().unwrap(),
+                                n,
+                            ),
                             Kind::Switch => v
                                 .downcast_ref::<NSSwitch>()
                                 .unwrap()
@@ -1043,7 +1598,9 @@ impl Registry {
                             }
                             Kind::Image | Kind::Icon => {
                                 let image = v.downcast_ref::<NSImageView>().unwrap();
-                                image.setImage(Some(&decoded_image(n).expect("validated image")));
+                                // Measurement validates decodable images; a fixed-size node may skip
+                                // measurement, so an undecodable payload renders empty instead of aborting.
+                                image.setImage(decoded_image(n).ok().as_deref());
                                 image.setContentTintColor(
                                     n.image_tint
                                         .or_else(|| {
@@ -1057,6 +1614,9 @@ impl Registry {
                                 } else {
                                     NSImageScaling::ScaleProportionallyUpOrDown
                                 });
+                            }
+                            Kind::Picker | Kind::DatePicker | Kind::WebView => {
+                                controls::configure(v, id, n)
                             }
                             _ => (),
                         }
@@ -1104,6 +1664,13 @@ impl Registry {
             for (id, old) in &self.applied {
                 if engine.node(*id).is_some_and(|n| n.children != old.children) {
                     for child in &old.children {
+                        // Modal hosts live in their sheet window.
+                        if engine
+                            .node(*child)
+                            .is_some_and(|n| n.kind == Kind::ModalHost)
+                        {
+                            continue;
+                        }
                         if let Some(e) = self
                             .entries
                             .get(child)
@@ -1121,7 +1688,11 @@ impl Registry {
                     .is_none_or(|old| old.children != n.children)
                 {
                     for child in &n.children {
-                        if row_hosts.contains_key(child) {
+                        if row_hosts.contains_key(child)
+                            || engine
+                                .node(*child)
+                                .is_some_and(|c| c.kind == Kind::ModalHost)
+                        {
                             continue;
                         }
                         self.entries[&id]
@@ -1230,8 +1801,11 @@ impl Registry {
                     }
                     if let Some(v) = &e.extra {
                         v.setFrame(if engine.node(id).unwrap().kind == Kind::Image {
-                            let image = v.downcast_ref::<NSImageView>().unwrap().image().unwrap();
-                            let size = image.size();
+                            let size = v
+                                .downcast_ref::<NSImageView>()
+                                .unwrap()
+                                .image()
+                                .map_or(CGSize::ZERO, |image| image.size());
                             let r = crate::image_fit::rect(
                                 engine.node(id).unwrap().image_fit,
                                 [size.width as f32, size.height as f32],
@@ -1249,6 +1823,9 @@ impl Registry {
                         } else {
                             inner
                         });
+                        if let Some(text) = &e.text_view {
+                            fit_multiline(v, text);
+                        }
                     }
                 }
                 if let Some(doc) = e.document.as_ref().filter(|_| e.sidebar.is_none()) {
@@ -1311,8 +1888,12 @@ impl Registry {
                         .is_none_or(|old| old.control.focus_revision != n.control.focus_revision)
                 {
                     if let Some(window) = e.view.window() {
+                        let target: Option<&objc2_app_kit::NSResponder> = match &e.text_view {
+                            Some(text) => Some(text),
+                            None => e.extra.as_deref().map(|v| &**v),
+                        };
                         window.makeFirstResponder(if n.control.focus_requested {
-                            e.extra.as_deref().map(|v| &**v)
+                            target
                         } else {
                             None
                         });
@@ -1325,7 +1906,9 @@ impl Registry {
                 let mode = engine.node(engine.root()).and_then(|root| match root.kind {
                     Kind::Navigation => Some(root.control.focus_revision),
                     Kind::DesktopNavigation => Some(root.desktop_navigation.theme),
-                    _ => None,
+                    _ => engine
+                        .window_navigation()
+                        .map(|navigation| navigation.control.focus_revision),
                 });
                 if let Some(mode) = mode {
                     let appearance = match mode {
@@ -1384,6 +1967,9 @@ impl Registry {
                         control.setEnabled(node.enabled);
                     }
                 }
+                if let Some(text) = &entry.text_view {
+                    text.set_enabled(node.enabled);
+                }
                 // Navigation owns page visibility, including both pages while
                 // animating. Reapplying hidden during a style update can cancel
                 // AppKit's backing-layer animation on older macOS releases.
@@ -1429,14 +2015,35 @@ impl Registry {
                     super::apple_box::apply(&layer, node);
                 }
             }
+            for (id, node) in engine.nodes() {
+                gestures::sync(
+                    id,
+                    &self.entries[&id].view,
+                    self.applied.get(&id).map(|old| &**old),
+                    node,
+                    self.mtm,
+                );
+            }
             self.applied = engine.presentation_nodes();
         });
         self.sync_navigation(engine);
+        modal::sync(
+            &mut self.sheets,
+            engine,
+            &self.entries,
+            &self.host,
+            self.mtm,
+        );
         Ok(())
     }
 }
 impl Drop for Registry {
     fn drop(&mut self) {
+        for sheet in self.sheets.values() {
+            if sheet.is_presented() {
+                sheet.end(false);
+            }
+        }
         if self.toolbar.is_some() {
             if let Some(window) = self.host.window() {
                 window.setToolbar(None);
@@ -1450,6 +2057,8 @@ impl Drop for Registry {
 struct NativeMeasurer {
     radio: Option<Retained<NSButton>>,
     field: Option<Retained<NSTextField>>,
+    multiline: Option<Retained<NSTextField>>,
+    segments: Option<Retained<objc2_app_kit::NSControl>>,
     toggle: Option<Retained<NSSwitch>>,
     slider: Option<Retained<NSSlider>>,
     label: Retained<NSTextField>,
@@ -1457,17 +2066,13 @@ struct NativeMeasurer {
 }
 impl Measure for NativeMeasurer {
     fn validate_style(&self, node: &Node) -> Result<()> {
-        if node.kind == Kind::TextField
-            && node.text_input != crate::protocol::TextInputOptions::default()
-        {
-            return Err(Error::Tree(
-                "TextInputOptions currently requires iOS or Android",
-            ));
-        }
+        // Unsupported presentation features degrade; only real protocol or
+        // asset errors (e.g. font registration) reject the transaction.
         if node.kind == Kind::BottomNavigationBar {
-            return Err(Error::Tree(
-                "BottomNavigationBar is supported only on iOS and Android",
-            ));
+            sf_symbols::warn_once("macos:bottom-navigation", || {
+                "BottomNavigationBar has no AppKit equivalent; rendering it as a segmented control"
+                    .into()
+            });
         }
         super::apple_fonts::register(node)
     }
@@ -1478,6 +2083,9 @@ impl Measure for NativeMeasurer {
         available: Size<AvailableSpace>,
     ) -> Result<Size<f32>> {
         autoreleasepool(|_| {
+            if let Some(size) = controls::measure(n, known, self.label.mtm()) {
+                return Ok(size);
+            }
             // The window owns the toolbar; its marker consumes no content space.
             if n.kind == Kind::PlatformView {
                 return Ok(Size {
@@ -1498,14 +2106,29 @@ impl Measure for NativeMeasurer {
                     height: known.height.unwrap_or(size.height as f32),
                 });
             }
+            if n.kind == Kind::BottomNavigationBar {
+                let view = self
+                    .segments
+                    .get_or_insert_with(|| NativeSegments::make(0, self.label.mtm()));
+                configure_segments(view, n);
+                let size = view.fittingSize();
+                let width = match available.width {
+                    AvailableSpace::Definite(v) => v.max(size.width as f32),
+                    _ => size.width as f32,
+                };
+                return Ok(Size {
+                    width: known.width.unwrap_or(width.ceil()),
+                    height: known.height.unwrap_or((size.height as f32).ceil()),
+                });
+            }
             if n.kind == Kind::Switch {
                 let view = self.toggle.get_or_insert_with(|| {
                     NSSwitch::initWithFrame(NSSwitch::alloc(self.label.mtm()), CGRect::ZERO)
                 });
                 let size = view.fittingSize();
                 return Ok(Size {
-                    width: known.width.unwrap_or(size.width as f32),
-                    height: known.height.unwrap_or(size.height as f32),
+                    width: known.width.unwrap_or((size.width as f32).ceil()),
+                    height: known.height.unwrap_or((size.height as f32).ceil()),
                 });
             }
             if n.kind == Kind::Slider {
@@ -1517,10 +2140,11 @@ impl Measure for NativeMeasurer {
                 });
                 let size = view.fittingSize();
                 return Ok(Size {
-                    width: known.width.unwrap_or(size.width.max(120.) as f32),
-                    height: known.height.unwrap_or(size.height as f32),
+                    width: known.width.unwrap_or((size.width.max(120.) as f32).ceil()),
+                    height: known.height.unwrap_or((size.height as f32).ceil()),
                 });
             }
+            let mut minimum = CGSize::ZERO;
             let cell = match n.kind {
                 Kind::RadioButton => {
                     let radio = self
@@ -1528,6 +2152,31 @@ impl Measure for NativeMeasurer {
                         .get_or_insert_with(|| NativeRadio::make(0, self.label.mtm()));
                     configure_radio(radio, n);
                     radio.cell()
+                }
+                Kind::TextField if n.text_input.multiline() => {
+                    // A wrapping NSTextField cell approximates NSTextView metrics
+                    // (zero inset, zero line-fragment padding) without a text system.
+                    let field = self.multiline.get_or_insert_with(|| {
+                        NSTextField::initWithFrame(
+                            NSTextField::alloc(self.label.mtm()),
+                            CGRect::ZERO,
+                        )
+                    });
+                    let mut measured = n.clone();
+                    if measured.text.is_empty() {
+                        measured.text = n.control.placeholder.clone();
+                    }
+                    configure_field(field, &measured);
+                    field.setUsesSingleLineMode(false);
+                    field.setMaximumNumberOfLines(n.typography.max_lines.max(0) as isize);
+                    field.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
+                    let cell = field.cell();
+                    if let Some(cell) = &cell {
+                        cell.setWraps(true);
+                        cell.setScrollable(false);
+                    }
+                    minimum = CGSize::new(120., 64.);
+                    cell
                 }
                 Kind::TextField => {
                     let field = self.field.get_or_insert_with(|| {
@@ -1556,9 +2205,15 @@ impl Measure for NativeMeasurer {
                 AvailableSpace::MaxContent => 1e9,
             });
             let size = cell.cellSizeForBounds(CGRect::new(CGPoint::ZERO, CGSize::new(width, 1e9)));
+            // AppKit returns fractional points; rounding down through f32 can
+            // truncate the last glyph or line, so measured text is ceiled.
             Ok(Size {
-                width: known.width.unwrap_or(size.width as f32),
-                height: known.height.unwrap_or(size.height as f32),
+                width: known
+                    .width
+                    .unwrap_or((size.width.max(minimum.width) as f32).ceil()),
+                height: known
+                    .height
+                    .unwrap_or((size.height.max(minimum.height) as f32).ceil()),
             })
         })
     }
@@ -1577,6 +2232,8 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
     if crate::initialize(Box::new(NativeMeasurer {
         radio: None,
         field: None,
+        multiline: None,
+        segments: None,
         toggle: None,
         slider: None,
         label: label(mtm),
@@ -1590,6 +2247,7 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
         *r.borrow_mut() = Some(Registry {
             toolbar: None,
             navigation: HashMap::new(),
+            sheets: HashMap::new(),
             host,
             entries: HashMap::new(),
             applied: im::HashMap::new(),
@@ -1598,6 +2256,7 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
             mtm,
         })
     });
+    super::apple_locale::observe(mtm);
     0
 }
 pub(crate) fn flush(bytes: &[u8]) -> Result<()> {
@@ -1615,7 +2274,11 @@ pub(crate) fn flush(bytes: &[u8]) -> Result<()> {
             let e = e.as_mut().ok_or(Error::Tree("missing engine"))?;
             e.flush(bytes)?;
             e.report_layouts()?;
-            r.sync(e)
+            let plan = accessibility::plan(r, e);
+            r.sync(e)?;
+            accessibility::apply(r, e, plan);
+            controls::perform(e.take_actions(), &r.host);
+            Ok(())
         })
     })
 }

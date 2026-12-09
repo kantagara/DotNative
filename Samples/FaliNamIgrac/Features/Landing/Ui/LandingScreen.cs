@@ -35,32 +35,22 @@ public sealed class LandingScreen : ScreenComponent
         Element Language(string name, string code, string image)
         {
             var selected = presentation.Locale.Value == code;
-            return new VStack(
-                new VStack(
+            return new VStack(new VStack(
                     new Image(FniAssets.Image("flags/" + image + ".png"))
                         .Fit(ImageFit.Cover)
                         .Width(46 * r)
                         .Height(46 * r)
                         .CornerRadius(23 * r),
                     new Button("", () => _ = SelectLanguageAsync(code))
+                    {
+                        AccessibilityLabel = name,
+                    }
                         .Width(50 * r)
                         .Height(50 * r)
                         .Position(PositionMode.Absolute)
                         .Left(0)
                         .Top(0)
-                )
-                    .Width(50 * r)
-                    .Height(50 * r)
-                    .Padding(2 * r)
-                    .BackgroundColor(selected ? (theme.Primary with { A = 38 }) : theme.Surface)
-                    .CornerRadius(25 * r),
-                new VStack().Height(8 * h),
-                new Text(name)
-                    .TextStyle(TextStyleFor())
-                    .FontSize(14 * r)
-                    .FontWeight(selected ? FontWeight.SemiBold : FontWeight.Normal)
-                    .TextAlignment(TextAlignment.Center)
-            ).CrossAlignment(CrossAxisAlignment.Center);
+                ).Width(50 * r).Height(50 * r).Padding(2 * r).BackgroundColor(selected ? (theme.Primary with { A = 38 }) : theme.Surface).CornerRadius(25 * r), new VStack().Height(8 * h), new Text(name).TextStyle(TextStyleFor()).FontSize(14 * r).FontWeight(selected ? FontWeight.SemiBold : FontWeight.Normal).TextAlignment(TextAlignment.Center)).CrossAlignment(CrossAxisAlignment.Center);
         }
         var panel = new VStack(
             new Image(FniAssets.Image("images/languages.png"))
@@ -108,7 +98,7 @@ public sealed class LandingScreen : ScreenComponent
         return new VStack(
             landing,
             new VStack(
-                new ScrollView(panel).MaxHeight(
+                new ScrollView(panel) { AccessibilityLabel = Loc.ChooseLanguage }.MaxHeight(
                     Math.Max(200, dimensions.Height - Insets.Top - Insets.Bottom - 32)
                 )
             )
@@ -170,16 +160,13 @@ public sealed class LandingScreen : ScreenComponent
                             .MainAlignment(MainAxisAlignment.Center)
                             .CrossAlignment(CrossAxisAlignment.Center)
                             .Height(56 * h),
-                        new Button("", OpenLogin)
+                        new Button("", OpenLogin) { AccessibilityLabel = Loc.SignIn }
                             .Height(56 * h)
                             .Width(dimensions.Width - 32 * w)
                             .Position(PositionMode.Absolute)
                             .Left(0)
                             .Top(0)
-                    )
-                        .Height(56 * h)
-                        .BackgroundColor(Accent)
-                        .CornerRadius(16 * sp),
+                    ).Height(56 * h).BackgroundColor(Accent).CornerRadius(16 * sp),
                     new VStack().Height(24 * h),
                     new HStack(
                         new Text(Loc.DontHaveProfile + " ")
@@ -194,18 +181,19 @@ public sealed class LandingScreen : ScreenComponent
                                 .FontSize(16 * sp)
                                 .LineHeight(20 * h)
                                 .ForegroundColor(Accent),
-                            new Button("", OpenRegistration)
+                            new Button("", OpenRegistration) { AccessibilityLabel = Loc.Register }
                                 .Position(PositionMode.Absolute)
                                 .Insets(new(0, 0, 0, 0))
                         )
-                    )
-                        .MainAlignment(MainAxisAlignment.Center)
-                        .CrossAlignment(CrossAxisAlignment.Center)
+                    ).MainAlignment(MainAxisAlignment.Center).CrossAlignment(CrossAxisAlignment.Center)
                 )
                     .Padding(16 * w, 24 * h)
                     .Width(dimensions.Width)
             ).Width(dimensions.Width)
         )
+        {
+            AccessibilityLabel = Loc.LandingTitle,
+        }
             .HeightPercent(100)
             .BackgroundColor(theme.Background);
     }

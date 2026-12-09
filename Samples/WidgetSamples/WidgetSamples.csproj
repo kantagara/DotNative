@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <DotNativeRenderer>native</DotNativeRenderer>
+    <DotNativeRuntime Condition="'$(DotNativeRenderer)' == 'skia'">managed</DotNativeRuntime>
     <TargetFramework>net9.0</TargetFramework>
     <PublishAot>true</PublishAot>
     <PublishAotUsingRuntimePack Condition="'$(RuntimeIdentifier)' != 'osx-arm64'"
@@ -17,7 +19,7 @@
     <PackageReference
       Condition="'$(DotNativeDevelopment)' != 'true'"
       Include="DotNative.App"
-      Version="0.1.0-beta.1"
+      Version="0.1.0-preview.10"
     />
   </ItemGroup>
   <Import Project="../../plugins/DotNative.FilePicker/buildTransitive/DotNative.FilePicker.targets" />

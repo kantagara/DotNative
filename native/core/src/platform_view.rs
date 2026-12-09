@@ -29,15 +29,18 @@ pub(crate) fn valid_type(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
+#[cfg_attr(any(target_os = "android", target_os = "windows"), allow(dead_code))]
 fn factory(type_name: &str) -> Option<Factory> {
     REGISTRY.with(|registry| registry.borrow().get(type_name).copied())
 }
 
+#[cfg_attr(any(target_os = "android", target_os = "windows"), allow(dead_code))]
 pub(crate) fn create(node_id: u32, type_name: &str) -> Option<NonNull<c_void>> {
     let factory = factory(type_name)?;
     NonNull::new(unsafe { (factory.create)(node_id, factory.context) })
 }
 
+#[cfg_attr(any(target_os = "android", target_os = "windows"), allow(dead_code))]
 pub(crate) fn detach(node_id: u32, type_name: &str, view: *const c_void) {
     if view.is_null() {
         return;
@@ -48,6 +51,7 @@ pub(crate) fn detach(node_id: u32, type_name: &str, view: *const c_void) {
     }
 }
 
+#[cfg_attr(any(target_os = "android", target_os = "windows"), allow(dead_code))]
 pub(crate) fn rebind(old_id: u32, new_id: u32, type_name: &str, view: *const c_void) {
     if old_id == new_id || view.is_null() {
         return;

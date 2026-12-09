@@ -96,12 +96,18 @@ public sealed partial class RenderHost
             {
                 if (Interlocked.Exchange(ref _motionQueued, 1) != 0)
                     return;
-                _dispatcher.Post(() =>
-                {
+                if (
+                    !Hosting.DispatcherPost.TryPost(
+                        _dispatcher,
+                        () =>
+                        {
+                            Interlocked.Exchange(ref _motionQueued, 0);
+                            if (!_disposed && !_faulted)
+                                AdvanceTransitions();
+                        }
+                    )
+                )
                     Interlocked.Exchange(ref _motionQueued, 0);
-                    if (!_disposed && !_faulted)
-                        AdvanceTransitions();
-                });
             },
             null,
             TimeSpan.FromMilliseconds(16),

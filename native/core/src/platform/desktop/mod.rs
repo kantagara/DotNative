@@ -1,8 +1,10 @@
 //! Experimental desktop presentation: shared protocol, separate native toolkits.
-//! This first slice deliberately rejects unsupported controls before committing
-//! a batch. It never silently substitutes a button for another control type.
+//! Unknown/invalid commands are rejected before committing a batch. Optional
+//! styling a toolkit cannot express degrades with a one-time warning instead.
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod text_echo;
 #[cfg(target_os = "windows")]
 mod windows;
 
@@ -21,6 +23,72 @@ pub(crate) use windows::wake_ui;
 pub use linux::run_preview;
 #[cfg(all(feature = "dev-host", target_os = "windows"))]
 pub use windows::run_preview;
+
+/// Report a styling/feature degradation once per process. Unsupported optional
+/// presentation never rejects a batch; it falls back to the closest native look.
+fn warn_once(message: &'static str) {
+    static SEEN: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let mut seen = SEEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if !seen.contains(&message) {
+        seen.push(message);
+        eprintln!("DotNative: {message}");
+    }
+}
+
+/// Shared icon vocabulary: (name, freedesktop symbolic icon, Segoe Fluent glyph).
+/// Unknown names render a placeholder with a one-time warning, never an error.
+const ICONS: &[(&str, &str, char)] = &[
+    ("star", "starred-symbolic", '\u{E734}'),
+    ("favorite", "starred-symbolic", '\u{E734}'),
+    ("check", "emblem-ok-symbolic", '\u{E73E}'),
+    ("info", "dialog-information-symbolic", '\u{E946}'),
+    ("home", "go-home-symbolic", '\u{E80F}'),
+    ("search", "system-search-symbolic", '\u{E721}'),
+    ("settings", "emblem-system-symbolic", '\u{E713}'),
+    ("person", "avatar-default-symbolic", '\u{E77B}'),
+    ("profile", "avatar-default-symbolic", '\u{E77B}'),
+    ("close", "window-close-symbolic", '\u{E711}'),
+    ("add", "list-add-symbolic", '\u{E710}'),
+    ("plus", "list-add-symbolic", '\u{E710}'),
+    ("remove", "list-remove-symbolic", '\u{E738}'),
+    ("minus", "list-remove-symbolic", '\u{E738}'),
+    ("delete", "user-trash-symbolic", '\u{E74D}'),
+    ("edit", "document-edit-symbolic", '\u{E70F}'),
+    ("menu", "open-menu-symbolic", '\u{E700}'),
+    ("back", "go-previous-symbolic", '\u{E72B}'),
+    ("forward", "go-next-symbolic", '\u{E72A}'),
+    ("up", "go-up-symbolic", '\u{E74A}'),
+    ("down", "go-down-symbolic", '\u{E74B}'),
+    ("refresh", "view-refresh-symbolic", '\u{E72C}'),
+    ("share", "emblem-shared-symbolic", '\u{E72D}'),
+    ("heart", "emblem-favorite-symbolic", '\u{EB51}'),
+    ("warning", "dialog-warning-symbolic", '\u{E7BA}'),
+    ("error", "dialog-error-symbolic", '\u{E783}'),
+    ("help", "help-about-symbolic", '\u{E897}'),
+    ("calendar", "x-office-calendar-symbolic", '\u{E787}'),
+    ("mail", "mail-unread-symbolic", '\u{E715}'),
+    ("phone", "call-start-symbolic", '\u{E717}'),
+    ("camera", "camera-photo-symbolic", '\u{E722}'),
+    ("image", "image-x-generic-symbolic", '\u{E91B}'),
+    ("lock", "changes-prevent-symbolic", '\u{E72E}'),
+    ("unlock", "changes-allow-symbolic", '\u{E785}'),
+    (
+        "notifications",
+        "preferences-system-notifications-symbolic",
+        '\u{E7ED}',
+    ),
+    ("download", "folder-download-symbolic", '\u{E896}'),
+    ("upload", "send-to-symbolic", '\u{E898}'),
+    ("play", "media-playback-start-symbolic", '\u{E768}'),
+    ("pause", "media-playback-pause-symbolic", '\u{E769}'),
+    ("stop", "media-playback-stop-symbolic", '\u{E71A}'),
+];
+
+fn icon(name: &str) -> Option<&'static (&'static str, &'static str, char)> {
+    ICONS
+        .iter()
+        .find(|(known, _, _)| known.eq_ignore_ascii_case(name))
+}
 
 fn validate(bytes: &[u8]) -> Result<()> {
     crate::protocol::parse(bytes)?;

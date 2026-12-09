@@ -100,7 +100,8 @@ impl Registry {
             unsafe {
                 let _: () = msg_send![container, addSubview: if forward || fade { &**to } else { &**from }, positioned: 1isize, relativeTo: std::ptr::null::<NSView>()];
             }
-            let width = container.bounds().size.width;
+            // Pushes enter from the trailing edge: the left edge in RTL.
+            let width = container.bounds().size.width * if node.is_rtl() { -1. } else { 1. };
             let (y1, y2) = match node.navigation_easing {
                 0 => (1. / 3., 2. / 3.),
                 2 => (1., 1.),

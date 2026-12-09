@@ -12,14 +12,23 @@ public sealed class ApplicationSession : IDisposable, IAsyncDisposable
     {
         var previous = Current.Value;
         Current.Value = this;
-        try { action(); }
-        finally { Current.Value = previous; }
+        try
+        {
+            action();
+        }
+        finally
+        {
+            Current.Value = previous;
+        }
     }
 
     internal static Plugins.PluginRuntimeContext RequirePluginContext()
     {
-        var session = Current.Value ?? throw new InvalidOperationException(
-            "No DotNative application context. Call from application startup or an application callback.");
+        var session =
+            Current.Value
+            ?? throw new InvalidOperationException(
+                "No DotNative application context. Call from application startup or an application callback."
+            );
         if (session._stopRequested)
             throw new ObjectDisposedException(nameof(ApplicationSession));
         if (session._application is { } app)
@@ -176,7 +185,9 @@ public sealed class ApplicationSession : IDisposable, IAsyncDisposable
         VerifyThread();
         if (_stopRequested)
             return;
-        new DispatcherSynchronizationContext(Dispatcher, this).Run(() => _lifecycle.Transition(activity));
+        new DispatcherSynchronizationContext(Dispatcher, this).Run(() =>
+            _lifecycle.Transition(activity)
+        );
     }
 
     internal static void Attach(DotNativeApplication app)

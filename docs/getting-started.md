@@ -21,6 +21,14 @@ rustup override set 1.94.0
 No local NuGet feed or globally installed `dotnative` tool is required for the
 repository CLI paths below. An internet connection is needed for initial restores.
 
+Check the machine before the first build. `doctor` reports each SDK, workload and
+native toolchain with a fix command, and exits non-zero only on blocking issues:
+
+```sh
+dotnet run --project tools/DotNative.Cli -- doctor          # every platform this host builds
+dotnet run --project tools/DotNative.Cli -- doctor ios      # one platform; add --json for CI
+```
+
 ## macOS (Apple Silicon)
 
 Install Xcode, select it with `xcode-select`, and complete its first-launch setup.
@@ -85,6 +93,31 @@ Apple/Android SDK-binding builds have additional workload/version requirements.
 Use the dedicated [bindings guide](platform-bindings.md); do not install those
 workloads merely to run the desktop hot-reload quickstart.
 
+### Xcode and .NET Apple workload versions
+
+Each .NET Apple workload is built against one Xcode release (for example, .NET for
+macOS 26.5 expects Xcode 26.6). Before an Apple `--bindings` or `publish` build the
+CLI reads that requirement from the installed SDK pack and chooses an Xcode:
+
+- An installed Xcode with the same major.minor version is used for that build only,
+  through `DEVELOPER_DIR`. Your global `xcode-select` choice is never changed.
+- If only a newer Xcode is installed, the build continues with
+  `ValidateXcodeVersion=false` and prints one warning explaining how to install the
+  matching Xcode or update the workload. Do not set `ValidateXcodeVersion` yourself.
+- An older Xcode, or no Xcode, fails before compilation with the exact fix.
+- Release publishing always requires the exact Xcode.
+
+Overrides: `--xcode /Applications/Xcode-26.6.app` (or `DOTNATIVE_XCODE`, or the
+project property `<DotNativeXcode>`), and `--strict-xcode` (or
+`DOTNATIVE_STRICT_XCODE=1`, or `<DotNativeStrictXcode>true</DotNativeStrictXcode>`)
+to fail instead of building with a newer Xcode.
+
+A missing workload (`NETSDK1147`) is reported with the exact command, such as
+`sudo dotnet workload install macos`. `sudo` is only suggested when the .NET
+installation is not writable by you; without admin rights, install a user-owned SDK
+with `dotnet-install.sh --install-dir ~/.dotnet`, add the workload there, and pass
+`--dotnet ~/.dotnet/dotnet`.
+
 ## Troubleshooting
 
 - A missing `Microsoft.NETCore.App 9.0` means the .NET 9 runtime is missing; install
@@ -92,5 +125,9 @@ workloads merely to run the desktop hot-reload quickstart.
 - Close a previous preview before starting another for the same platform. The CLI
   refuses to take over a port held by another process.
 - A native compile error needs the platform SDK/compiler, not another NuGet feed.
-- Run `dotnet run --project tools/DotNative.Cli -- devices` to inspect detected targets.
-- Include the full command and the first failing build error in an issue.
+- Run `dotnet run --project tools/DotNative.Cli -- doctor` to check toolchains, and
+  `... -- devices` to inspect detected targets.
+- Every command has `--help`; unknown or misspelled options are rejected with a
+  suggestion instead of being ignored.
+- A failed tool invocation prints its complete command line (credentials redacted).
+  Include it and the first failing build error in an issue.

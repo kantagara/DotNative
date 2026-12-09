@@ -3,7 +3,6 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <TargetFramework>net9.0</TargetFramework>
     <PackageId>DotNative.App</PackageId>
-    <Version>0.1.0-beta.1</Version>
     <Authors>DotNative</Authors>
     <Description>Single-project DotNative application build integration.</Description>
     <IncludeBuildOutput>false</IncludeBuildOutput>

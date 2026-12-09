@@ -11,12 +11,88 @@ public interface ICommandTransport
     void Flush(ReadOnlySpan<byte> commands);
 }
 
+/// <summary>
+/// The managed DotNative package and the loaded native core speak incompatible
+/// wire/ABI protocol versions. Both must come from the same DotNative release.
+/// </summary>
+public sealed class NativeProtocolMismatchException : Exception
+{
+    public NativeProtocolMismatchException(
+        uint managedVersion,
+        uint nativeVersion,
+        uint nativeMinimumVersion,
+        string message
+    )
+        : base(message)
+    {
+        ManagedVersion = managedVersion;
+        NativeVersion = nativeVersion;
+        NativeMinimumVersion = nativeMinimumVersion;
+    }
+
+    /// <summary>Protocol version written by this managed DotNative package.</summary>
+    public uint ManagedVersion { get; }
+
+    /// <summary>Newest protocol version the native core speaks.</summary>
+    public uint NativeVersion { get; }
+
+    /// <summary>Oldest protocol version the native core still accepts.</summary>
+    public uint NativeMinimumVersion { get; }
+}
+
 public sealed class NativeTransport : ICommandTransport, Plugins.IPluginTransport
 {
+    private static volatile bool s_protocolVerified;
+
+    /// <summary>
+    /// Verifies once per process that the loaded native core accepts
+    /// <see cref="CommandBuffer.ProtocolVersion"/>. Called automatically before the
+    /// first native flush, plugin request or event poll; hosts may call it earlier
+    /// to fail fast at startup.
+    /// </summary>
+    /// <exception cref="NativeProtocolMismatchException">The packages are misaligned.</exception>
+    public static void EnsureCompatibleNativeCore()
+    {
+        if (s_protocolVerified)
+            return;
+        uint native,
+            minimum;
+        try
+        {
+            native = NativeMethods.ProtocolVersion();
+            minimum = NativeMethods.MinProtocolVersion();
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // Cores before protocol v2 did not export the version functions.
+            native = minimum = 1;
+        }
+        ValidateNativeProtocol(CommandBuffer.ProtocolVersion, native, minimum);
+        s_protocolVerified = true;
+    }
+
+    /// <summary>Compatibility rule: the native core accepts [minimum, native].</summary>
+    internal static void ValidateNativeProtocol(uint managed, uint native, uint minimum)
+    {
+        if (minimum <= managed && managed <= native)
+            return;
+        string fix =
+            managed > native
+                ? "The native core is older: update the native core library (libcore / the DotNative native runtime package or runner) to the same DotNative release as the managed DotNative package."
+                : "The native core is newer: update the managed DotNative package to the same DotNative release as the native core library.";
+        throw new NativeProtocolMismatchException(
+            managed,
+            native,
+            minimum,
+            $"DotNative protocol mismatch: the managed DotNative package writes protocol v{managed}, but the loaded native core speaks v{native} (accepts v{minimum}..v{native}). {fix}"
+        );
+    }
+
     public void ResetPlugins() => NativeMethods.ResetPlugins();
 
     public unsafe void SendPlugin(ReadOnlySpan<byte> message)
     {
+        EnsureCompatibleNativeCore();
         fixed (byte* bytes = message)
             if (NativeMethods.SendPlugin(bytes, (nuint)message.Length) != 0)
                 throw new Plugins.PluginException(
@@ -51,6 +127,7 @@ public sealed class NativeTransport : ICommandTransport, Plugins.IPluginTranspor
     public unsafe void DispatchPendingEvents(RenderHost host)
     {
         ArgumentNullException.ThrowIfNull(host);
+        EnsureCompatibleNativeCore();
         for (int i = 0; i < 1024; ++i)
         {
             nuint required;
@@ -103,16 +180,40 @@ public sealed class NativeTransport : ICommandTransport, Plugins.IPluginTranspor
     {
         if (commands.IsEmpty)
             return;
+        EnsureCompatibleNativeCore();
         // Rust borrows exactly commands.Length bytes during this call. Rust must
         // copy strings/properties into owned storage before returning, and must
         // never retain this pointer or let a panic unwind through this boundary.
+        int status;
         fixed (byte* pointer = commands)
-            NativeMethods.FlushCommands(pointer, (nuint)commands.Length);
+            status = NativeMethods.Flush(pointer, (nuint)commands.Length);
+        if (status != 0)
+            throw new NativeEngineException(LastError(), stateUnchanged: status == 1);
+    }
+
+    private static unsafe string LastError()
+    {
+        var length = NativeMethods.LastError(null, 0);
+        if (length == 0)
+            return "Native engine failed without a message.";
+        var buffer = new byte[checked((int)Math.Min(length, 64 * 1024))];
+        fixed (byte* pointer = buffer)
+            if (NativeMethods.LastError(pointer, (nuint)buffer.Length) != length)
+                return "Native engine failed; message truncated.";
+        return System.Text.Encoding.UTF8.GetString(buffer);
     }
 }
 
 internal static partial class NativeMethods
 {
+    [LibraryImport("core", EntryPoint = "dotnative_protocol_version")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint ProtocolVersion();
+
+    [LibraryImport("core", EntryPoint = "dotnative_min_protocol_version")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial uint MinProtocolVersion();
+
     [LibraryImport("core", EntryPoint = "dotnative_plugins_reset")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial int ResetPlugins();
@@ -129,9 +230,13 @@ internal static partial class NativeMethods
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static unsafe partial nuint PollEvent(byte* buffer, nuint capacity);
 
-    [LibraryImport("core", EntryPoint = "flush_commands")]
+    [LibraryImport("core", EntryPoint = "dotnative_flush")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    internal static unsafe partial void FlushCommands(byte* buffer, nuint len);
+    internal static unsafe partial int Flush(byte* buffer, nuint len);
+
+    [LibraryImport("core", EntryPoint = "dotnative_last_error")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static unsafe partial nuint LastError(byte* buffer, nuint capacity);
     // Deliberately no SuppressGCTransition: layout/native control work may be long.
     // NativeAOT static hosts must configure direct linking for this import.
 }

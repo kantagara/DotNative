@@ -25,56 +25,126 @@ internal static partial class Preview
                 await AppleDependencies.StageBundle(args[1], args[2], args[3]);
                 return 0;
             }
-            if (args.Length == 0 || args[0] is "--help" or "help")
+            if (args.Length == 0 || args[0] is "--help" or "-h" or "help" or "--version")
             {
-                Console.WriteLine(
-                    "dotnative plugin new --name Name --output path [--kind native|csharp]\ndotnative plugin run <platform> --project path [--device id]\ndotnative restore --project path\ndotnative plugin build --project path --platform mac|windows|linux\ndotnative run <platform> --bindings --project path [--dotnet path] [--device id] [--build-only] [--runtime nativeaot|managed]\ndotnative devices [--all]\ndotnative run [ios|android|mac|windows|linux] --hot-reload [--project path] [--device id]\ndotnative bindings-demo ios|android|mac|windows|linux [--dotnet path] [--device id] [--build-only] [--runtime nativeaot|managed]\nInstallable DotNative CLI. Windows/Linux previews and Android NativeAOT bindings are experimental. Requires .NET 10 SDK and platform build tools."
-                );
+                if (args.Length > 0 && args[0] == "--version")
+                {
+                    Console.WriteLine(CliVersion);
+                    return 0;
+                }
+                if (args.Length > 1 && args[0] == "help")
+                    return await Run([.. args[1..], "--help"]);
+                Console.Write(CommandLine.FormatOverview(CliCommands.All, CliCommands.Footer));
                 return 0;
             }
-            if (args[0] == "devices")
+            var (command, rest) = CliCommands.Find(args);
+            if (command is null)
             {
-                if (args.Length > 2 || (args.Length == 2 && args[1] != "--all"))
-                    throw new ArgumentException("Use: dotnative devices");
+                if (
+                    rest.Length > 0
+                    && CliCommands.GroupHelp(rest[0]) is { } groupHelp
+                    && (rest.Length == 1 || CommandLine.HelpFlags.Contains(rest[1]))
+                )
+                {
+                    Console.Write(groupHelp);
+                    return rest.Length == 1 ? 2 : 0;
+                }
+                throw new CliUsageException(
+                    $"Unknown command '{string.Join(" ", args.TakeWhile(a => !a.StartsWith('-')).Take(2))}'."
+                        + (
+                            CliCommands
+                                .All.Where(c => !c.Hidden)
+                                .Select(c => c.Name)
+                                .FirstOrDefault(name => CommandLine.Distance(name, args[0]) <= 2)
+                                is { } guess
+                                ? $" Did you mean '{guess}'?"
+                                : ""
+                        )
+                );
+            }
+            var parsed = CommandLine.Parse(command, rest);
+            if (parsed.HelpRequested)
+            {
+                Console.Write(CommandLine.FormatHelp(command));
+                return 0;
+            }
+            if (command == CliCommands.Devices)
+            {
                 var found = await Devices.Discover();
                 Devices.Print(
-                    args.Contains("--all")
-                        ? found
-                        : found.Where(d => d.State != "Shutdown").ToList()
+                    parsed.Has("--all") ? found : found.Where(d => d.State != "Shutdown").ToList()
                 );
                 return 0;
             }
-            Root = FindRoot(Environment.CurrentDirectory);
-            if (args[0] == "restore")
-                return await RestoreDependencies(args[1..]);
-            if (args[0] == "plugin")
-                return await RunPluginCommand(args[1..]);
-            if (args[0] == "run" && (args.Contains("--bindings") || args.Contains("--runtime")))
-                return await RunBindingsDemo(args[1..].Where(a => a != "--bindings").ToArray());
-            if (args[0] == "bindings-demo")
-                return await RunBindingsDemo(args[1..]);
-            if (args.Length < 2 || args[0] != "run" || !args.Contains("--hot-reload"))
-                throw new ArgumentException(
-                    "Use: dotnative run <platform> --bindings --project path [--dotnet path] [--device id] [--build-only] [--runtime nativeaot|managed]\ndotnative devices [--all]\ndotnative run [ios|android|mac|windows|linux] --hot-reload [--project path] [--device id]"
-                );
-            string? platform = args.Length > 1 && !args[1].StartsWith("-") ? args[1] : null;
-            string? project = null,
-                device = null,
-                team = Environment.GetEnvironmentVariable("DOTNATIVE_APPLE_TEAM");
-            for (int i = platform is null ? 1 : 2; i < args.Length; i++)
+            if (command == CliCommands.Renderers)
             {
-                if (args[i] is "--hot-reload" or "--preview-worker")
-                    continue;
-                if (args[i] is not ("--project" or "--device" or "--team") || i + 1 == args.Length)
-                    throw new ArgumentException($"Unknown or incomplete option: {args[i]}");
-                var option = args[i++];
-                if (option == "--project")
-                    project = args[i];
-                else if (option == "--team")
-                    team = args[i];
-                else
-                    device = args[i];
+                Console.WriteLine(RendererSelection.Guide);
+                return 0;
             }
+            if (command == CliCommands.Doctor)
+                return RunDoctor(parsed);
+            Root = FindRoot(Environment.CurrentDirectory);
+            if (command == CliCommands.Publish)
+            {
+                if (!parsed.Has("--publish-profile"))
+                    throw new CliUsageException(
+                        "Missing --publish-profile <path>. Publishing requires signing settings.",
+                        command.Name
+                    );
+                return await RunBindingsDemo(
+                    BindingsRequest.From(parsed) with
+                    {
+                        Runtime = "managed",
+                        BuildOnly = true,
+                    }
+                );
+            }
+            if (command == CliCommands.Restore)
+                return await RestoreDependencies(
+                    parsed.Value("--project")
+                        ?? throw new CliUsageException("Missing --project <path>.", command.Name)
+                );
+            if (command.Name.StartsWith("plugin ", StringComparison.Ordinal))
+                return await RunPluginCommand(parsed);
+            if (command == CliCommands.BindingsDemo)
+                return await RunBindingsDemo(BindingsRequest.From(parsed));
+
+            // run
+            var hotReload = parsed.Has("--hot-reload");
+            if (hotReload && parsed.Has("--bindings"))
+                throw new CliUsageException(
+                    "Choose one mode: --hot-reload or --bindings.",
+                    command.Name
+                );
+            if (
+                parsed.Has("--bindings")
+                || parsed.Has("--runtime")
+                || (parsed.Has("--renderer") && !hotReload)
+            )
+            {
+                if (parsed.Positional(0) is null)
+                    throw new CliUsageException(
+                        "Bindings builds need a platform: dotnative run ios|android|mac|windows|linux --bindings.",
+                        command.Name
+                    );
+                return await RunBindingsDemo(BindingsRequest.From(parsed));
+            }
+            if (!hotReload)
+                throw new CliUsageException(
+                    "Choose a mode: --hot-reload for the development preview, or --bindings for a platform SDK build.",
+                    command.Name
+                );
+            parsed.RejectAll(
+                CliCommands.BindingsOnlyOptions.Where(o => o != "--bindings"),
+                "with --hot-reload (they apply to --bindings builds)"
+            );
+            string? platform = parsed.Positional(0);
+            string? rendererOption = parsed.Value("--renderer");
+            string? project = parsed.Value("--project"),
+                device = parsed.Value("--device"),
+                team =
+                    parsed.Value("--team")
+                    ?? Environment.GetEnvironmentVariable("DOTNATIVE_APPLE_TEAM");
             var selected = Devices.Select(await Devices.Discover(), device, platform);
             if (!selected.CanPreview)
                 throw new NotSupportedException(
@@ -116,6 +186,12 @@ internal static partial class Preview
                 throw new ArgumentException(
                     "Choose an app directory containing one csproj with --project."
                 );
+            var previewRenderer = await ResolveRenderer(projects[0], "dotnet", rendererOption);
+            if (previewRenderer == ApplicationRenderer.Skia)
+                throw new NotSupportedException(
+                    "Skia hot reload is not enabled. Use run ios|android --bindings --runtime managed --renderer skia."
+                );
+            SelectRenderer(previewRenderer, platform);
             var name = Path.GetFileNameWithoutExtension(projects[0]);
             var doc = XDocument.Load(projects[0]);
             var startup =
@@ -125,7 +201,7 @@ internal static partial class Preview
                 throw new ArgumentException(
                     "DotNativeStartupType must be a fully qualified C# type name."
                 );
-            if (!args.Contains("--preview-worker"))
+            if (!parsed.Has("--preview-worker"))
                 return await SupervisePreview(args, app, projects[0], selected);
 
             if (platform is "windows" or "linux")
@@ -409,6 +485,8 @@ internal static partial class Preview
                             "CoreGraphics",
                             "-framework",
                             "CoreText",
+                            "-framework",
+                            "WebKit",
                             "-liconv",
                             "-o",
                             Path.Combine(binary, name),
@@ -475,6 +553,15 @@ internal static partial class Preview
                 ["DirectoryBuildPropsPath"] = Path.Combine(Root, "eng/DotNative.Preview.props"),
                 ["DotNativePreviewReadyFile"] = Path.Combine(output, "host.ready"),
             };
+            // Authenticate launches whose renderer environment the CLI controls
+            // (macOS process, simulator via SIMCTL_CHILD_). Android and physical
+            // iOS cannot receive the secret yet and keep the legacy handshake.
+            var previewToken =
+                platform == "mac" || (platform == "ios" && !physicalIos)
+                    ? PreviewSecret.NewToken()
+                    : null;
+            if (previewToken is not null)
+                watchEnv[PreviewSecret.TokenVariable] = previewToken;
             var host = Path.Combine(Root, "tools/DotNative.DevHost/DotNative.DevHost.csproj");
             var buildProperties = PreviewBuildProperties(watchEnv);
             await Exec("dotnet", ["build", host, .. buildProperties], env: watchEnv);
@@ -512,9 +599,25 @@ internal static partial class Preview
                 if (physicalIos)
                     await LaunchPhysicalIos(launchArgs);
                 else if (platform == "mac")
-                    nativeProcess = Start(launchFile, launchArgs, app);
+                    nativeProcess = Start(
+                        launchFile,
+                        launchArgs,
+                        app,
+                        previewToken is null
+                            ? null
+                            : new() { [PreviewSecret.TokenVariable] = previewToken }
+                    );
                 else
-                    await Exec(launchFile, launchArgs);
+                    await Exec(
+                        launchFile,
+                        launchArgs,
+                        env: previewToken is null
+                            ? null
+                            : new()
+                            {
+                                ["SIMCTL_CHILD_" + PreviewSecret.TokenVariable] = previewToken,
+                            }
+                    );
                 if (physicalIos)
                 {
                     using var usbSession = CancellationTokenSource.CreateLinkedTokenSource(
@@ -573,6 +676,16 @@ internal static partial class Preview
         catch (OperationCanceledException)
         {
             return Stopping.IsCancellationRequested ? 0 : 1;
+        }
+        catch (CliUsageException error)
+        {
+            Console.Error.WriteLine($"dotnative: {error.Message}");
+            Console.Error.WriteLine(
+                error.Command is null
+                    ? "Run 'dotnative --help' for the list of commands."
+                    : $"Run 'dotnative {error.Command} --help' for usage."
+            );
+            return 2;
         }
         catch (Exception error)
         {
@@ -640,9 +753,7 @@ internal static partial class Preview
         };
         foreach (var arg in args)
             info.ArgumentList.Add(arg);
-        if (env is not null)
-            foreach (var pair in env)
-                info.Environment[pair.Key] = pair.Value;
+        ApplyToolEnvironment(info, env);
         return Process.Start(info)
             ?? throw new InvalidOperationException($"Could not start {file}");
     }
@@ -670,7 +781,7 @@ internal static partial class Preview
         }
         if (process.ExitCode != 0 && !allowFailure)
             throw new InvalidOperationException(
-                $"{file} {string.Join(" ", args.Take(4))} failed (exit {process.ExitCode}). See the tool diagnostics above."
+                $"Command failed (exit {process.ExitCode}): {CommandText.Format(file, args)}\nSee the tool diagnostics above."
             );
     }
 
@@ -679,7 +790,7 @@ internal static partial class Preview
         var result = await CommandOutput(file, args);
         if (result.ExitCode != 0)
             throw new IOException(
-                $"{file} {string.Join(" ", args.Take(3))} failed (exit {result.ExitCode}): {result.Error.Trim()}"
+                $"Command failed (exit {result.ExitCode}): {CommandText.Format(file, args)}\n{result.Error.Trim()}"
             );
         return result.Output;
     }

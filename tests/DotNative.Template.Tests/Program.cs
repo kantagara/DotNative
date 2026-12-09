@@ -6,6 +6,8 @@ while (!File.Exists(Path.Combine(repo.FullName, "templates/DotNative.App/AppName
     repo =
         repo.Parent ?? throw new InvalidOperationException("Run inside the DotNative repository.");
 
+VerifySharedAndroidRunner(repo);
+
 // Samples may declare plugin dependencies without changing template scaffolding.
 // Each permitted addition is explicit: a changed or missing reference still fails.
 var pickerReference = new XElement(
@@ -56,6 +58,11 @@ foreach (
             }
         )
             start.ArgumentList.Add(argument);
+        if (Environment.GetEnvironmentVariable("DOTNATIVE_TEMPLATE_HIVE") is { Length: > 0 } hive)
+        {
+            start.ArgumentList.Add("--debug:custom-hive");
+            start.ArgumentList.Add(hive);
+        }
         using var process = Process.Start(start)!;
         await process.WaitForExitAsync();
         if (process.ExitCode != 0)
@@ -91,7 +98,22 @@ foreach (
                 || relative.StartsWith("Platform" + Path.DirectorySeparatorChar)
             )
             {
-                if (!File.ReadAllBytes(actual).AsSpan().SequenceEqual(File.ReadAllBytes(file)))
+                // Repository samples reuse the template's scene adapter rather than
+                // maintaining another copy. Only its import path differs.
+                var sceneHeader = Path.Combine("Platform", "iOS", "Runner", "SceneLifecycle.h");
+                if (relative == sceneHeader)
+                    actual = Path.Combine(repo.FullName, "templates", "DotNative.App", sceneHeader);
+                var actualBytes = File.ReadAllBytes(actual);
+                if (relative == Path.Combine("Platform", "iOS", "Runner", "main.m"))
+                    actualBytes = System.Text.Encoding.UTF8.GetBytes(
+                        File.ReadAllText(actual)
+                            .Replace(
+                                "../../../../../templates/DotNative.App/Platform/iOS/Runner/SceneLifecycle.h",
+                                "SceneLifecycle.h",
+                                StringComparison.Ordinal
+                            )
+                    );
+                if (!actualBytes.AsSpan().SequenceEqual(File.ReadAllBytes(file)))
                     throw new InvalidDataException($"{name}/{relative} differs from template.");
             }
         }
@@ -120,6 +142,47 @@ static void VerifyProject(XElement actual, XElement expected, XElement[] additio
     }
     if (!XNode.DeepEquals(normalized, expected))
         throw new InvalidDataException("Sample project scaffolding differs from template.");
+}
+
+// The template's NativeHost.java is the single source of truth for every Android
+// runner in the repository (samples and tests included). App-specific behaviour is
+// configured through AndroidManifest meta-data, never by editing a copy. This check
+// needs no `dotnet new` and catches copies outside the generated-template samples.
+static void VerifySharedAndroidRunner(DirectoryInfo repo)
+{
+    var relative = Path.Combine(
+        "Platform", "Android", "app", "src", "main", "java", "com", "dotnative", "runtime", "NativeHost.java"
+    );
+    var template = Path.Combine(repo.FullName, "templates", "DotNative.App", relative);
+    var expected = File.ReadAllBytes(template);
+    var skipped = new[] { ".git", ".claude", "bin", "obj", "build", ".gradle", "node_modules" };
+    var copies = new List<string>();
+    var pending = new Stack<string>();
+    pending.Push(repo.FullName);
+    while (pending.Count > 0)
+    {
+        var directory = pending.Pop();
+        foreach (var child in Directory.EnumerateDirectories(directory))
+            if (!skipped.Contains(Path.GetFileName(child)))
+                pending.Push(child);
+        var candidate = Path.Combine(directory, "NativeHost.java");
+        if (File.Exists(candidate) && Path.GetFullPath(candidate) != Path.GetFullPath(template))
+            copies.Add(candidate);
+    }
+    if (copies.Count == 0)
+        throw new InvalidDataException("No Android runner copies found; drift check is not scanning the repository.");
+    var drifted = copies
+        .Where(copy => !File.ReadAllBytes(copy).AsSpan().SequenceEqual(expected))
+        .Select(copy => Path.GetRelativePath(repo.FullName, copy))
+        .ToArray();
+    if (drifted.Length > 0)
+        throw new InvalidDataException(
+            "NativeHost.java differs from templates/DotNative.App/"
+                + relative.Replace(Path.DirectorySeparatorChar, '/')
+                + "; copy the template over: "
+                + string.Join(", ", drifted)
+        );
+    Console.WriteLine($"PASS Android runner: {copies.Count} NativeHost.java copies match the template.");
 }
 
 static void MustReject(Action check)

@@ -116,15 +116,17 @@ static void SyncSystemTheme(void) {
 }
 @end
 
+#import "../../../../../templates/DotNative.App/Platform/iOS/Runner/SceneLifecycle.h"
+
 @interface AppDelegate : UIResponder <UIApplicationDelegate>
 @property(nonatomic, strong) UIWindow *window;
 @end
 @implementation AppDelegate
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
-    self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    self.window.rootViewController = [DotNativeController new];
-    [self.window makeKeyAndVisible];
     return YES;
+}
+- (UISceneConfiguration *)application:(UIApplication *)application configurationForConnectingSceneSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    return DotNativeSceneConfiguration(session);
 }
 - (void)application:(UIApplication *)application didRegisterForRemoteNotificationsWithDeviceToken:(NSData *)token {
     if (dotnative_apns_registered) dotnative_apns_registered(token.bytes, token.length);
@@ -137,7 +139,7 @@ static void SyncSystemTheme(void) {
     dotnative_open_activation(20, data.bytes, data.length);
     return YES;
 }
-- (BOOL)application:(UIApplication *)application continueUserActivity:(NSUserActivity *)activity restorationHandler:(void (^)(NSArray *))handler {
+- (BOOL)application:(UIApplication *)application continueUserActivity:(NSUserActivity *)activity restorationHandler:(void (^)(NSArray<id<UIUserActivityRestoring>> *))handler {
     if (![activity.activityType isEqualToString:NSUserActivityTypeBrowsingWeb] || !activity.webpageURL) return NO;
     NSData *data = [activity.webpageURL.absoluteString dataUsingEncoding:NSUTF8StringEncoding];
     dotnative_open_activation(20, data.bytes, data.length);

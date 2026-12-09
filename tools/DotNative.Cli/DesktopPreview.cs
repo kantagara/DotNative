@@ -36,7 +36,12 @@ internal static partial class Preview
         );
         Directory.CreateDirectory(output);
         using var lease = AcquirePreviewWorkerLease(device.Platform);
-        EnsurePortFree(port);
+        // The host binds an ephemeral loopback port (DOTNATIVE_PREVIEW_PORT=0)
+        // and both peers authenticate with a per-launch token, so the fixed
+        // platform port is unused here and another listener cannot capture it.
+        _ = port;
+        var token = PreviewSecret.NewToken();
+        var portFile = Path.Combine(output, "host.port");
 
         if (device.Platform == "linux")
             await Exec("pkg-config", ["--atleast-version=4.8", "gtk4"]);
@@ -86,6 +91,11 @@ internal static partial class Preview
         var buildProperties = PreviewBuildProperties(environment);
         await Exec("dotnet", ["build", host, .. buildProperties], env: environment);
         File.Delete(environment["DotNativePreviewReadyFile"]);
+        File.Delete(portFile);
+        // Upper-case names stay out of PreviewBuildProperties (never on a command line).
+        environment[PreviewSecret.TokenVariable] = token;
+        environment[PreviewSecret.PortVariable] = "0";
+        environment[PreviewSecret.PortFileVariable] = portFile;
         using var watcher = Start(
             "dotnet",
             [
@@ -127,7 +137,19 @@ internal static partial class Preview
                     target.StartsWith("aarch64") ? "win-arm64" : "win-x64",
                     Path.GetDirectoryName(executable)!
                 );
-            renderer = Start(executable, [], app);
+            var hostPort = await PreviewSecret.ReadPort(portFile, watcher, timeout.Token);
+            renderer = Start(
+                executable,
+                [],
+                app,
+                new()
+                {
+                    [PreviewSecret.TokenVariable] = token,
+                    [PreviewSecret.PortVariable] = hostPort.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture
+                    ),
+                }
+            );
             Console.WriteLine(
                 "Native preview started. Edit C# and save. Close the window or press Ctrl+C to stop."
             );

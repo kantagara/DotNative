@@ -15,6 +15,7 @@ internal static partial class Preview
         };
         foreach (var argument in args)
             info.ArgumentList.Add(argument);
+        ApplyToolEnvironment(info, null);
         using var process = Process.Start(info) ?? throw new IOException($"Cannot start {file}.");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();

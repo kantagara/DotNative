@@ -3,7 +3,6 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <TargetFramework>net9.0</TargetFramework>
     <PackageId>DotNative.Templates</PackageId>
-    <Version>0.1.0-beta.1</Version>
     <Authors>DotNative</Authors>
     <Description>DotNative mobile app templates with a NativeAOT library and Xcode runner.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>

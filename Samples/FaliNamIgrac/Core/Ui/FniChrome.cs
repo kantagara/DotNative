@@ -11,9 +11,17 @@ public static class FniChrome
             .HeightPercent(100)
             .BackgroundColor(theme.Background);
 
-    public static Element AppBar(PresentationTarget target, IThemeData theme, Action back) =>
+    public static Element AppBar(
+        PresentationTarget target,
+        IThemeData theme,
+        Action back,
+        string backLabel = "Back"
+    ) =>
         new HStack(
             new Button(target.Platform == NativePlatform.IOS ? "\uf570" : "\ue092", back)
+            {
+                AccessibilityLabel = backLabel,
+            }
                 .TextStyle(Face(theme, "Icons"))
                 .FontSize(24)
                 .ForegroundColor(theme.Foreground)
@@ -47,23 +55,15 @@ public static class FniChrome
                 .Height((isApple ? 20 : 24) * h);
             if (isApple)
                 image = image.TintColor(theme.Foreground);
-            return new VStack(
-                new VStack(
+            return new VStack(new VStack(
                     image,
-                    new Button("", action)
+                    new Button("", action) { AccessibilityLabel = isApple ? "Apple" : "Google" }
                         .Width(56 * w)
                         .Height(56 * h)
                         .Position(PositionMode.Absolute)
                         .Left(0)
                         .Top(0)
-                )
-                    .MainAlignment(MainAxisAlignment.Center)
-                    .CrossAlignment(CrossAxisAlignment.Center)
-                    .Width(56 * w)
-                    .Height(56 * h)
-                    .BackgroundColor(theme.Surface)
-                    .CornerRadius(16 * r)
-            ).Padding(4);
+                ).MainAlignment(MainAxisAlignment.Center).CrossAlignment(CrossAxisAlignment.Center).Width(56 * w).Height(56 * h).BackgroundColor(theme.Surface).CornerRadius(16 * r)).Padding(4);
         }
         return new HStack(Button("google", google, false), Button("apple", apple, true))
             .Spacing(16 * w)

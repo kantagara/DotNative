@@ -1,4 +1,19 @@
 <Project>
+  <Target
+    Name="ValidateDotNativeRenderer"
+    BeforeTargets="PrepareForBuild;BuildDotNativeDevelopmentCore;StageDotNativeLinkInputs"
+  >
+    <Error
+      Condition="'$(DotNativeRenderer)' != '' and '$(DotNativeRenderer)' != 'native' and '$(DotNativeRenderer)' != 'skia'"
+      Code="DNRENDER001"
+      Text="DotNativeRenderer must be native or skia."
+    />
+    <Error
+      Condition="'$(DotNativeRenderer)' == 'skia'"
+      Code="DNRENDER002"
+      Text="This DotNative.App package provides native application hosts. Use dotnative run ios|android --bindings --runtime managed --renderer skia for the experimental mobile Skia hosts. No native fallback was selected."
+    />
+  </Target>
   <PropertyGroup>
     <DotNativePluginBuilder Condition="'$(DotNativePluginBuilder)' == ''"
       >$(MSBuildThisFileDirectory)../tools/NativeBuild/DotNative.NativeBuild.dll</DotNativePluginBuilder>
@@ -16,7 +31,13 @@
     <NativeLib>Static</NativeLib>
     <IlcExportUnmanagedEntrypoints>true</IlcExportUnmanagedEntrypoints>
     <OutputType>Library</OutputType>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Apple NativeAOT links the system ICU (libicucore), so culture data costs only
+         System.Globalization.Native plus managed culture tables. Android stays invariant:
+         bionic cannot load the platform ICU below API 31. Apps can set it explicitly. -->
+    <InvariantGlobalization
+      Condition="'$(InvariantGlobalization)' == '' and ($(RuntimeIdentifier.StartsWith('ios')) or $(RuntimeIdentifier.StartsWith('osx')) or $(RuntimeIdentifier.StartsWith('maccatalyst')))"
+      >false</InvariantGlobalization>
+    <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
     <EventSourceSupport>false</EventSourceSupport>
     <AppleMinOSVersion>16.0</AppleMinOSVersion>
     <RunCommand>bash</RunCommand>

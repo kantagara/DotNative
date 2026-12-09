@@ -1,3 +1,25 @@
+/*
+ * DotNative native core: complete public C ABI.
+ *
+ * Every `#[no_mangle] extern "C"` function in native/core/src is declared here;
+ * a Rust unit test (`public_header_declares_every_c_export`) fails otherwise.
+ * Runners should include this header instead of hand-declaring prototypes.
+ * Android JNI entry points (`Java_com_dotnative_...`) are not part of this ABI.
+ *
+ * Versioning: see docs/protocol.md. The managed DotNative package and this
+ * native core must come from the same release. The managed runtime checks
+ * dotnative_protocol_version()/dotnative_min_protocol_version() at startup and
+ * every command batch carries its protocol version in the DNTV header.
+ *
+ * Conventions unless stated otherwise:
+ *  - "UI thread": the OS main thread that first touched the engine. Calls from
+ *    any other thread are rejected (-1) or abort, as documented per function.
+ *  - Pointer + length arguments are borrowed only for the duration of the call;
+ *    the core copies what it keeps and never retains the pointer.
+ *  - Output buffers: pass `capacity` writable bytes; when too small, the
+ *    required length is returned and nothing is consumed.
+ *  - No Rust panic unwinds across this boundary.
+ */
 #ifndef DOTNATIVE_CORE_H
 #define DOTNATIVE_CORE_H
 #include <stddef.h>
@@ -5,12 +27,125 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* OS main thread, synchronous borrow. buffer[0..len] must remain readable and
- * immutable through return. Errors are fatal in protocol v1 (void ABI).
- * Initialize the Rust platform measurer before sending Text/Button content. */
-/* iOS only: a borrowed live UIView pointer, OS main thread, once per process. */
+
+/* ---- Versioning (any thread, pure, callable before initialization) ---- */
+
+/* Wire/ABI protocol version spoken by this core (currently 2). */
+#define DOTNATIVE_PROTOCOL_VERSION 3u
+uint32_t dotnative_protocol_version(void);
+/* Oldest batch/managed protocol version this core still accepts (currently 1). */
+uint32_t dotnative_min_protocol_version(void);
+
+/* ---- Platform initialization (UI thread, once per process) ---- */
+
+/* iOS only: `host` is a live UIView*, retained for the session. 0 = ok. */
 int32_t dotnative_ios_initialize(void *host);
+/* macOS only: `host` is a live NSView*, retained for the session. 0 = ok,
+ * -1 when not on the main thread or `host` is null. */
+int32_t dotnative_macos_initialize(void *host);
+/* Initialize the platform before sending Text/Button content (it installs the
+ * text measurer). */
+
+/* ---- Command batches (UI thread, synchronous borrow) ---- */
+
+/* buffer[0..len] is a DNTV batch; it must stay readable and unmodified until
+ * return. Returns 0 = ok, 1 = rejected (state unchanged), 2 = fatal (recreate
+ * the session). Read the message with dotnative_last_error. */
+int32_t dotnative_flush(const uint8_t *buffer, size_t len);
+/* Copies the UTF-8 message of the last failed flush on this thread. Returns the
+ * full message length; writes nothing when `capacity` is smaller. */
+size_t dotnative_last_error(uint8_t *buffer, size_t capacity);
+/* Legacy void ABI: same as dotnative_flush but aborts the process on error. */
 void flush_commands(const uint8_t *buffer, size_t len);
+
+/* ---- Events (UI thread; aborts when called from another thread) ---- */
+
+/* Pops one event: u32 id, u32 kind, f32 value, u32 text length, UTF-8 text.
+ * Returns bytes written, the required size if `capacity` is too small (event
+ * kept), or 0 when the queue is empty. */
+size_t dotnative_poll_event(uint8_t *buffer, size_t capacity);
+/* Legacy counter runners: id of the next click event (kind 1), 0 if none.
+ * Discards non-click events. */
+uint32_t dotnative_poll_click(void);
+/* OS activation handoff (kind 20 = open URI, 21 = open notification); `text` is `length` UTF-8
+ * bytes (<= 16384). Invalid input is ignored. UI thread. */
+void dotnative_open_activation(uint32_t kind, const uint8_t *text, size_t length);
+/* Locale report for hosts without a built-in observer: `text` is `length` UTF-8
+ * bytes of newline-separated BCP-47 tags (formatting locale first, then
+ * preferred languages); direction 0 auto, 1 LTR, 2 RTL. Queues event kind 56
+ * when the report changed. Returns 0, or -1 for invalid input. UI thread. */
+int32_t dotnative_report_locale(const uint8_t *text, size_t length, int32_t direction);
+/* Latest locale report as [direction u8][UTF-8 tags]. Returns the required
+ * size (nothing written if `capacity` is smaller) or 0 before any report. */
+size_t dotnative_current_locale(uint8_t *buffer, size_t capacity);
+
+/* ---- Plugin channels ---- */
+
+/* Request bytes are borrowed only during the callback. Invoked on the UI thread. */
+typedef void (*dotnative_channel_handler)(const uint8_t *bytes, size_t len);
+/* UI thread. Registers a native channel handler for `id` (nonzero, max 256
+ * channels, no re-registration). The callback must stay valid for the process.
+ * 0 = ok, -1 = rejected. */
+int32_t dotnative_register_channel(uint32_t id, dotnative_channel_handler callback);
+/* UI thread. Ends the plugin session: drops pending requests/replies and
+ * notifies each handler with a cancel message. Registrations survive. */
+int32_t dotnative_plugins_reset(void);
+/* UI thread. Managed -> native request (16-byte header + payload, <= 1 MiB).
+ * 0 = ok, -1 = rejected. */
+int32_t dotnative_send_plugin(const uint8_t *bytes, size_t len);
+/* Any thread. Native -> managed reply, copied into a bounded queue.
+ * 0 = ok, 2 = accepted but queue is overloaded, -1 = rejected. */
+int32_t dotnative_plugin_reply(const uint8_t *bytes, size_t len);
+/* Any thread. Pops one queued reply; same size contract as poll_event. */
+size_t dotnative_poll_plugin(uint8_t *buffer, size_t capacity);
+
+/* ---- Platform views (UI thread) ---- */
+
+/* Returns the native view (a UIView or NSView pointer) for node `id`, or NULL. */
+typedef void *(*dotnative_platform_view_create)(uint32_t id, void *context);
+typedef void (*dotnative_platform_view_detach)(uint32_t id, void *view, void *context);
+typedef void (*dotnative_platform_view_rebind)(uint32_t old_id, uint32_t new_id, void *view,
+                                               void *context);
+/* Registers a factory for a platform view type name (`name_len` <= 64 bytes of
+ * UTF-8). Callbacks and `context` must stay valid until process exit and are
+ * invoked only on the UI thread. `create` is required. 0 = ok, -1 = rejected. */
+int32_t dotnative_register_platform_view(const uint8_t *name, size_t name_len,
+                                         dotnative_platform_view_create create,
+                                         dotnative_platform_view_detach detach,
+                                         dotnative_platform_view_rebind rebind, void *context);
+
+/* ---- In-process managed host bridge (feature "managed-host") ----
+ * Mono/CoreCLR runners register managed callbacks once; the dotnative_app_*
+ * entry points then forward to them. With feature "dev-host" the same
+ * dotnative_app_* symbols instead drive the loopback preview client.
+ * All dotnative_app_* functions run on the UI thread and return -1 when no
+ * host is registered, otherwise the callback's status. */
+
+#define DOTNATIVE_MANAGED_HOST_VERSION 2u
+typedef struct dotnative_managed_callbacks {
+    int32_t (*start)(float width, float height);
+    int32_t (*resize)(float width, float height);
+    int32_t (*tick)(void);
+    int32_t (*stop)(void);
+    int32_t (*activity)(int32_t activity);
+    int32_t (*theme)(int32_t theme);
+    int32_t (*accessibility)(int32_t motion, float scale, int32_t contrast);
+    int32_t (*insets)(float top, float bottom, float keyboard);
+} dotnative_managed_callbacks;
+/* Once per process. `version` must be DOTNATIVE_MANAGED_HOST_VERSION and
+ * `size` sizeof(dotnative_managed_callbacks); every callback is required and
+ * must stay alive for the process. 0 = ok, -1 = rejected or already set. */
+int32_t dotnative_register_managed_host(uint32_t version, size_t size,
+                                        const dotnative_managed_callbacks *callbacks);
+int32_t dotnative_app_start(float width, float height);
+int32_t dotnative_app_resize(float width, float height);
+int32_t dotnative_app_insets(float top, float bottom, float keyboard);
+int32_t dotnative_app_tick(void);
+int32_t dotnative_app_stop(void);
+int32_t dotnative_app_activity(int32_t activity);
+int32_t dotnative_app_system_theme(int32_t theme);
+int32_t dotnative_app_accessibility(int32_t motion, float scale, int32_t contrast);
+
 #ifdef __cplusplus
 }
 #endif

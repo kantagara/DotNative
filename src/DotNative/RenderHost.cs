@@ -27,7 +27,15 @@ public sealed partial class RenderHost : IDisposable
     private Snapshot? _current;
     private uint _lastId;
     private readonly Dictionary<uint, InteractionState> _interactionStates = [];
-    private bool _interactionDirty;
+
+    // Committed child -> parent ids, so an interaction change re-diffs only the
+    // changed node and its ancestors instead of the whole tree.
+    private readonly Dictionary<uint, uint> _parents = [];
+    private readonly HashSet<uint> _interactionDirty = [];
+
+    // Original descriptions whose diff wrote commands in the current transaction;
+    // used to attribute a rejected batch to an ErrorBoundary.
+    private readonly List<Node> _touched = [];
     private int _queued;
     private volatile bool _disposed;
     private bool _rendering,
@@ -56,6 +64,7 @@ public sealed partial class RenderHost : IDisposable
         _clock = clock ?? TimeProvider.System;
         VerifyThread();
         HotReload.Register(this);
+        ActivateNativeControls();
     }
 
     public void SetViewport(float width, float height)
@@ -125,6 +134,8 @@ public sealed partial class RenderHost : IDisposable
         Interlocked.Exchange(ref _queued, 0);
         _rendering = true;
         force |= Interlocked.Exchange(ref _forceRebuild, 0) != 0;
+        uint lastId = _lastId;
+        (ErrorBoundary Boundary, Exception Error)[] caught = [];
         try
         {
             // Resolve dirty branches before writing commands; reuse clean descriptions.
@@ -139,7 +150,8 @@ public sealed partial class RenderHost : IDisposable
                     _resolved,
                     new BuildContext(lifetime)
                         .With(new ViewportSize(_width, _height))
-                        .With(new WindowInsets(_safeTop, _safeBottom, _keyboard)),
+                        .With(new WindowInsets(_safeTop, _safeBottom, _keyboard))
+                        .With(Localization.Current),
                     force
                 );
             }
@@ -150,10 +162,15 @@ public sealed partial class RenderHost : IDisposable
                 BuildScope.ContextReads = null;
             }
             _buffer.Reset();
+            _touched.Clear();
+            // Commands outside any node description belong to the host.
+            bool hostCommands = _viewportDirty;
             if (_viewportDirty)
                 _buffer.SetViewport(_width, _height);
+            hostCommands |= WriteLayoutDirection();
             _pendingMotions = new(_motions);
             _pendingFonts = new(_registeredFonts);
+            BeginGestureTransaction();
             var obsolete = new List<Snapshot>();
             var updates = new List<Snapshot>();
             LastDiffedNodes = 0;
@@ -169,51 +186,45 @@ public sealed partial class RenderHost : IDisposable
                     throw new InvalidOperationException(
                         "A ScrollController can belong to only one mounted ScrollView."
                     );
+            ValidateNativeControls(candidate);
             if (_current?.Id != candidate.Id)
+            {
+                hostCommands = true;
                 _buffer.SetRoot(candidate.Id);
+            }
             foreach (var removed in obsolete)
                 DeleteTree(removed);
-            Flush();
-            _registeredFonts.Clear();
-            foreach (var font in _pendingFonts)
-                _registeredFonts.Add(font.Key, font.Value);
-            _current = candidate;
-            _motions = _pendingMotions;
-            foreach (var removed in obsolete)
-            foreach (var snapshot in Enumerate(removed))
+            WriteAccessibilityRequests(candidate);
+            bool flushed = false;
+            try
             {
-                _interactionStates.Remove(snapshot.Id);
-                _motions.Remove(snapshot.Id);
-                _clicks.Remove(snapshot.Id);
-                _inputs.Remove(snapshot.Id);
+                Flush();
+                flushed = true;
             }
-            foreach (var snapshot in updates)
+            catch (NativeEngineException rejected) when (rejected.StateUnchanged)
             {
-                if (!snapshot.Node.IsEnabled)
-                    _interactionStates.Remove(snapshot.Id);
-                if (snapshot.Node is Button button)
-                    _clicks[snapshot.Id] = button.OnClick;
-                if (
-                    snapshot.Node
-                    is IInteractive
-                        or TextField
-                        or ScrollView
-                        or MeasuredItem
-                        or Switch
-                        or Slider
-                        or RadioButton
-                        or NativeNavigationNode
-                        or NativeNavigationPage
-                        or NativeHeaderNode
-                )
-                    _inputs[snapshot.Id] = snapshot.Node;
+                // Native kept the last committed tree. Leave _current, _resolved,
+                // callbacks, inputs, motions, fonts and resolver subscriptions as
+                // committed, and reuse the ids that native never created. Dirty
+                // resolver entries and dirty flags stay set, so the next render
+                // diffs the same changes against what native really has.
+                _lastId = lastId;
+                _pendingMotions = [];
+                _pendingFonts = [];
+                AbortGestureTransaction();
+                var target = hostCommands ? null : RejectedBoundary(next);
+                if (target is not { } owner)
+                    throw;
+                // The boundary renders its fallback on the next (scheduled) render.
+                owner.Entry.Error = rejected;
+                owner.Entry.ErrorGeneration = owner.Boundary.Generation;
+                owner.Entry.Changed();
+                caught = [(owner.Boundary, rejected)];
+                if (force)
+                    Interlocked.Exchange(ref _forceRebuild, 1);
             }
-            _resolver.Commit();
-            _resolved = next;
-            _viewportDirty = false;
-            _accessibilityDirty = false;
-            _interactionDirty = false;
-            UpdateMotionTimer();
+            if (flushed)
+                caught = Commit(next, candidate, obsolete, updates);
         }
         catch
         {
@@ -225,8 +236,145 @@ public sealed partial class RenderHost : IDisposable
         finally
         {
             _resolver.Clear();
+            _touched.Clear();
             _rendering = false;
         }
+        ReportBoundaryErrors(caught);
+    }
+
+    private (ErrorBoundary Boundary, Exception Error)[] Commit(
+        ElementResolver.Entry next,
+        Snapshot candidate,
+        List<Snapshot> obsolete,
+        List<Snapshot> updates
+    )
+    {
+        _registeredFonts.Clear();
+        foreach (var font in _pendingFonts)
+            _registeredFonts.Add(font.Key, font.Value);
+        CommitLayoutDirection();
+        _current = candidate;
+        AccessibilityRevision++;
+        _motions = _pendingMotions;
+        foreach (var removed in obsolete)
+        foreach (var snapshot in Enumerate(removed))
+        {
+            _parents.Remove(snapshot.Id);
+            _interactionStates.Remove(snapshot.Id);
+            _motions.Remove(snapshot.Id);
+            _clicks.Remove(snapshot.Id);
+            _inputs.Remove(snapshot.Id);
+        }
+        foreach (var snapshot in updates)
+        {
+            foreach (var child in snapshot.Children)
+                _parents[child.Id] = snapshot.Id;
+            if (!snapshot.Node.IsEnabled)
+                _interactionStates.Remove(snapshot.Id);
+            if (snapshot.Node is Button button)
+                _clicks[snapshot.Id] = button.OnClick;
+            if (
+                snapshot.Node
+                is IInteractive
+                    or TextField
+                    or ScrollView
+                    or MeasuredItem
+                    or Switch
+                    or Slider
+                    or RadioButton
+                    or NativeNavigationNode
+                    or NativeNavigationPage
+                    or NativeHeaderNode
+                    or NativeModalNode
+            )
+                _inputs[snapshot.Id] = snapshot.Node;
+        }
+        CommitGestures(obsolete, updates);
+        CommitNativeControls(obsolete, updates);
+        CommitAccessibility(obsolete, updates);
+        var caught = _resolver.Commit();
+        _resolved = next;
+        _viewportDirty = false;
+        _accessibilityDirty = false;
+        _interactionDirty.Clear();
+        UpdateMotionTimer();
+        return caught;
+    }
+
+    private void ReportBoundaryErrors((ErrorBoundary Boundary, Exception Error)[] caught)
+    {
+        List<Exception>? failures = null;
+        foreach (var (boundary, error) in caught)
+            if (boundary.OnError is { } report)
+                try
+                {
+                    _synchronizationContext.Run(() => report(error));
+                }
+                catch (Exception failure)
+                {
+                    (failures ??= []).Add(failure);
+                }
+        if (failures is [var single])
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(single).Throw();
+        if (failures is not null)
+            throw new AggregateException(failures);
+    }
+
+    // Finds the innermost committed boundary whose subtree owns every command of
+    // the rejected batch. Boundaries already showing their fallback, and boundary
+    // instances that are not mounted yet, pass the error outward. Runs only after
+    // a rejection, so the full candidate walk costs nothing per frame.
+    private (ErrorBoundary Boundary, ElementResolver.Entry Entry)? RejectedBoundary(
+        ElementResolver.Entry root
+    )
+    {
+        if (_touched.Count == 0)
+            return null;
+        var owners = new Dictionary<Node, ElementResolver.Entry?>(
+            ReferenceEqualityComparer.Instance
+        );
+        var enclosing = new Dictionary<ElementResolver.Entry, ElementResolver.Entry?>(
+            ReferenceEqualityComparer.Instance
+        );
+        void Walk(ElementResolver.Entry entry, ElementResolver.Entry? boundary)
+        {
+            if (entry.Source is ErrorBoundary)
+            {
+                enclosing[entry] = boundary;
+                boundary = entry;
+            }
+            // Descendants overwrite: a node belongs to its deepest producer.
+            owners[entry.Node] = boundary;
+            foreach (var child in entry.Children)
+                Walk(child, boundary);
+        }
+        Walk(root, null);
+
+        ElementResolver.Entry? common = null;
+        for (int i = 0; i < _touched.Count; i++)
+        {
+            if (!owners.TryGetValue(_touched[i], out var owner) || owner is null)
+                return null;
+            if (i == 0)
+            {
+                common = owner;
+                continue;
+            }
+            var ancestors = new HashSet<ElementResolver.Entry>(ReferenceEqualityComparer.Instance);
+            for (var item = common; item is not null; item = enclosing[item])
+                ancestors.Add(item);
+            while (owner is not null && !ancestors.Contains(owner))
+                owner = enclosing[owner];
+            if ((common = owner) is null)
+                return null;
+        }
+        for (var item = common; item is not null; item = enclosing[item])
+        {
+            var committed = item.Mounted ? item : item.Committed;
+            if (!item.ShowingFallback && committed is { Mounted: true, ShowingFallback: false })
+                return ((ErrorBoundary)item.Source, committed);
+        }
+        return null;
     }
 
     public bool DispatchClick(uint nodeId)
@@ -250,9 +398,21 @@ public sealed partial class RenderHost : IDisposable
 
     internal Action<ApplicationActivation>? ActivationReceived { get; set; }
 
-    internal void DispatchInput(uint id, NativeEventKind kind, float number, string text)
+    /// <summary>Dispatch a platform input event on the owning UI thread.</summary>
+    public void DispatchInput(uint id, NativeEventKind kind, float number, string text)
     {
         VerifyUsable();
+        ArgumentNullException.ThrowIfNull(text);
+        if (
+            !Enum.IsDefined(kind)
+            || !float.IsFinite(number)
+            || kind
+                is NativeEventKind.FocusChanged
+                    or NativeEventKind.PressedChanged
+                    or NativeEventKind.HoverChanged
+                && number is not (0 or 1)
+        )
+            return;
         _synchronizationContext.Run(() => DispatchInputCore(id, kind, number, text));
     }
 
@@ -268,6 +428,11 @@ public sealed partial class RenderHost : IDisposable
                     text
                 )
             );
+            return;
+        }
+        if (id == 0 && kind == NativeEventKind.LocaleChanged)
+        {
+            DispatchLocale(number, text);
             return;
         }
         if (
@@ -290,15 +455,31 @@ public sealed partial class RenderHost : IDisposable
             if (before != after)
             {
                 _interactionStates[id] = after;
-                _interactionDirty = true;
+                // Mark the node and its committed ancestors; clean siblings keep
+                // the reference-equality short-circuit.
+                for (uint current = id; _interactionDirty.Add(current); )
+                    if (!_parents.TryGetValue(current, out current))
+                        break;
                 ScheduleRender();
             }
             if (kind != NativeEventKind.FocusChanged)
                 return;
         }
+        if (DispatchNativeControl(id, kind, number, text))
+            return;
         if (kind == NativeEventKind.Click)
         {
             DispatchClick(id);
+            return;
+        }
+        if (IsAccessibilityEvent(kind))
+        {
+            DispatchAccessibility(id, kind, number, text);
+            return;
+        }
+        if (kind is >= NativeEventKind.Tap and <= NativeEventKind.GestureAction)
+        {
+            DispatchGesture(id, kind, number, text);
             return;
         }
         if (
@@ -345,6 +526,18 @@ public sealed partial class RenderHost : IDisposable
                 break;
             case (NativeNavigationNode navigation, NativeEventKind.NavigationStarted):
                 navigation.Transition(true);
+                break;
+            case (NativeNavigationNode navigation, NativeEventKind.BackRequested):
+                navigation.BackRequested?.Invoke();
+                break;
+            case (
+                NativeModalNode modal,
+                NativeEventKind.ModalDismissRequested
+                    or NativeEventKind.ModalDismissed
+                    or NativeEventKind.ModalPresented
+                    or NativeEventKind.ModalDetentChanged
+            ):
+                modal.Event(kind, number);
                 break;
             case (MeasuredItem item, NativeEventKind.LayoutMeasured):
                 if (
@@ -460,6 +653,15 @@ public sealed partial class RenderHost : IDisposable
             _ => null,
         };
 
+    private static bool SameModal(ModalOptions a, ModalOptions b) =>
+        a.Style == b.Style
+        && a.SelectedDetent == b.SelectedDetent
+        && a.ShowGrabber == b.ShowGrabber
+        && a.DismissOnDrag == b.DismissOnDrag
+        && a.Animated == b.Animated
+        && (a.CanDismiss is null) == (b.CanDismiss is null)
+        && a.Detents.SequenceEqual(b.Detents);
+
     private static bool SameHeader(ScreenOptions a, ScreenOptions? b) =>
         b is not null
         && a.HeaderVisible == b.HeaderVisible
@@ -472,13 +674,16 @@ public sealed partial class RenderHost : IDisposable
     private Snapshot Diff(Node node, Snapshot? old, List<Snapshot> obsolete, List<Snapshot> updates)
     {
         LastDiffedNodes++;
+        // Accessibility changes (OS font scale) stay global: they are rare and
+        // rescale every textual node anyway, so a per-node dirty set buys nothing.
         if (
             !_accessibilityDirty
-            && !_interactionDirty
             && old is not null
             && ReferenceEquals(node, old.Node)
+            && (_interactionDirty.Count == 0 || !_interactionDirty.Contains(old.Id))
         )
             return old;
+        var source = node;
         if (
             old is not null
             && (
@@ -513,9 +718,13 @@ public sealed partial class RenderHost : IDisposable
                     node = rule.Style.Apply(node);
         }
         node = ApplyAccessibility(node);
+        int written = _buffer.WrittenSpan.Length;
         ApplyNodeUpdates(id, node, old?.Node, old?.Control);
+        ApplyLocalizationUpdates(id, node, old?.Node);
+        if (_buffer.WrittenSpan.Length != written)
+            _touched.Add(source);
 
-        var children = DiffChildren(id, node, old, obsolete, updates);
+        var children = DiffChildren(id, source, node, old, obsolete, updates);
         var next = new Snapshot(id, node, children, node.ResolvedControl);
         updates.Add(next);
         return next;
@@ -689,6 +898,21 @@ public sealed partial class RenderHost : IDisposable
         )
             _buffer.SetNavigationTransition(id, navigation.TransitionOptions);
         if (
+            node is NativeNavigationNode intercepting
+            && intercepting.InterceptBack
+                != ((old as NativeNavigationNode)?.InterceptBack ?? false)
+        )
+            _buffer.SetBackInterception(id, intercepting.InterceptBack);
+        if (
+            node is NativeModalNode modal
+            && (
+                old is not NativeModalNode previousModal
+                || previousModal.Presented != modal.Presented
+                || !SameModal(previousModal.Options, modal.Options)
+            )
+        )
+            _buffer.SetModal(id, modal.Options, modal.Presented);
+        if (
             node is Image image
             && (old is not Image previous || !ReferenceEquals(image.Source, previous.Source))
         )
@@ -698,10 +922,14 @@ public sealed partial class RenderHost : IDisposable
             && (old is not PlatformView previousSlot || previousSlot.ViewType != slot.ViewType)
         )
             _buffer.SetPlatformView(id, slot.ViewType);
+        ApplyGestureUpdates(id, node, isNew ? null : old);
+        WriteNativeControl(id, node, old);
+        WriteAccessibilityUpdates(id, node, isNew ? null : old);
     }
 
     private Snapshot[] DiffChildren(
         uint parentId,
+        Node source,
         Node node,
         Snapshot? old,
         List<Snapshot> obsolete,
@@ -714,7 +942,10 @@ public sealed partial class RenderHost : IDisposable
         {
             obsolete.AddRange(oldChildren);
             if (node is ContainerNode && (old is null || oldChildren.Length > 0))
+            {
                 _buffer.SetChildren(parentId, []);
+                _touched.Add(source);
+            }
             return [];
         }
 
@@ -751,7 +982,10 @@ public sealed partial class RenderHost : IDisposable
         for (int i = 0; !orderChanged && i < next.Length; ++i)
             orderChanged = oldChildren[i].Id != nextIds[i];
         if (orderChanged)
+        {
             _buffer.SetChildren(parentId, nextIds);
+            _touched.Add(source);
+        }
 
         return next;
     }
@@ -767,6 +1001,9 @@ public sealed partial class RenderHost : IDisposable
             NativeHeaderNode header => header.Options.Title,
             Button b => b.Title,
             TextField f => f.Value,
+            Picker picker => picker.SelectedIndex >= 0
+                ? picker.Options[picker.SelectedIndex]
+                : picker.Placeholder,
             Icon icon => icon.Name.ToString().ToLowerInvariant(),
             _ => null,
         };
@@ -775,6 +1012,7 @@ public sealed partial class RenderHost : IDisposable
         node switch
         {
             NativeNavigationNode => NodeKind.Navigation,
+            NativeModalNode => NodeKind.ModalHost,
             NativeNavigationPage => NodeKind.NavigationPage,
             NativeHeaderNode => NodeKind.NavigationHeader,
             BottomNavigationBar => NodeKind.BottomNavigationBar,
@@ -786,6 +1024,9 @@ public sealed partial class RenderHost : IDisposable
             Slider => NodeKind.Slider,
             Image => NodeKind.Image,
             PlatformView => NodeKind.PlatformView,
+            Picker => NodeKind.Picker,
+            DatePicker => NodeKind.DatePicker,
+            WebView => NodeKind.WebView,
             Icon => NodeKind.Icon,
             ContainerNode => NodeKind.VStack,
             Text => NodeKind.Text,
@@ -807,6 +1048,13 @@ public sealed partial class RenderHost : IDisposable
         try
         {
             _transport.Flush(_buffer.WrittenSpan);
+        }
+        catch (NativeEngineException error) when (error.StateUnchanged)
+        {
+            // Rejected before commit: native state is unchanged, so the session
+            // stays usable and callers keep their committed managed state.
+            _buffer.Reset();
+            throw;
         }
         catch (Exception error)
         {
@@ -843,17 +1091,21 @@ public sealed partial class RenderHost : IDisposable
         if (_rendering)
             throw new InvalidOperationException("Cannot dispose during rendering.");
         _disposed = true;
+        DisposeNativeControls();
         _motionTimer?.Dispose();
         _motionTimer = null;
         _motions.Clear();
         _pendingMotions.Clear();
         _interactionStates.Clear();
+        _interactionDirty.Clear();
+        _parents.Clear();
         HotReload.Unregister(this);
         if (_resolved is not null)
             ElementResolver.Unmount(_resolved);
         _resolved = null;
         _clicks.Clear();
         _inputs.Clear();
+        ClearAccessibility();
         if (_faulted || _current is null)
             return;
         _buffer.Reset();

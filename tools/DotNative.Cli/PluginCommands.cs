@@ -1,17 +1,13 @@
 internal static partial class Preview
 {
-    private static async Task<int> RunPluginCommand(string[] args)
+    private static async Task<int> RunPluginCommand(CliArguments args)
     {
-        if (args.Length > 0 && args[0] == "run")
+        string Required(string key) =>
+            args.Value(key)
+            ?? throw new CliUsageException($"Missing {key} <value>.", args.Command.Name);
+        if (args.Command == CliCommands.PluginRun)
         {
-            if (args.Length < 4 || args[1].StartsWith('-'))
-                throw new ArgumentException(
-                    "Use: dotnative plugin run <platform> --project <plugin-directory> [--device id] [--team id]"
-                );
-            var index = Array.IndexOf(args, "--project");
-            if (index < 0 || index + 1 >= args.Length)
-                throw new ArgumentException("Missing --project.");
-            var directory = Path.GetFullPath(args[index + 1]);
+            var directory = Path.GetFullPath(Required("--project"));
             if (File.Exists(directory))
                 directory = Path.GetDirectoryName(directory)!;
             var project = Directory.GetFiles(directory, "*.csproj").Single();
@@ -24,37 +20,23 @@ internal static partial class Preview
                 .Xml.Linq.XDocument.Load(project)
                 .Descendants("DotNativePluginKind")
                 .Any(element => element.Value == "Managed");
-            var forwarded = args[1..].ToList();
-            forwarded[index] = example;
-            forwarded.Insert(0, "run");
+            var forwarded = new List<string> { "run", args.Positional(0)!, "--project", example };
+            foreach (var option in args.Present.Where(o => o != "--project"))
+            {
+                forwarded.Add(option);
+                if (args.Value(option) is { } value)
+                    forwarded.Add(value);
+            }
             forwarded.Add(managed ? "--bindings" : "--hot-reload");
             return await Run(forwarded.ToArray());
         }
-        if (args.Length == 0 || args[0] is not ("new" or "build"))
-            throw new ArgumentException(
-                "Use: dotnative plugin new --name Name --output path [--kind native|csharp], or plugin build --project path --platform mac|windows|linux"
-            );
-        var options = new Dictionary<string, string>(StringComparer.Ordinal);
-        for (var i = 1; i < args.Length; i += 2)
+        if (args.Command == CliCommands.PluginNew)
         {
-            if (i + 1 >= args.Length || !options.TryAdd(args[i], args[i + 1]))
-                throw new ArgumentException("Plugin options need unique names and values.");
-        }
-        string Required(string key) =>
-            options.TryGetValue(key, out var value) && value.Length > 0
-                ? value
-                : throw new ArgumentException("Missing " + key);
-        if (args[0] == "new")
-        {
-            if (options.Keys.Any(k => k is not ("--name" or "--output" or "--kind")))
-                throw new ArgumentException("Unknown plugin new option.");
-            var kind = options.GetValueOrDefault("--kind", "native");
-            if (kind is not ("native" or "csharp"))
-                throw new ArgumentException("Plugin kind must be native or csharp.");
+            var kind = (args.Value("--kind") ?? "native").ToLowerInvariant();
             var project = PluginScaffold.Create(
                 Required("--output"),
                 Required("--name"),
-                kind == "csharp",
+                kind == "managed",
                 Path.Combine(Root, "src/DotNative/DotNative.csproj"),
                 Path.Combine(Root, "templates/DotNative.App")
             );
@@ -62,20 +44,16 @@ internal static partial class Preview
             Console.WriteLine(
                 $"Example: dotnative plugin run ios --project \"{Path.GetDirectoryName(project)}\""
             );
-            if (kind == "csharp")
+            if (kind == "managed")
                 Console.WriteLine(
                     "C# Android SDK bindings with NativeAOT are experimental (DNPLUGIN001). Use a platform-targeted bindings host; remote mobile preview cannot execute native C# bindings."
                 );
             return 0;
         }
-        if (options.Keys.Any(k => k is not ("--project" or "--platform")))
-            throw new ArgumentException("Unknown plugin build option.");
         var path = Path.GetFullPath(Required("--project"));
         if (Directory.Exists(path))
             path = Directory.GetFiles(path, "*.csproj").Single();
-        var platform = Required("--platform");
-        if (platform is not ("mac" or "windows" or "linux"))
-            throw new ArgumentException("Build desktop plugins on mac, windows or linux.");
+        var platform = Required("--platform").ToLowerInvariant();
         if (
             (platform == "mac" && !OperatingSystem.IsMacOS())
             || (platform == "windows" && !OperatingSystem.IsWindows())

@@ -4,56 +4,89 @@ using System.Xml.Linq;
 internal static partial class Preview
 {
     // Opt-in platform SDK bindings; Android NativeAOT remains experimental.
-    private static async Task<int> RunBindingsDemo(string[] args)
+    private static async Task<int> RunBindingsDemo(BindingsRequest request)
     {
-        if (
-            args.Length == 0
-            || args[0] is not ("ios" or "android" or "mac" or "windows" or "linux")
-        )
-            throw new ArgumentException(
-                "Use: dotnative bindings-demo ios|android|mac|windows|linux [--dotnet path] [--device id] [--build-only] [--runtime nativeaot|managed]"
-            );
-        var platform = args[0] == "mac" ? "macos" : args[0];
-        string? device = null;
-        string? projectPath = null;
-        string? runtimeOption = null;
-        string? team = Environment.GetEnvironmentVariable("DOTNATIVE_APPLE_TEAM");
+        var platform = request.Platform == "mac" ? "macos" : request.Platform;
+        string? device = request.Device;
+        string? projectPath = request.Project;
+        string? runtimeOption = request.Runtime;
+        string? rendererOption = request.Renderer;
+        string? team = request.Team ?? Environment.GetEnvironmentVariable("DOTNATIVE_APPLE_TEAM");
         var sdkRoot = Path.Combine(Root, "artifacts/bindings-integration/dotnet");
-        var dotnet = File.Exists(Path.Combine(sdkRoot, "dotnet"))
-            ? Path.Combine(sdkRoot, "dotnet")
+        var dotnet =
+            request.Dotnet is not null ? Path.GetFullPath(request.Dotnet)
+            : File.Exists(Path.Combine(sdkRoot, "dotnet")) ? Path.Combine(sdkRoot, "dotnet")
             : "dotnet";
-        bool buildOnly = false;
-        for (int i = 1; i < args.Length; i++)
-        {
-            if (args[i] == "--build-only")
-            {
-                buildOnly = true;
-                continue;
-            }
-            if (
-                args[i] is not ("--dotnet" or "--device" or "--project" or "--runtime" or "--team")
-                || i + 1 == args.Length
-            )
-                throw new ArgumentException($"Unknown or incomplete option: {args[i]}");
-            var option = args[i++];
-            if (option == "--team")
-                team = args[i];
-            else if (option == "--runtime")
-                runtimeOption = args[i];
-            else if (option == "--dotnet")
-                dotnet = Path.GetFullPath(args[i]);
-            else if (option == "--project")
-                projectPath = args[i];
-            else
-                device = args[i];
-        }
+        bool buildOnly = request.BuildOnly;
+        string? publishProfilePath = request.PublishProfile;
+        string? applicationId = request.ApplicationId;
+        var publishProfile = publishProfilePath is null
+            ? null
+            : MobilePublishProfile.Load(publishProfilePath, platform);
+        if (publishProfile is not null && device is not null)
+            throw new ArgumentException(
+                "Release publishing does not accept a device; use run without a publish profile for device testing."
+            );
+        if (publishProfile is not null && !buildOnly)
+            throw new ArgumentException(
+                "Use publish or --build-only with --publish-profile; release packages are not installed automatically."
+            );
         var appProject = ReadBindingsProject(projectPath ?? Path.Combine(Root, "Samples/Counter"));
+        if (applicationId is not null)
+        {
+            if (
+                !System.Text.RegularExpressions.Regex.IsMatch(
+                    applicationId,
+                    @"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$"
+                )
+            )
+                throw new ArgumentException("Invalid --application-id.");
+            appProject = appProject with { ApplicationId = applicationId };
+        }
+        var renderer = await ResolveRenderer(appProject.Project, dotnet, rendererOption);
+        SelectRenderer(renderer, platform);
         var runtime = await ResolveRuntime(appProject.Project, dotnet, runtimeOption);
+        if (publishProfile is not null && runtime != ApplicationRuntime.Managed)
+            throw new ArgumentException("Mobile publishing currently requires --runtime managed.");
+        if (renderer == ApplicationRenderer.Skia && runtime != ApplicationRuntime.Managed)
+            throw new NotSupportedException(
+                "Mobile Skia currently requires --runtime managed; NativeAOT packaging is not enabled."
+            );
+        if (
+            platform is not ("ios" or "macos")
+            && (request.Xcode is not null || request.StrictXcode)
+        )
+            throw new CliUsageException(
+                "--xcode and --strict-xcode apply to ios and mac builds only.",
+                "run"
+            );
         if (platform is "windows" or "linux")
             return await RunDesktopBindingsDemo(platform, dotnet, buildOnly, appProject, runtime);
+        // Resolve Xcode/workload compatibility before any native compilation starts.
+        var appleToolchain = await PrepareAppleToolchain(
+            platform,
+            runtime == ApplicationRuntime.Managed
+                ? ManagedTargetFramework(platform)
+                : $"net10.0-{platform}26.5",
+            dotnet,
+            appProject.Project,
+            request.Xcode,
+            request.StrictXcode,
+            release: publishProfile is not null
+        );
         if (runtime == ApplicationRuntime.Managed)
-            return await RunManagedBindings(platform, dotnet, buildOnly, appProject, device, team);
-        if (args.Contains("--team"))
+            return await RunManagedBindings(
+                platform,
+                dotnet,
+                buildOnly,
+                appProject,
+                device,
+                team,
+                renderer,
+                publishProfile,
+                appleToolchain?.MSBuildArguments ?? []
+            );
+        if (request.Team is not null)
             throw new ArgumentException(
                 "--team is currently supported by managed iOS device builds only."
             );
@@ -134,6 +167,7 @@ internal static partial class Preview
             build.Add("-p:_IsPublishing=true");
         if (platform != "android")
             build.Add("-p:EnableCodeSigning=false");
+        build.AddRange(appleToolchain?.MSBuildArguments ?? []);
         if (platform == "android")
         {
             var androidSdk =
@@ -427,11 +461,12 @@ internal static partial class Preview
         }
         var ready = Path.Combine(output, "host.ready");
         File.Delete(ready);
+        var token = PreviewSecret.NewToken();
         using var host = Start(
             Path.Combine(output, "managed/DotNative.DevHost"),
             ["Linux", "--once"],
             Root,
-            new() { ["DotNativePreviewReadyFile"] = ready }
+            new() { ["DotNativePreviewReadyFile"] = ready, [PreviewSecret.TokenVariable] = token }
         );
         try
         {
@@ -443,7 +478,7 @@ internal static partial class Preview
                     throw new InvalidOperationException("Bindings host exited before startup.");
                 await Task.Delay(100, timeout.Token);
             }
-            await Exec(renderer, []);
+            await Exec(renderer, [], env: new() { [PreviewSecret.TokenVariable] = token });
         }
         finally
         {

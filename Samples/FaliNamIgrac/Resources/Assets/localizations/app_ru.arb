@@ -684,5 +684,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "showPassword": "Показать пароль",
+  "hidePassword": "Скрыть пароль"
 }

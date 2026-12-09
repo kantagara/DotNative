@@ -3,13 +3,19 @@ using System.Xml.Linq;
 
 internal static partial class Preview
 {
+    private static string ManagedTargetFramework(string platform) =>
+        platform == "ios" ? "net10.0-ios"
+        : platform == "android" ? "net10.0-android"
+        : $"net10.0-{platform}26.5";
+
     private static async Task<string> WriteManagedProject(
         BindingsProject app,
         string platform,
         string dotnet,
         string output,
         string nativeLibrary,
-        IReadOnlyList<string> androidLibraries
+        IReadOnlyList<string> androidLibraries,
+        string? skiaLibrary = null
     )
     {
         using var evaluation = JsonDocument.Parse(
@@ -30,7 +36,8 @@ internal static partial class Preview
         var items = evaluation.RootElement.GetProperty("Items");
         var evaluatedProperties = evaluation.RootElement.GetProperty("Properties");
         var android = platform == "android";
-        var tfm = android ? "net10.0-android" : $"net10.0-{platform}26.5";
+        bool skia = skiaLibrary is not null;
+        var tfm = ManagedTargetFramework(platform);
         var constants = evaluatedProperties.GetProperty("DefineConstants").GetString();
         var language = evaluatedProperties.GetProperty("LangVersion").GetString();
         string Property(string key, string fallback) =>
@@ -52,7 +59,10 @@ internal static partial class Preview
             new XElement("LangVersion", string.IsNullOrEmpty(language) ? "latest" : language),
             new XElement(
                 "DefineConstants",
-                constants + ";DOTNATIVE_BINDINGS;DOTNATIVE_" + platform.ToUpperInvariant()
+                constants
+                    + ";DOTNATIVE_BINDINGS;DOTNATIVE_"
+                    + platform.ToUpperInvariant()
+                    + (skia ? ";DOTNATIVE_SKIA" : "")
             ),
             new XElement("PublishAot", "false"),
             new XElement("PublishAotUsingRuntimePack", "false"),
@@ -340,18 +350,124 @@ internal static partial class Preview
                     new XElement(
                         "Frameworks",
                         (platform == "ios" ? "UIKit" : "AppKit")
-                            + " Foundation QuartzCore CoreGraphics CoreText"
+                            + " Foundation QuartzCore CoreGraphics CoreText WebKit"
                     ),
                     new XElement(
                         "LinkerFlags",
                         "-ObjC -liconv -L/usr/lib/swift -Wl,-export_dynamic "
                             // The Apple SDK supplies an exported-symbols allowlist. Keeping
                             // these functions linked (-u) does not make them visible to dlsym.
-                            + "-Wl,-u,_flush_commands,-u,_dotnative_plugins_reset,-u,_dotnative_send_plugin,-u,_dotnative_poll_plugin,-u,_dotnative_poll_event,-u,_dotnative_open_activation "
-                            + "-Wl,-exported_symbol,_flush_commands,-exported_symbol,_dotnative_plugins_reset,-exported_symbol,_dotnative_send_plugin,-exported_symbol,_dotnative_poll_plugin,-exported_symbol,_dotnative_poll_event,-exported_symbol,_dotnative_open_activation"
+                            + "-Wl,-u,_flush_commands,-u,_dotnative_flush,-u,_dotnative_last_error,-u,_dotnative_plugins_reset,-u,_dotnative_send_plugin,-u,_dotnative_poll_plugin,-u,_dotnative_poll_event,-u,_dotnative_open_activation,-u,_dotnative_protocol_version,-u,_dotnative_min_protocol_version "
+                            + "-Wl,-exported_symbol,_flush_commands,-exported_symbol,_dotnative_flush,-exported_symbol,_dotnative_last_error,-exported_symbol,_dotnative_plugins_reset,-exported_symbol,_dotnative_send_plugin,-exported_symbol,_dotnative_poll_plugin,-exported_symbol,_dotnative_poll_event,-exported_symbol,_dotnative_open_activation,-exported_symbol,_dotnative_protocol_version,-exported_symbol,_dotnative_min_protocol_version"
                     )
                 )
             );
+        if (skia)
+        {
+            sources.Add(
+                new XElement(
+                    "Compile",
+                    new XAttribute("Include", Path.Combine(Root, "eng/skia/AppEntry.Skia.cs"))
+                ),
+                new XElement(
+                    "Compile",
+                    new XAttribute(
+                        "Include",
+                        Path.Combine(
+                            Root,
+                            "eng/skia/" + (android ? "Android" : "iOS") + "SkiaHost.cs"
+                        )
+                    )
+                )
+            );
+            references.Add(
+                new XElement(
+                    "ProjectReference",
+                    new XAttribute(
+                        "Include",
+                        Path.Combine(Root, "src/DotNative.Skia/DotNative.Skia.csproj")
+                    ),
+                    new XAttribute(
+                        "GlobalPropertiesToRemove",
+                        "RuntimeIdentifier;PublishAot;PublishAotUsingRuntimePack;NativeLib;SelfContained"
+                    )
+                )
+            );
+            references.Add(
+                new XElement(
+                    "PackageReference",
+                    new XAttribute(
+                        "Include",
+                        "SkiaSharp.NativeAssets." + (android ? "Android" : "iOS")
+                    ),
+                    new XAttribute("Version", "4.154.0")
+                ),
+                new XElement(
+                    "PackageReference",
+                    new XAttribute(
+                        "Include",
+                        "HarfBuzzSharp.NativeAssets." + (android ? "Android" : "iOS")
+                    ),
+                    new XAttribute("Version", "14.2.1.400")
+                )
+            );
+            if (android)
+                references.Add(
+                    new XElement(
+                        "AndroidNativeLibrary",
+                        new XAttribute("Include", skiaLibrary!),
+                        new XElement("Abi", "arm64-v8a")
+                    )
+                );
+            else
+            {
+                var native = references.Elements("NativeReference").Single();
+                native.Element("Frameworks")!.Value += " Metal MetalKit";
+                native.Element("LinkerFlags")!.Value += " -Wl,-exported_symbol,_dn_skia_*";
+            }
+        }
+        if (!android)
+        {
+            // Runtime-resolved imports must be visible to the Apple trimmer's native
+            // symbol scanner as __Internal imports, including the device strip pass.
+            var exports = new List<string>
+            {
+                "flush_commands",
+                "dotnative_flush",
+                "dotnative_last_error",
+                "dotnative_plugins_reset",
+                "dotnative_send_plugin",
+                "dotnative_poll_plugin",
+                "dotnative_poll_event",
+                "dotnative_open_activation",
+                "dotnative_protocol_version",
+                "dotnative_min_protocol_version",
+            };
+            if (skia)
+                exports.AddRange([
+                    "dn_skia_abi_version",
+                    "dn_skia_node_size",
+                    "dn_skia_create",
+                    "dn_skia_flush",
+                    "dn_skia_visit",
+                    "dn_skia_error",
+                    "dn_skia_destroy",
+                ]);
+            var roots = Path.Combine(output, "NativeExportRoots.cs");
+            File.WriteAllText(
+                roots,
+                "namespace DotNative.Generated; internal static class NativeExportRoots {\n"
+                    + string.Join(
+                        "\n",
+                        exports.Select(
+                            (symbol, index) =>
+                                $"[System.Runtime.InteropServices.DllImport(\"__Internal\", EntryPoint = \"{symbol}\")] internal static extern void Root{index}();"
+                        )
+                    )
+                    + "\n}"
+            );
+            sources.Add(new XElement("Compile", new XAttribute("Include", roots)));
+        }
         var project = Path.Combine(output, app.Name + ".csproj");
         new XDocument(
             new XElement(

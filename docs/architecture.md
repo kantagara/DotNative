@@ -31,7 +31,7 @@ State change
   → C# rebuilds dirty component branches
   → Diff against the last committed snapshot
   → CommandBuffer writes only changed opcodes
-  → NativeTransport pins the bytes and calls flush_commands
+  → NativeTransport pins the bytes and calls dotnative_flush
   → Rust parses, validates, applies a copy-on-write model
   → Taffy layouts (unless the batch cannot change geometry)
   → Platform registry creates/updates/skips native views
@@ -67,7 +67,7 @@ Generated junk stays in `bin/`, `obj/`, Cargo `target/`, Gradle folders.
 ## 2. Process and thread model
 
 There is **one engine session per process**, bound to the OS UI thread that
-first calls into Rust. A second thread touching `flush_commands` is fatal.
+first calls into Rust. A flush from a second thread is rejected (`flush_commands`: fatal).
 Re-entrant flush (native code calling back into C# which flushes again) is
 also rejected.
 
@@ -120,16 +120,21 @@ The public C ABI is small on purpose:
 
 | Export | Job |
 | --- | --- |
-| `flush_commands(buffer, len)` | Parse + commit UI batch |
+| `dotnative_flush(buffer, len) -> i32` | Parse + commit UI batch, returns status |
+| `dotnative_last_error(buffer, capacity)` | Message of the last failed flush |
+| `flush_commands(buffer, len)` | v1 void variant for old runners; aborts on error |
 | `dotnative_poll_event` / `dotnative_poll_click` | Drain input |
 | `dotnative_register_channel` / `dotnative_send_plugin` / `dotnative_poll_plugin` | Plugins |
 | `dotnative_app_*` | Owned by the **managed** NativeAOT image, not this crate |
 
-`flush_commands` is `unsafe extern "C"`, void, fail-stop. The buffer is
-**borrowed until return**. Rust must copy anything it keeps (`Arc<str>`,
-image bytes). A parse/tree/measure error logs and `abort()`s at the FFI
-boundary because v1 has no status code. Engine unit tests use `Engine::flush`
-which returns `Result` and leaves the previous tree intact on failure.
+`dotnative_flush` is `unsafe extern "C"` and returns `0` (committed),
+`1` (rejected before commit: engine model and native views unchanged) or `2`
+(presentation failed after commit, or a panic: recreate the session). The buffer
+is **borrowed until return**. Rust must copy anything it keeps (`Arc<str>`,
+image bytes). `NativeTransport` turns a non-zero status into
+`NativeEngineException` carrying the `dotnative_last_error` message and
+`StateUnchanged`, so hosts can log and report instead of the process aborting.
+The legacy `flush_commands` keeps v1 fail-stop semantics for existing runners.
 
 ### 3.2 Wire format (the UI channel)
 
@@ -242,11 +247,11 @@ into Rust `Err`.
 ### 4.1 UI commands
 
 C# `CommandBuffer` writes the same bytes the Rust parser reads.
-`NativeTransport.Flush` pins the span and calls `flush_commands`. The span
+`NativeTransport.Flush` pins the span and calls `dotnative_flush`. The span
 must stay valid for the call; the next `CommandBuffer` mutation invalidates
 it. Empty buffers are not sent (`RenderHost.Flush` returns early).
 
-`LibraryImport("core", EntryPoint = "flush_commands")` is the in-process
+`LibraryImport("core", EntryPoint = "dotnative_flush")` is the in-process
 path. NativeAOT static hosts link this as `__Internal` / a static archive
 via packaging targets. There is no `DllImport` runtime search in a proper
 app build.
@@ -409,7 +414,8 @@ Packaging (`packaging/DotNative.App/buildTransitive/DotNative.App.targets`):
 - `NativeLib=Static`, `IlcExportUnmanagedEntrypoints=true`
 - `OutputType=Library` — the OS runner is the executable; C# exports C
   entry points (`dotnative_app_start`, `tick`, `resize`, `stop`, …)
-- `InvariantGlobalization=true` by default
+- `InvariantGlobalization=false` on Apple RIDs (system `libicucore`), `true`
+  elsewhere unless the app sets it; see [localization.md](localization.md)
 - RID defines `DOTNATIVE_IOS` / `ANDROID` / `MACOS` / `WINDOWS` / `LINUX`
 
 The generated `AppEntry` (`packaging/DotNative.App/tools/AppEntry.cs`) is
@@ -576,7 +582,7 @@ Hermes is a JS VM. This stack has none.
 
 - WebView, CameraView, VideoPlayer as core nodes
 - Native list virtualization / cell recycling
-- Recoverable `flush_commands` errors (void ABI)
+- Managed recovery after a rejected batch (the native side reports it; `RenderHost` still faults)
 - Runtime-downloaded plugins
 - Sharing one engine session across threads
 - Using `BuildContext` after `Build` returns

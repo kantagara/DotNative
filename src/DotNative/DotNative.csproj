@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <Version>0.1.0-beta.1</Version>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Authors>DotNative</Authors>
     <Description>DotNative declarative UI and binary command runtime.</Description>

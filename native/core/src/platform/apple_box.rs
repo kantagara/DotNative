@@ -20,6 +20,7 @@ pub(super) fn layer_needs_sync(old: Option<&Node>, node: &Node, geometry_changed
                 || old.decoration != node.decoration
                 || old.image_fit != node.image_fit
                 || old.style != node.style
+                || old.mirrored() != node.mirrored()
         })
 }
 use objc2::rc::Retained;

@@ -60,7 +60,12 @@ impl Batch {
         self.op(3, &p)
     }
     fn bytes(&self) -> Vec<u8> {
-        let mut b = b"DNTV\x01\x00\x10\x00".to_vec();
+        self.bytes_with_version(crate::protocol::PROTOCOL_VERSION)
+    }
+    fn bytes_with_version(&self, version: u16) -> Vec<u8> {
+        let mut b = b"DNTV".to_vec();
+        b.extend(version.to_le_bytes());
+        b.extend(16u16.to_le_bytes());
         b.extend(((16 + self.payload.len()) as u32).to_le_bytes());
         b.extend(self.count.to_le_bytes());
         b.extend(&self.payload);
@@ -262,6 +267,38 @@ fn ffi_valid_container_batch() {
     });
 }
 #[test]
+fn status_flush_reports_rejection_without_aborting() {
+    let status = unsafe { crate::dotnative_flush(std::ptr::null(), 16) };
+    assert_eq!(status, crate::FLUSH_REJECTED);
+    let length = unsafe { crate::dotnative_last_error(std::ptr::null_mut(), 0) };
+    let mut message = vec![0u8; length];
+    assert_eq!(
+        unsafe { crate::dotnative_last_error(message.as_mut_ptr(), message.len()) },
+        length
+    );
+    assert!(String::from_utf8(message)
+        .unwrap()
+        .contains("invalid buffer"));
+}
+#[test]
+#[cfg(not(any(
+    target_os = "ios",
+    target_os = "macos",
+    target_os = "android",
+    all(feature = "desktop", any(target_os = "linux", target_os = "windows"))
+)))]
+fn status_flush_commits_valid_batch() {
+    let valid = Batch::default()
+        .viewport(50., 50.)
+        .create(1, 1)
+        .root(1)
+        .bytes();
+    assert_eq!(
+        unsafe { crate::dotnative_flush(valid.as_ptr(), valid.len()) },
+        crate::FLUSH_OK
+    );
+}
+#[test]
 fn ffi_rejects_invalid_input_in_subprocess() {
     if std::env::var_os("DOTNATIVE_ABORT_TEST").is_some() {
         unsafe {
@@ -308,6 +345,51 @@ fn navigation_page_bounds_scroll_without_clipping_content_extent() {
     assert_eq!(e.frame(2).unwrap().height, 600.);
     assert_eq!(e.frame(3).unwrap().height, 600.);
     assert_eq!(e.frame(4).unwrap().height, 2000.);
+}
+
+#[test]
+fn overlay_host_may_wrap_window_navigation() {
+    fn navigation_control(id: u32) -> Vec<u8> {
+        let mut control = id.to_le_bytes().to_vec();
+        for value in [1f32, 0., 1.] {
+            control.extend(value.to_le_bytes());
+        }
+        control.extend([0u8; 12]);
+        control
+    }
+    let mut wrapped = Batch::default();
+    wrapped
+        .viewport(320., 600.)
+        .create(1, 1)
+        .create(2, 10)
+        .create(3, 11)
+        .create(4, 2)
+        .children(3, &[4])
+        .children(2, &[3])
+        .children(1, &[2])
+        .op(9, &navigation_control(2))
+        .root(1);
+    let mut wrapped_engine = engine();
+    wrapped_engine.flush(&wrapped.bytes()).unwrap();
+    assert_eq!(
+        wrapped_engine.window_navigation().unwrap().kind,
+        Kind::Navigation
+    );
+
+    let mut nested = Batch::default();
+    nested
+        .viewport(320., 600.)
+        .create(1, 1)
+        .create(2, 2)
+        .create(3, 10)
+        .create(4, 11)
+        .create(5, 2)
+        .children(4, &[5])
+        .children(3, &[4])
+        .children(1, &[2, 3])
+        .op(9, &navigation_control(3))
+        .root(1);
+    assert!(engine().flush(&nested.bytes()).is_err());
 }
 
 #[test]
@@ -1621,10 +1703,19 @@ fn font_assets_and_axes_validate_invalidate_and_reset_transactionally() {
     typography.truncate(22);
     typography.extend(13u32.to_le_bytes());
     typography.extend(b"DotNativeTest");
-    e.flush(&Batch::default().op(18, &typography).op(30, &asset).bytes())
-        .unwrap();
+    let mut family_user = typography.clone();
+    family_user[..4].copy_from_slice(&3u32.to_le_bytes());
+    e.flush(
+        &Batch::default()
+            .op(18, &typography)
+            .op(18, &family_user)
+            .op(30, &asset)
+            .bytes(),
+    )
+    .unwrap();
     assert!(e.node(2).unwrap().font_asset.is_some());
     assert!(e.node(3).unwrap().font_revision > 0); // other family users must remeasure too
+    assert_eq!(e.node(1).unwrap().font_revision, 0); // unrelated nodes keep their cache
     e.flush(
         &Batch::default()
             .create(4, 2)
@@ -2139,4 +2230,301 @@ fn platform_view_type_is_stored_and_rejected() {
             .bytes()
     )
     .is_err());
+}
+
+#[test]
+fn protocol_versions_are_accepted_in_range_and_rejected_clearly() {
+    use crate::protocol::{
+        dotnative_min_protocol_version, dotnative_protocol_version, MIN_PROTOCOL_VERSION,
+        PROTOCOL_VERSION, VERSION_TOO_NEW, VERSION_TOO_OLD,
+    };
+    assert_eq!(PROTOCOL_VERSION, 3);
+    assert_eq!(dotnative_protocol_version(), u32::from(PROTOCOL_VERSION));
+    assert_eq!(
+        dotnative_min_protocol_version(),
+        u32::from(MIN_PROTOCOL_VERSION)
+    );
+    let range = format!("accepts {MIN_PROTOCOL_VERSION}..={PROTOCOL_VERSION}");
+    assert!(VERSION_TOO_NEW.contains(&range) && VERSION_TOO_OLD.contains(&range));
+    let mut batch = Batch::default();
+    batch.viewport(100., 100.).create(1, 1).root(1);
+    for version in MIN_PROTOCOL_VERSION..=PROTOCOL_VERSION {
+        assert!(parse(&batch.bytes_with_version(version)).is_ok());
+    }
+    match parse(&batch.bytes_with_version(PROTOCOL_VERSION + 1)) {
+        Err(Error::Wire(message)) => assert_eq!(message, VERSION_TOO_NEW),
+        other => panic!("expected version error, got {other:?}"),
+    }
+    match parse(&batch.bytes_with_version(MIN_PROTOCOL_VERSION - 1)) {
+        Err(Error::Wire(message)) => assert_eq!(message, VERSION_TOO_OLD),
+        other => panic!("expected version error, got {other:?}"),
+    }
+    let mut bad_magic = batch.bytes();
+    bad_magic[0] = b'X';
+    assert!(parse(&bad_magic).is_err());
+    let mut bad_header = batch.bytes();
+    bad_header[6] = 20;
+    assert!(parse(&bad_header).is_err());
+}
+
+/// Every `#[no_mangle] extern "C"` export must be declared in the public header.
+#[test]
+fn public_header_declares_every_c_export() {
+    fn scan(dir: &std::path::Path, exports: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                scan(&path, exports);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let source = std::fs::read_to_string(&path).unwrap();
+                let mut lines = source.lines();
+                while let Some(line) = lines.next() {
+                    if line.trim() != "#[no_mangle]" {
+                        continue;
+                    }
+                    let Some(signature) = lines.next() else {
+                        break;
+                    };
+                    // JNI entry points use extern "system" and are not C ABI surface.
+                    let Some((_, rest)) = signature.split_once("extern \"C\" fn ") else {
+                        continue;
+                    };
+                    let name: String = rest
+                        .chars()
+                        .take_while(|c| c.is_alphanumeric() || *c == '_')
+                        .collect();
+                    exports.push(name);
+                }
+            }
+        }
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut exports = Vec::new();
+    scan(&root.join("src"), &mut exports);
+    exports.sort();
+    exports.dedup();
+    assert!(
+        exports.len() > 20,
+        "export scan found too little: {exports:?}"
+    );
+    let header = std::fs::read_to_string(root.join("include/dotnative_core.h")).unwrap();
+    let missing: Vec<_> = exports
+        .iter()
+        .filter(|name| !header.contains(&format!(" {name}(")))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "include/dotnative_core.h is missing exports: {missing:?}"
+    );
+}
+
+#[test]
+fn gestures_refresh_and_swipe_actions_commit_atomically() {
+    fn gestures(id: u32, mask: u8, swipe: u8) -> Vec<u8> {
+        let mut p = id.to_le_bytes().to_vec();
+        p.extend([mask, 2]);
+        p.extend(0.75f32.to_le_bytes());
+        p.extend([1, swipe, 1]);
+        p
+    }
+    fn refresh(id: u32, enabled: u8, refreshing: u8, revision: u32) -> Vec<u8> {
+        let mut p = id.to_le_bytes().to_vec();
+        p.extend([enabled, refreshing]);
+        p.extend(revision.to_le_bytes());
+        p
+    }
+    fn swipe(id: u32, titles: &[&str]) -> Vec<u8> {
+        let mut p = id.to_le_bytes().to_vec();
+        p.extend([0, titles.len() as u8]);
+        for title in titles {
+            p.extend([1, 255, 0, 0, 255, 255, 255, 255, 255]);
+            p.extend((title.len() as u32).to_le_bytes());
+            p.extend(title.as_bytes());
+        }
+        p
+    }
+    let mut e = engine();
+    e.flush(&initial()).unwrap();
+    e.flush(
+        &Batch::default()
+            .create(4, 4)
+            .create(5, 1)
+            .children(4, &[5])
+            .children(1, &[2, 3, 4])
+            .op(60, &gestures(2, 1 | 4 | 32, 3))
+            .op(61, &refresh(4, 1, 0, 0))
+            .op(62, &swipe(1, &["Delete"]))
+            .bytes(),
+    )
+    .unwrap();
+    let g = e.node(2).unwrap().gestures;
+    assert_eq!(
+        (g.mask, g.tap_count, g.pan_axis, g.swipe, g.flags),
+        (37, 2, 1, 3, 1)
+    );
+    assert!(e.node(4).unwrap().refresh.enabled);
+    assert_eq!(
+        &*e.node(1).unwrap().swipe_actions.trailing[0].title,
+        "Delete"
+    );
+    // Gesture and refresh changes are presentation-only.
+    e.flush(&Batch::default().op(61, &refresh(4, 1, 1, 1)).bytes())
+        .unwrap();
+    assert!(e.node(4).unwrap().refresh.refreshing);
+    // Rejections leave every earlier command of the batch unapplied.
+    for bad in [
+        Batch::default()
+            .op(60, &gestures(2, 0, 0))
+            .op(61, &refresh(2, 1, 0, 2))
+            .bytes(),
+        Batch::default()
+            .op(60, &gestures(2, 0, 0))
+            .op(62, &swipe(4, &["Delete"]))
+            .bytes(),
+        Batch::default()
+            .op(60, &gestures(2, 0, 0))
+            .op(60, &gestures(99, 1, 0))
+            .bytes(),
+        Batch::default()
+            .op(60, &gestures(2, 0, 0))
+            .op(62, &swipe(1, &["a", "b", "c", "d"]))
+            .bytes(),
+    ] {
+        assert!(e.flush(&bad).is_err());
+        assert_eq!(e.node(2).unwrap().gestures.mask, 37);
+    }
+    // Reset to defaults.
+    e.flush(
+        &Batch::default()
+            .op(60, &gestures(2, 0, 0))
+            .op(61, &refresh(4, 0, 0, 2))
+            .op(62, &swipe(1, &[]))
+            .bytes(),
+    )
+    .unwrap();
+    assert_eq!(e.node(2).unwrap().gestures.mask, 0);
+    assert!(!e.node(4).unwrap().refresh.enabled);
+    assert!(e.node(1).unwrap().swipe_actions.is_empty());
+}
+// Opcodes 55-56, node kind 17 and events 35-39 (modal presentation and back
+// interception).
+mod navigation_modal;
+
+fn direction_payload(target: u32, direction: u8) -> Vec<u8> {
+    let mut p = target.to_le_bytes().to_vec();
+    p.push(direction);
+    p
+}
+fn alignment_layout(id: u32, main: u8, cross: u8) -> Vec<u8> {
+    let mut p = layout_payload(id, -1., -1., 1);
+    p[21] = main;
+    p[22] = cross;
+    p
+}
+
+#[test]
+fn application_rtl_mirrors_flex_rows_edges_and_insets() {
+    let mut e = engine();
+    let mut b = Batch::default();
+    b.viewport(200., 100.)
+        .create(1, 1)
+        .create(2, 2)
+        .create(3, 2)
+        .children(1, &[2, 3])
+        .root(1)
+        .op(8, &layout_payload(1, 200., 100., 1));
+    e.flush(&b.bytes()).unwrap();
+    assert_eq!((e.frame(2).unwrap().x, e.frame(3).unwrap().x), (0., 40.));
+    e.flush(&Batch::default().op(75, &direction_payload(0, 2)).bytes())
+        .unwrap();
+    assert_eq!(e.base_direction(), 2);
+    assert!(e.node(2).unwrap().is_rtl());
+    // Row main axis starts at the right edge.
+    assert_eq!((e.frame(2).unwrap().x, e.frame(3).unwrap().x), (160., 120.));
+    // Justify end now packs at the physical left.
+    e.flush(&Batch::default().op(8, &alignment_layout(1, 2, 0)).bytes())
+        .unwrap();
+    assert_eq!((e.frame(2).unwrap().x, e.frame(3).unwrap().x), (40., 0.));
+    // Logical inline padding: start maps to the physical right in RTL.
+    let mut adv = vec![0; 56];
+    adv[0..4].copy_from_slice(&1u32.to_le_bytes());
+    adv[8..12].copy_from_slice(&(-1f32).to_le_bytes());
+    adv[12..16].copy_from_slice(&(-1f32).to_le_bytes());
+    adv[24..28].copy_from_slice(&10f32.to_le_bytes());
+    adv[40] = 4;
+    adv[44..46].copy_from_slice(&1u16.to_le_bytes());
+    adv[48..50].copy_from_slice(&1u16.to_le_bytes());
+    e.flush(
+        &Batch::default()
+            .op(8, &alignment_layout(1, 0, 0))
+            .op(20, &adv)
+            .bytes(),
+    )
+    .unwrap();
+    assert_eq!(e.node(1).unwrap().padding()[2], 10.);
+    assert_eq!(e.frame(2).unwrap().x, 150.);
+    // Per-node override back to LTR wins over the application direction.
+    e.flush(&Batch::default().op(75, &direction_payload(1, 1)).bytes())
+        .unwrap();
+    assert!(!e.node(2).unwrap().is_rtl());
+    assert_eq!(e.frame(2).unwrap().x, 10.);
+    // Inherit again, then reset the base direction.
+    e.flush(&Batch::default().op(75, &direction_payload(1, 0)).bytes())
+        .unwrap();
+    assert!(e.node(2).unwrap().is_rtl());
+    e.flush(&Batch::default().op(75, &direction_payload(0, 0)).bytes())
+        .unwrap();
+    assert_eq!(e.base_direction(), 1);
+    // Logical start padding follows the direction back to the physical left.
+    assert_eq!(e.frame(2).unwrap().x, 10.);
+}
+
+#[test]
+fn layout_direction_and_mirroring_reject_malformed_payloads_transactionally() {
+    let mut e = engine();
+    let mut b = Batch::default();
+    b.viewport(100., 100.)
+        .create(1, 1)
+        .create(2, 8)
+        .create(3, 2)
+        .children(1, &[2, 3])
+        .root(1);
+    e.flush(&b.bytes()).unwrap();
+    let mirror = |id: u32, v: u8| {
+        let mut p = id.to_le_bytes().to_vec();
+        p.push(v);
+        p
+    };
+    e.flush(
+        &Batch::default()
+            .op(76, &mirror(2, 1))
+            .op(75, &direction_payload(0, 2))
+            .bytes(),
+    )
+    .unwrap();
+    assert!(e.node(2).unwrap().mirrored());
+    assert!(!e.node(3).unwrap().mirrored());
+    for bad in [
+        Batch::default().op(75, &direction_payload(0, 3)).bytes(),
+        Batch::default().op(75, &[0, 0, 0, 0]).bytes(),
+        Batch::default().op(75, &[0, 0, 0, 0, 1, 0]).bytes(),
+        Batch::default().op(76, &mirror(2, 2)).bytes(),
+        Batch::default().op(76, &mirror(0, 1)).bytes(),
+        // Text cannot be mirrored; the whole batch, including the reset, is rejected.
+        Batch::default()
+            .op(75, &direction_payload(0, 1))
+            .op(76, &mirror(3, 1))
+            .bytes(),
+        Batch::default()
+            .op(75, &direction_payload(0, 1))
+            .op(75, &direction_payload(99, 2))
+            .bytes(),
+    ] {
+        assert!(e.flush(&bad).is_err());
+        assert_eq!(e.base_direction(), 2);
+        assert!(e.node(2).unwrap().mirrored());
+    }
+    e.flush(&Batch::default().op(76, &mirror(2, 0)).bytes())
+        .unwrap();
+    assert!(!e.node(2).unwrap().mirrored());
 }

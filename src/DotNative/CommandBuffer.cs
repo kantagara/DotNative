@@ -21,6 +21,10 @@ public enum NodeKind : byte
     BottomNavigationBar = 14,
     DesktopNavigation = 15,
     PlatformView = 16,
+    ModalHost = 17,
+    Picker = 18,
+    DatePicker = 19,
+    WebView = 20,
 }
 
 public enum OpCode : byte
@@ -66,12 +70,37 @@ public enum OpCode : byte
     RegisterFont = 39,
     SetFontReference = 40,
     SetPlatformView = 41,
+    SetAccessibilitySemantics = 50,
+    SetAccessibilityActions = 51,
+    Announce = 52,
+    FocusAccessibility = 53,
+    SetModal = 55,
+    SetBackInterception = 56,
+    SetGestures = 60,
+    SetRefresh = 61,
+    SetSwipeActions = 62,
+    SetPicker = 65,
+    SetDatePicker = 66,
+    SetWebSource = 67,
+    SetWebPolicy = 68,
+    EvaluateScript = 69,
+    SetWebBridge = 70,
+    ShowDialog = 71,
+    DismissDialog = 72,
+    WebCommand = 73,
+    SetLayoutDirection = 75,
+    SetMirrorInRtl = 76,
 }
 
 // Little-endian, explicitly sized fields; no managed struct layout crosses FFI.
 // A buffer is UI-thread confined. Its span is borrowed until the next mutation.
-public sealed class CommandBuffer
+public sealed partial class CommandBuffer
 {
+    /// <summary>
+    /// Wire/ABI protocol version written into every batch header. Must match
+    /// <c>PROTOCOL_VERSION</c> in native/core/src/protocol.rs; see docs/protocol.md.
+    /// </summary>
+    public const ushort ProtocolVersion = 3;
     public const int HeaderSize = 16;
     public const int MaximumBytes = 16 * 1024 * 1024;
     private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
@@ -95,7 +124,7 @@ public sealed class CommandBuffer
         _count = 0;
         _bytes.AsSpan(0, HeaderSize).Clear();
         "DNTV"u8.CopyTo(_bytes);
-        BinaryPrimitives.WriteUInt16LittleEndian(_bytes.AsSpan(4), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(_bytes.AsSpan(4), ProtocolVersion);
         BinaryPrimitives.WriteUInt16LittleEndian(_bytes.AsSpan(6), HeaderSize);
     }
 
@@ -127,7 +156,7 @@ public sealed class CommandBuffer
     public void Create(uint id, NodeKind kind)
     {
         RequireId(id);
-        if (kind is < NodeKind.VStack or > NodeKind.PlatformView)
+        if (!Enum.IsDefined(kind))
             throw new ArgumentOutOfRangeException(nameof(kind));
         var p = Begin(OpCode.Create, 5);
         U32(p, id);
@@ -550,6 +579,41 @@ public sealed class CommandBuffer
         p[9] = (byte)transition.Easing;
     }
 
+    internal void SetModal(uint id, ModalOptions options, bool presented)
+    {
+        RequireId(id);
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        var sheet = options.Style == ModalPresentationStyle.Sheet;
+        int count = sheet ? options.Detents.Count : 0;
+        var p = Begin(OpCode.SetModal, 8 + 5 * count);
+        U32(p, id);
+        p[4] = (byte)options.Style;
+        p[5] = (byte)(
+            (sheet && options.ShowGrabber ? 1 : 0)
+            | (options.DismissOnDrag ? 2 : 0)
+            | (options.CanDismiss is not null ? 4 : 0)
+            | (options.Animated ? 8 : 0)
+            | (presented ? 16 : 0)
+        );
+        p[6] = (byte)(sheet ? options.SelectedDetent : 0);
+        p[7] = (byte)count;
+        for (int i = 0; i < count; ++i)
+        {
+            var detent = options.Detents[i];
+            p[8 + 5 * i] = (byte)detent.Kind;
+            F32(p[(9 + 5 * i)..], detent.Kind == SheetDetentKind.Height ? detent.Height : 0);
+        }
+    }
+
+    internal void SetBackInterception(uint id, bool intercept)
+    {
+        RequireId(id);
+        var p = Begin(OpCode.SetBackInterception, 5);
+        U32(p, id);
+        p[4] = intercept ? (byte)1 : (byte)0;
+    }
+
     internal void SetScrollAxis(uint id, Axis axis)
     {
         RequireId(id);
@@ -774,6 +838,119 @@ public sealed class CommandBuffer
         var p = Begin(OpCode.SetViewport, 8);
         F32(p, width);
         F32(p[4..], height);
+    }
+
+    /// <summary>
+    /// Opcode 75. Target 0 sets the application base direction (Inherit resets to
+    /// LTR); a node ID sets that node's flow like <c>FlowDirection()</c>.
+    /// </summary>
+    public void SetLayoutDirection(uint target, FlowDirection direction)
+    {
+        if (!Enum.IsDefined(direction))
+            throw new ArgumentOutOfRangeException(nameof(direction));
+        var p = Begin(OpCode.SetLayoutDirection, 5);
+        U32(p, target);
+        p[4] = (byte)direction;
+    }
+
+    /// <summary>Opcode 76: Image/Icon content flips horizontally in RTL.</summary>
+    public void SetMirrorInRtl(uint id, bool mirror)
+    {
+        RequireId(id);
+        var p = Begin(OpCode.SetMirrorInRtl, 5);
+        U32(p, id);
+        p[4] = mirror ? (byte)1 : (byte)0;
+    }
+
+    /// <summary>Opcode 50: role, state, sort key and label/hint/value text.</summary>
+    public void SetAccessibilitySemantics(uint id, string? label, AccessibilitySemantics semantics)
+    {
+        RequireId(id);
+        ArgumentNullException.ThrowIfNull(semantics);
+        semantics.Validate();
+        label ??= "";
+        AccessibilitySemantics.ValidateText(label, nameof(label));
+        var strings = new[] { label, semantics.Hint, semantics.Value };
+        var lengths = strings.Select(Utf8.GetByteCount).ToArray();
+        var p = Begin(OpCode.SetAccessibilitySemantics, checked(26 + lengths.Sum()));
+        U32(p, id);
+        p[4] = (byte)semantics.Role;
+        p[5] = (byte)semantics.HeadingLevel;
+        p[6] = (byte)semantics.Checked;
+        p[7] = (byte)semantics.Expanded;
+        p[8] = (byte)(
+            (semantics.IsSelected ? 1 : 0)
+            | (semantics.IsDisabled ? 2 : 0)
+            | (semantics.IsBusy ? 4 : 0)
+            | (semantics.IsHidden ? 8 : 0)
+            | (semantics.MergesDescendants ? 16 : 0)
+            | (semantics.SortKey is null ? 0 : 32)
+        );
+        p[9] = (byte)semantics.LiveRegion;
+        F32(p[10..], semantics.SortKey ?? 0);
+        int offset = 14;
+        for (int i = 0; i < strings.Length; i++)
+        {
+            U32(p[offset..], (uint)lengths[i]);
+            Utf8.GetBytes(strings[i], p[(offset + 4)..]);
+            offset += 4 + lengths[i];
+        }
+    }
+
+    /// <summary>Opcode 51: standard action bits (activate/increment/decrement) and custom action names.</summary>
+    public void SetAccessibilityActions(uint id, byte standard, IReadOnlyList<string> names)
+    {
+        RequireId(id);
+        ArgumentNullException.ThrowIfNull(names);
+        if ((standard & ~7) != 0)
+            throw new ArgumentOutOfRangeException(nameof(standard));
+        if (names.Count > 32 || names.Distinct(StringComparer.Ordinal).Count() != names.Count)
+            throw new ArgumentException(
+                "At most 32 unique action names are supported.",
+                nameof(names)
+            );
+        foreach (var name in names)
+        {
+            AccessibilitySemantics.ValidateText(name, nameof(names), 256);
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("Action names must not be blank.", nameof(names));
+        }
+        var lengths = names.Select(Utf8.GetByteCount).ToArray();
+        var p = Begin(
+            OpCode.SetAccessibilityActions,
+            checked(6 + lengths.Sum() + 4 * lengths.Length)
+        );
+        U32(p, id);
+        p[4] = standard;
+        p[5] = (byte)names.Count;
+        int offset = 6;
+        for (int i = 0; i < names.Count; i++)
+        {
+            U32(p[offset..], (uint)lengths[i]);
+            Utf8.GetBytes(names[i], p[(offset + 4)..]);
+            offset += 4 + lengths[i];
+        }
+    }
+
+    /// <summary>Opcode 52: one-shot screen-reader announcement; node 0 is window-level.</summary>
+    public void Announce(uint node, string message, bool assertive)
+    {
+        AccessibilitySemantics.ValidateText(message, nameof(message));
+        if (string.IsNullOrWhiteSpace(message))
+            throw new ArgumentException("Announcements must not be blank.", nameof(message));
+        int length = Utf8.GetByteCount(message);
+        var p = Begin(OpCode.Announce, checked(9 + length));
+        U32(p, node);
+        p[4] = assertive ? (byte)1 : (byte)0;
+        U32(p[5..], (uint)length);
+        Utf8.GetBytes(message, p[9..]);
+    }
+
+    /// <summary>Opcode 53: move the screen-reader cursor to a committed node.</summary>
+    public void FocusAccessibility(uint id)
+    {
+        RequireId(id);
+        U32(Begin(OpCode.FocusAccessibility, 4), id);
     }
 
     private static void RequireId(uint id)

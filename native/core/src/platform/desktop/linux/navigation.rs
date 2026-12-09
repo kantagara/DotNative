@@ -78,7 +78,9 @@ impl Registry {
             state.busy.set(true);
             crate::events::emit(id, 6, 0., String::new());
             let fade = node.navigation_transition == 2;
-            let width = engine.frame(id).map_or(0., |f| f.width);
+            // Pushes enter from the trailing edge: the left edge in RTL.
+            let sign = if node.is_rtl() { -1. } else { 1. };
+            let width = sign * engine.frame(id).map_or(0., |f| f.width);
             let initial_x = if fade {
                 0.
             } else if forward {
@@ -112,7 +114,7 @@ impl Registry {
                     3 => t * t * t,
                     _ => t * t * (3. - 2. * t),
                 };
-                let width = parent.width() as f32;
+                let width = sign * parent.width() as f32;
                 if fade {
                     to.set_opacity(p as f64);
                 } else {

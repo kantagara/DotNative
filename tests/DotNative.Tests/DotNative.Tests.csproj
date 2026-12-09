@@ -16,6 +16,7 @@
       Include="../../native/core/tests/fixtures/DotNativeTest.otc"
       LogicalName="DotNativeTest.otc"
     />
+    <EmbeddedResource Include="Strings/*.json" LogicalName="DotNative.Strings.%(Filename).json" />
     <ProjectReference Include="../../plugins/DotNative.FilePicker/DotNative.FilePicker.csproj" />
     <ProjectReference Include="../../src/DotNative/DotNative.csproj" />
   </ItemGroup>

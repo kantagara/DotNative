@@ -16,15 +16,27 @@ pub struct Callbacks {
 
 static CALLBACKS: OnceLock<Callbacks> = OnceLock::new();
 
-/// The runtime must keep all callback targets alive for the process lifetime.
+/// Layout version of `Callbacks` (`DOTNATIVE_MANAGED_HOST_VERSION` in the C
+/// header). Independent of the wire `PROTOCOL_VERSION`; version 2 adds the
+/// window-insets callback.
+pub(crate) const MANAGED_HOST_VERSION: u32 = 2;
+
+/// Registers the managed host callbacks once per process.
+///
+/// # Safety
+/// `callbacks` points to a readable `Callbacks` of `size` bytes for this call;
+/// every callback target stays alive for the process lifetime.
 #[no_mangle]
 pub unsafe extern "C" fn dotnative_register_managed_host(
     version: u32,
     size: usize,
     callbacks: *const Callbacks,
 ) -> i32 {
-    // Version 2 adds the window-insets callback. Host and runtime ship together.
-    if version != 2 || size != std::mem::size_of::<Callbacks>() || callbacks.is_null() {
+    // Host and runtime ship together; any other layout is rejected.
+    if version != MANAGED_HOST_VERSION
+        || size != std::mem::size_of::<Callbacks>()
+        || callbacks.is_null()
+    {
         return -1;
     }
     let callbacks = unsafe { *callbacks };

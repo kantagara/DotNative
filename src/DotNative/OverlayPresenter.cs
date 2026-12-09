@@ -96,6 +96,8 @@ internal sealed class OverlayPresenter(IUiDispatcher dispatcher) : IOverlayPrese
 
 internal sealed class OverlayHost(Element root, OverlayPresenter presenter) : Component
 {
+    // Always wrap so showing an overlay does not remount Navigation. The native
+    // engine treats Navigation as the window host when it is the first child.
     public override Element Build() =>
         new VStack(
             presenter.Content.Value is { } content

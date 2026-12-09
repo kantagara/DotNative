@@ -11,6 +11,8 @@
       >aarch64-apple-darwin</_DotNativeRustTarget>
     <_DotNativeRustTarget Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'"
       >aarch64-linux-android</_DotNativeRustTarget>
+    <_DotNativeRustTarget Condition="'$(RuntimeIdentifier)' == 'linux-bionic-x64'"
+      >x86_64-linux-android</_DotNativeRustTarget>
     <DotNativeCoreArchive>$(DotNativeRepositoryRoot)native/core/target/$(_DotNativeRustTarget)/release/libcore.a</DotNativeCoreArchive>
   </PropertyGroup>
   <ItemGroup>

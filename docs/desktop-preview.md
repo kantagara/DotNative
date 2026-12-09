@@ -23,7 +23,19 @@ dotnet run --project tools/DotNative.Cli -- run linux --hot-reload --project Sam
 Run on the target OS. The CLI discovers its architecture, builds the native runner
 in Release, starts the managed development host and launches the window. Closing
 it or pressing Ctrl+C stops owned processes. The repository-root default remains
-Counter; use `--project` for WidgetSamples. Windows uses port 4974; Linux uses 4975.
+Counter; use `--project` for WidgetSamples. The CLI starts the host on an
+ephemeral loopback port and passes it to the renderer. Both processes get a
+fresh 256-bit token through their environment (`DOTNATIVE_PREVIEW_TOKEN`) and
+prove knowledge of it with HMAC-SHA-256 before any UI or plugin traffic flows. A
+process that binds the port first cannot drive the window. Standalone scripts may
+still pin `DOTNATIVE_PREVIEW_PORT` (defaults: Windows 4974, Linux 4975). Without
+a token both sides fall back to the legacy unauthenticated handshake and print a
+warning. The bundled Windows runner starts its adjacent `managed/` host with its
+own token and port. The runner writes diagnostics to
+`%LOCALAPPDATA%\DotNative\Logs\dotnative-desktop.log` and `OutputDebugString`
+on Windows, and to `$XDG_STATE_HOME/dotnative/logs/dotnative-desktop.log` on
+Linux. Windows and Linux have no production (in-process) host yet; see
+[desktop-production-host.md](desktop-production-host.md).
 A managed host restart requires restarting the native preview. Supported hot reload
 edits preserve the existing session. Direct native imports in the remote managed
 host do not execute in the renderer process.

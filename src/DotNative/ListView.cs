@@ -46,6 +46,9 @@ public class ListView<T> : Component
     public bool KeepEndVisible { get; init; }
     public NestedScrollMode NestedScrolling { get; init; } = NestedScrollMode.Contain;
 
+    /// <summary>Pull-to-refresh; the native indicator stays until the task completes.</summary>
+    public Func<Task>? OnRefresh { get; init; }
+
     /// <summary>Automatically measures native row heights; unseen rows initially estimate 56 logical pixels.</summary>
     public ListView(IReadOnlyList<T> items, Func<T, Node> item, Func<T, string> key)
         : this(items, item, key, 56)
@@ -307,6 +310,7 @@ public class ListView<T> : Component
             Virtualized = true,
             Controller = Controller,
             NestedScrolling = NestedScrolling,
+            OnRefresh = OnRefresh,
         };
         return _window = FillAvailableHeight
             ? scroll.Grow().Shrink().FlexBasis(0).MinHeight(0)

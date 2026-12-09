@@ -26,6 +26,8 @@ struct ActionIvars {
     page: u32,
     index: usize,
 }
+/// Index of the replacement back item shown while back is intercepted (opcode 56).
+const BACK_ACTION: usize = usize::MAX;
 define_class!(
     #[unsafe(super(UIBarButtonItem))]
     #[thread_kind=MainThreadOnly]
@@ -36,11 +38,17 @@ define_class!(
     impl NativeAction {
         #[unsafe(method(dotnativeInvoke:))]
         fn invoke(&self, _sender: &UIBarButtonItem) {
-            crate::events::emit(self.ivars().page, 3, self.ivars().index as f32, String::new());
+            if self.ivars().index == BACK_ACTION {
+                // `page` is the navigation host for the back replacement.
+                crate::events::emit(self.ivars().page, 35, 0., String::new());
+            } else {
+                crate::events::emit(self.ivars().page, 3, self.ivars().index as f32, String::new());
+            }
         }
     }
 );
 impl NativeAction {
+    #[allow(clippy::new_ret_no_self)]
     fn new(
         page: u32,
         index: usize,
@@ -52,6 +60,32 @@ impl NativeAction {
             let item: Retained<Self> = msg_send![super(allocated), initWithTitle: &*NSString::from_str(title), style: 0isize, target: std::ptr::null::<objc2::runtime::AnyObject>(), action: None::<objc2::runtime::Sel>];
             let _: () = msg_send![&item, setTarget: &*item];
             let _: () = msg_send![&item, setAction: sel!(dotnativeInvoke:)];
+            Retained::into_super(item)
+        }
+    }
+
+    /// Replaces UIKit's back button, which would pop without asking managed code.
+    fn back(navigation: u32, mtm: MainThreadMarker) -> Retained<UIBarButtonItem> {
+        let allocated = Self::alloc(mtm).set_ivars(ActionIvars {
+            page: navigation,
+            index: BACK_ACTION,
+        });
+        unsafe {
+            let image: Option<Retained<objc2_ui_kit::UIImage>> = msg_send![
+                objc2::class!(UIImage),
+                systemImageNamed: &*NSString::from_str("chevron.backward")
+            ];
+            let item: Retained<Self> = match image {
+                Some(image) => {
+                    msg_send![super(allocated), initWithImage: &*image, style: 0isize, target: std::ptr::null::<objc2::runtime::AnyObject>(), action: None::<objc2::runtime::Sel>]
+                }
+                None => {
+                    msg_send![super(allocated), initWithTitle: &*NSString::from_str("Back"), style: 0isize, target: std::ptr::null::<objc2::runtime::AnyObject>(), action: None::<objc2::runtime::Sel>]
+                }
+            };
+            let _: () = msg_send![&item, setTarget: &*item];
+            let _: () = msg_send![&item, setAction: sel!(dotnativeInvoke:)];
+            let _: () = msg_send![&item, setAccessibilityLabel: &*NSString::from_str("Back")];
             Retained::into_super(item)
         }
     }
@@ -85,6 +119,7 @@ define_class!(
     }
 );
 impl ScreenController {
+    #[allow(clippy::new_ret_no_self)]
     fn new(root: &UIView, mtm: MainThreadMarker) -> Retained<Self> {
         let allocated = Self::alloc(mtm).set_ivars(ScreenIvars {
             visible: Cell::new(true),
@@ -119,7 +154,9 @@ pub(super) struct Ivars {
     edge: RefCell<Option<Retained<objc2_ui_kit::UIPanGestureRecognizer>>>,
     interaction: RefCell<Option<Retained<objc2_ui_kit::UIPercentDrivenInteractiveTransition>>>,
     background: Cell<Option<[u8; 4]>>,
-    headers: RefCell<HashMap<u32, crate::protocol::HeaderOptions>>,
+    headers: RefCell<HashMap<u32, (crate::protocol::HeaderOptions, bool)>>,
+    /// Opcode 56: native back gestures report event 35 instead of popping.
+    intercept: Cell<bool>,
 }
 
 define_class!(
@@ -221,6 +258,7 @@ define_class!(
 );
 
 impl NavigationView {
+    #[allow(clippy::new_ret_no_self)]
     pub(super) fn new(id: u32, mtm: MainThreadMarker) -> Retained<Self> {
         let nav = UINavigationController::new(mtm);
         nav.navigationBar().setPrefersLargeTitles(true);
@@ -235,6 +273,7 @@ impl NavigationView {
             interaction: RefCell::new(None),
             background: Cell::new(None),
             headers: RefCell::new(HashMap::new()),
+            intercept: Cell::new(false),
         });
         let view: Retained<Self> =
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
@@ -261,6 +300,18 @@ impl NavigationView {
                 let _: () = msg_send![&ivars.controller, setOverrideUserInterfaceStyle: mode];
             }
         }
+        // Stock UIKit push/pop animations, the interactive pop gesture and the
+        // bar layout mirror with the semantic attribute (3 forceLTR, 4 forceRTL).
+        let semantic: isize = if node.is_rtl() { 4 } else { 3 };
+        unsafe {
+            let controller_view = ivars.controller.view().unwrap();
+            let current: isize = msg_send![&controller_view, semanticContentAttribute];
+            if current != semantic {
+                let _: () = msg_send![&controller_view, setSemanticContentAttribute: semantic];
+                let bar = ivars.controller.navigationBar();
+                let _: () = msg_send![&bar, setSemanticContentAttribute: semantic];
+            }
+        }
         let background_changed = ivars.background.get() != Some(node.style.background);
         if background_changed {
             let appearance = UINavigationBarAppearance::new(self.mtm());
@@ -278,8 +329,12 @@ impl NavigationView {
                 .setBackgroundColor(Some(&super::color(node.style.background)));
             ivars.background.set(Some(node.style.background));
         }
+        ivars.intercept.set(node.back_intercept);
         let mut pages = ivars.pages.borrow_mut();
-        for id in &node.children {
+        for (position, id) in node.children.iter().enumerate() {
+            // Only the top page above the root swaps its back button.
+            let intercepted =
+                node.back_intercept && position > 0 && position + 1 == node.control.value as usize;
             let page = pages.entry(*id).or_insert_with(|| {
                 let controller = ScreenController::new(&views[id], self.mtm());
                 unsafe {
@@ -298,6 +353,7 @@ impl NavigationView {
                     kind: node.navigation_transition,
                     duration: node.navigation_duration as f64,
                     easing: node.navigation_easing,
+                    rtl: node.is_rtl(),
                 });
             }
             let root_scroll = model
@@ -324,7 +380,7 @@ impl NavigationView {
                 .set(model.header.visible);
             if background_changed
                 || scroll_changed
-                || ivars.headers.borrow().get(id) != Some(&model.header)
+                || ivars.headers.borrow().get(id) != Some(&(model.header.clone(), intercepted))
             {
                 let extended =
                     root_scroll.is_some() || model.header.large_title || model.header.opacity < 1.;
@@ -356,7 +412,7 @@ impl NavigationView {
                 } else {
                     UINavigationItemLargeTitleDisplayMode::Never
                 });
-                item.setHidesBackButton_animated(!model.header.back_visible, false);
+                item.setHidesBackButton_animated(!model.header.back_visible || intercepted, false);
                 item.setLeftItemsSupplementBackButton(true);
                 let actions: Vec<_> = model
                     .header
@@ -365,9 +421,11 @@ impl NavigationView {
                     .enumerate()
                     .map(|(index, title)| NativeAction::new(*id, index, title, self.mtm()))
                     .collect();
-                item.setLeftBarButtonItems(Some(&NSArray::from_retained_slice(
-                    &actions[..model.header.leading],
-                )));
+                let mut leading = actions[..model.header.leading].to_vec();
+                if intercepted && model.header.back_visible {
+                    leading.insert(0, NativeAction::back(ivars.id, self.mtm()));
+                }
+                item.setLeftBarButtonItems(Some(&NSArray::from_retained_slice(&leading)));
                 // UIKit lays right items from the trailing edge inward.
                 let right: Vec<_> = actions[model.header.leading..]
                     .iter()
@@ -375,7 +433,10 @@ impl NavigationView {
                     .cloned()
                     .collect();
                 item.setRightBarButtonItems(Some(&NSArray::from_retained_slice(&right)));
-                ivars.headers.borrow_mut().insert(*id, model.header.clone());
+                ivars
+                    .headers
+                    .borrow_mut()
+                    .insert(*id, (model.header.clone(), intercepted));
             }
         }
         pages.retain(|id, _| node.children.contains(id));

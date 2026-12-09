@@ -10,6 +10,10 @@
         android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true"
     >
+        <!-- Runner options read by the shared NativeHost.java (see the template). -->
+        <meta-data android:name="com.dotnative.edgeToEdge" android:value="true" />
+        <meta-data android:name="com.dotnative.dataDirectoryVariable" android:value="FNI_DATA_DIRECTORY" />
+        <meta-data android:name="com.dotnative.dataDirectoryName" android:value="FaliNamIgrac" />
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-3613334758684848~8673510634"
@@ -23,7 +27,7 @@
             android:name="com.dotnative.runtime.NativeHost"
             android:launchMode="singleTask"
             android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|locale|layoutDirection"
         >
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -33,8 +37,16 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="app.falinamigrac.com" android:pathPrefix="/game/" />
-        <data android:scheme="https" android:host="app.falinamigrac.com" android:pathPrefix="/home/game/" />
+                <data
+                    android:scheme="https"
+                    android:host="app.falinamigrac.com"
+                    android:pathPrefix="/game/"
+                />
+                <data
+                    android:scheme="https"
+                    android:host="app.falinamigrac.com"
+                    android:pathPrefix="/home/game/"
+                />
             </intent-filter>
         </activity>
         <activity

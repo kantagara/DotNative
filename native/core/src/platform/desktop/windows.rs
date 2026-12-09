@@ -104,6 +104,7 @@ pub(crate) fn flush(bytes: &[u8]) -> Result<()> {
                 GetClientRect(registry.host, &mut rect);
             }
             registry.renderer.sync(engine, rect.right, rect.bottom)?;
+            crate::native_controls::decline(engine.take_actions());
             if !registry.presented {
                 unsafe {
                     ShowWindow(registry.host, SW_SHOW);

@@ -35,8 +35,10 @@ public sealed class DispatcherSynchronizationContext : SynchronizationContext
         SetSynchronizationContext(this);
         try
         {
-            if (session is null) action();
-            else session.RunInContext(action);
+            if (session is null)
+                action();
+            else
+                session.RunInContext(action);
         }
         finally
         {

@@ -31,7 +31,8 @@ interactive behavior. Windows package compilation alone is not a runtime check.
 These artifacts are unsigned previews, not installers. Before attaching them to
 a public release, test the exact extracted package on its target desktop and
 retain dependency notices. A CI artifact should not silently become a production
-release. No NuGet package publication is implied by this workflow.
+release. No NuGet package publication is implied by this workflow; NuGet releases
+use the tag-driven workflow in [CI and releases](release.md).
 
 ## Remaining publication actions
 

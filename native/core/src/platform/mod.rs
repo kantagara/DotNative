@@ -18,6 +18,9 @@ mod apple_box;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple_fonts;
 
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) mod apple_locale;
+
 #[cfg(any(
     test,
     all(target_os = "windows", feature = "desktop", feature = "dev-host")

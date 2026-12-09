@@ -12,13 +12,38 @@ impl NavigationView {
             return false;
         };
         let view = self.ivars().controller.view().unwrap();
+        // In RTL the back edge is the right edge and the pan moves leftwards.
+        let sign = if self.rtl() { -1. } else { 1. };
         let velocity = pan.velocityInView(Some(&view));
         let start = pan.locationInView(Some(&view)).x - pan.translationInView(Some(&view)).x;
-        !self.ivars().transitioning.get()
-            && self.ivars().controller.viewControllers().count() > 1
+        let start = if sign < 0. {
+            view.bounds().size.width - start
+        } else {
+            start
+        };
+        let depth = self.ivars().controller.viewControllers().count();
+        let begins = !self.ivars().transitioning.get()
+            && depth > 1
             && start <= 24.
-            && velocity.x > 0.
-            && velocity.x.abs() > velocity.y.abs()
+            && velocity.x * sign > 0.
+            && velocity.x.abs() > velocity.y.abs();
+        if begins && self.ivars().intercept.get() {
+            // The top screen guards back: ask managed code, keep the page.
+            crate::events::emit(self.ivars().id, 35, depth as f32, String::new());
+            return false;
+        }
+        begins
+    }
+
+    fn rtl(&self) -> bool {
+        self.ivars()
+            .controller
+            .topViewController()
+            .and_then(|page| {
+                page.downcast_ref::<ScreenController>()
+                    .map(|screen| screen.ivars().transition.get().rtl)
+            })
+            .unwrap_or(false)
     }
 
     pub(super) fn install_gesture(&self) {
@@ -50,23 +75,29 @@ impl NavigationView {
                     .map(|screen| screen.ivars().transition.get().kind)
             })
             .unwrap_or(0);
+        // While back is intercepted UIKit's recognizers would pop natively; the
+        // bounded edge pan reports the attempt instead.
+        let intercept = self.ivars().intercept.get();
         if let Some(gesture) = nav.interactivePopGestureRecognizer() {
-            gesture.setEnabled(kind == 0);
+            gesture.setEnabled(kind == 0 && !intercept);
         }
         if nav.respondsToSelector(sel!(interactiveContentPopGestureRecognizer)) {
             if let Some(gesture) = nav.interactiveContentPopGestureRecognizer() {
-                gesture.setEnabled(kind == 0);
+                gesture.setEnabled(kind == 0 && !intercept);
             }
         }
         if let Some(gesture) = self.ivars().edge.borrow().as_ref() {
-            gesture.setEnabled(matches!(kind, 1 | 2) && nav.viewControllers().count() > 1);
+            gesture.setEnabled(
+                (intercept || matches!(kind, 1 | 2)) && nav.viewControllers().count() > 1,
+            );
         }
     }
 
     pub(super) fn handle_back_pan(&self, gesture: &UIPanGestureRecognizer) {
         let ivars = self.ivars();
         let view = ivars.controller.view().unwrap();
-        let progress = (gesture.translationInView(Some(&view)).x
+        let sign = if self.rtl() { -1. } else { 1. };
+        let progress = (sign * gesture.translationInView(Some(&view)).x
             / view.bounds().size.width.max(1.))
         .clamp(0., 1.);
         match gesture.state() {
@@ -89,7 +120,7 @@ impl NavigationView {
             | UIGestureRecognizerState::Failed => {
                 let driver = ivars.interaction.borrow().clone();
                 if let Some(driver) = driver {
-                    let velocity = gesture.velocityInView(Some(&view)).x;
+                    let velocity = sign * gesture.velocityInView(Some(&view)).x;
                     if gesture.state() == UIGestureRecognizerState::Ended
                         && (progress > 0.5 || (progress > 0.05 && velocity > 500.))
                     {

@@ -6,6 +6,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile
+      Include="../../tools/DotNative.Cli/MobilePublishProfile.cs"
+      Link="MobilePublishProfile.cs"
+    />
+    <Compile Include="../../tools/DotNative.Cli/RendererSelection.cs" Link="RendererSelection.cs" />
     <Compile Include="../../tools/DotNative.Cli/PluginExample.cs" Link="PluginExample.cs" />
     <Compile
       Include="../../tools/DotNative.Cli/DependencyRevision.cs"
@@ -14,5 +19,11 @@
     <Compile Include="../../tools/DotNative.Cli/Devices.cs" Link="Devices.cs" />
     <Compile Include="../../tools/DotNative.Cli/DesktopTarget.cs" Link="DesktopTarget.cs" />
     <Compile Include="../../tools/DotNative.Cli/PluginScaffold.cs" Link="PluginScaffold.cs" />
+    <Compile Include="../../tools/DotNative.Cli/CommandLine.cs" Link="CommandLine.cs" />
+    <Compile Include="../../tools/DotNative.Cli/CliCommands.cs" Link="CliCommands.cs" />
+    <Compile Include="../../tools/DotNative.Cli/CommandText.cs" Link="CommandText.cs" />
+    <Compile Include="../../tools/DotNative.Cli/ToolchainProbe.cs" Link="ToolchainProbe.cs" />
+    <Compile Include="../../tools/DotNative.Cli/AppleToolchain.cs" Link="AppleToolchain.cs" />
+    <Compile Include="../../tools/DotNative.Cli/Doctor.cs" Link="Doctor.cs" />
   </ItemGroup>
 </Project>
