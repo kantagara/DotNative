@@ -72,6 +72,11 @@ fn bind_thread() -> Result<()> {
     if objc2::MainThreadMarker::new().is_none() {
         return Err(Error::Tree("UIKit requires the OS main thread"));
     }
+    // Unit tests run on many harness threads, each with its own thread-local
+    // ENGINE; the process-wide owner only guards real hosts.
+    if cfg!(test) {
+        return Ok(());
+    }
     let current = std::thread::current().id();
     if *OWNER.get_or_init(|| current) != current {
         return Err(Error::Tree("engine accessed from another thread"));

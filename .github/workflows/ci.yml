@@ -172,7 +172,7 @@ jobs:
   apple-desktop:
     needs: changes
     if: needs.changes.outputs.apple == 'true'
-    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'macos-14' }}
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'macos-15' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1382,7 +1382,7 @@ impl Registry {
             }
             if changed || entry.frame != Some(*frame) {
                 let v = node.visual;
-                let transform = gtk::gsk::Transform::new()
+                let mut transform = gtk::gsk::Transform::new()
                     .translate(&gtk::graphene::Point::new(
                         frame.x + v.translate_x + frame.width / 2.,
                         frame.y + v.translate_y + frame.height / 2.,
@@ -1395,12 +1395,18 @@ impl Registry {
                             v.scale_x
                         },
                         v.scale_y,
-                    )
-                    .matrix(&gtk::graphene::Matrix::from_float(node.projection))
-                    .translate(&gtk::graphene::Point::new(
-                        -frame.width / 2.,
-                        -frame.height / 2.,
-                    ));
+                    );
+                // A matrix step is classified as an unknown (3D) transform, which
+                // the cairo renderer cannot draw and fills with its pink fallback.
+                // Only real projections pay for it.
+                if node.projection != IDENTITY_PROJECTION {
+                    transform =
+                        transform.matrix(&gtk::graphene::Matrix::from_float(node.projection));
+                }
+                let transform = transform.translate(&gtk::graphene::Point::new(
+                    -frame.width / 2.,
+                    -frame.height / 2.,
+                ));
                 if node.kind != Kind::NavigationPage || entry.frame.is_none() {
                     destination.set_child_transform(&entry.surface, Some(&transform));
                 }
@@ -2194,3 +2200,7 @@ pub fn run_preview(smoke: bool) {
         println!("PASS GTK native create, measure, layout, click, update and delete");
     }
 }
+
+const IDENTITY_PROJECTION: [f32; 16] = [
+    1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.,
+];
