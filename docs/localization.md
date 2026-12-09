@@ -74,7 +74,7 @@ preferred language the catalog supports; numbers and dates use the regional
 locale.
 
 ```csharp
-var localization = services.GetRequiredService<Localization>();
+var localization = services.GetRequiredService<LocalizationService>();
 localization.SetLanguage("sr-Latn");   // in-app language picker
 localization.SetLanguage(null);        // follow the system again
 localization.SetDirection(FlowDirection.RightToLeft); // force a direction (testing)
@@ -82,7 +82,7 @@ localization.SetDirection(FlowDirection.RightToLeft); // force a direction (test
 
 Every change re-renders the whole tree, updates `CultureInfo.CurrentCulture` /
 `CurrentUICulture` (disable with `ApplyToCurrentThread = false`) and writes the
-native base direction. `Localization` is a DI singleton and also available as
+native base direction. `LocalizationService` is a DI singleton and also available as
 `RenderHost.Localization`; mutate it on the UI thread.
 
 ## Right-to-left layout

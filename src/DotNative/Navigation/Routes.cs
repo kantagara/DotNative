@@ -42,7 +42,10 @@ public sealed class RouteDefinition
         ArgumentNullException.ThrowIfNull(pattern);
         ArgumentNullException.ThrowIfNull(screenType);
         if (!typeof(Component).IsAssignableFrom(screenType) || screenType.IsAbstract)
-            throw new ArgumentException("Routes must map to a concrete Component.", nameof(screenType));
+            throw new ArgumentException(
+                "Routes must map to a concrete Component.",
+                nameof(screenType)
+            );
         Pattern = pattern;
         ScreenType = screenType;
         Title = title;
@@ -86,7 +89,10 @@ public sealed class RouteDefinition
         {
             var part = parts[i];
             if (part.Length == 0)
-                throw new ArgumentException($"Empty segment in route '{pattern}'.", nameof(pattern));
+                throw new ArgumentException(
+                    $"Empty segment in route '{pattern}'.",
+                    nameof(pattern)
+                );
             if (part.StartsWith('{') && part.EndsWith('}'))
             {
                 var body = part[1..^1];
@@ -273,7 +279,11 @@ public sealed class RouteTable
     )
     {
         var route = new RouteDefinition(pattern, screenType, title, arguments);
-        if (_routes.Any(x => string.Equals(x.Pattern, route.Pattern, StringComparison.OrdinalIgnoreCase)))
+        if (
+            _routes.Any(x =>
+                string.Equals(x.Pattern, route.Pattern, StringComparison.OrdinalIgnoreCase)
+            )
+        )
             throw new ArgumentException($"Route '{pattern}' is already mapped.", nameof(pattern));
         _routes.Add(route);
         return this;
@@ -299,10 +309,17 @@ public sealed class RouteTable
     /// <summary>Parses an untrusted deep link into the stack it opens: every mapped
     /// ancestor path (including <c>/</c>) below the full path. Returns false for foreign
     /// schemes/hosts, malformed input or a path whose last segment is not mapped.</summary>
-    public bool TryResolveStack(string uri, [NotNullWhen(true)] out IReadOnlyList<RouteMatch>? stack)
+    public bool TryResolveStack(
+        string uri,
+        [NotNullWhen(true)] out IReadOnlyList<RouteMatch>? stack
+    )
     {
         stack = null;
-        if (string.IsNullOrWhiteSpace(uri) || uri.Length > 16384 || !TryExtractPath(uri, out var path, out var query))
+        if (
+            string.IsNullOrWhiteSpace(uri)
+            || uri.Length > 16384
+            || !TryExtractPath(uri, out var path, out var query)
+        )
             return false;
         if (!TrySplit(path, out var segments) || !TryParseQuery(query, out var values))
             return false;

@@ -26,7 +26,11 @@ internal static class NavigationCompletenessTests
         routes.Hosts.Add("example.test");
         routes
             .Map<Home>("/", "Home")
-            .Map<Product>("/product/{id:int}", "Product", match => new ProductArgs(match.Get<int>("id")))
+            .Map<Product>(
+                "/product/{id:int}",
+                "Product",
+                match => new ProductArgs(match.Get<int>("id"))
+            )
             .Map<Reviews>("/product/{id:int}/reviews")
             .Map<Named>("/product/featured")
             .Map<Named>("/user/{name}")
@@ -42,16 +46,36 @@ internal static class NavigationCompletenessTests
         Require(match.Query["tab"] == "specs" && match.Query["x"] == "a b");
         Require(match.Location == "/product/42?tab=specs&x=a%20b");
         // Literal segments beat parameters; typed parameters reject other values.
-        Require(routes.TryMatch("/product/featured", out match) && match.Route.ScreenType == typeof(Named));
+        Require(
+            routes.TryMatch("/product/featured", out match)
+                && match.Route.ScreenType == typeof(Named)
+        );
         Require(!routes.TryMatch("/product/abc", out _));
         Require(!routes.TryMatch("/product/99999999999", out _));
-        Require(routes.TryMatch("/user/J%C3%BCrgen", out match) && match.Get<string>("name") == "Jürgen");
-        Require(routes.TryMatch("/files/a/b/c.txt", out match) && match.Get<string>("path") == "a/b/c.txt");
+        Require(
+            routes.TryMatch("/user/J%C3%BCrgen", out match) && match.Get<string>("name") == "Jürgen"
+        );
+        Require(
+            routes.TryMatch("/files/a/b/c.txt", out match)
+                && match.Get<string>("path") == "a/b/c.txt"
+        );
         Require(routes.TryMatch("/PRODUCT/7/", out match) && match.Get<int>("id") == 7);
         // Decoded separators cannot address another route.
         Require(!routes.TryMatch("/user/a%2Fb", out _));
         Require(!routes.TryMatch("product/1", out _) && !routes.TryMatch("", out _));
-        foreach (var invalid in new[] { "product", "/a//b", "/{id:int", "/{x}/{x}", "/{*a}/b", "/{id:weird}", "/a?b", "/{1x}" })
+        foreach (
+            var invalid in new[]
+            {
+                "product",
+                "/a//b",
+                "/{id:int",
+                "/{x}/{x}",
+                "/{*a}/b",
+                "/{id:weird}",
+                "/a?b",
+                "/{1x}",
+            }
+        )
             Throws<ArgumentException>(() => new RouteTable().Map<Home>(invalid));
         Throws<ArgumentException>(() => Table().Map<Home>("/"));
         Throws<ArgumentException>(() => new RouteTable().Map("/x", typeof(string)));
@@ -62,40 +86,52 @@ internal static class NavigationCompletenessTests
         var routes = Table();
         Require(routes.TryResolveStack("myapp://product/42/reviews?sort=new", out var stack));
         Require(
-            stack!.Select(x => x.Location).SequenceEqual(["/", "/product/42", "/product/42/reviews?sort=new"])
+            stack!
+                .Select(x => x.Location)
+                .SequenceEqual(["/", "/product/42", "/product/42/reviews?sort=new"])
         );
         Require(routes.TryResolveStack("myapp:///product/5", out stack) && stack.Count == 2);
-        Require(routes.TryResolveStack("https://EXAMPLE.test/product/5#top", out stack) && stack[^1].Get<int>("id") == 5);
+        Require(
+            routes.TryResolveStack("https://EXAMPLE.test/product/5#top", out stack)
+                && stack[^1].Get<int>("id") == 5
+        );
         Require(routes.TryResolveStack("/product/5", out stack) && stack.Count == 2);
         // Foreign schemes/hosts, unmapped leaves and protocol-relative paths are rejected.
-        foreach (var rejected in new[]
-        {
-            "https://evil.test/product/5",
-            "other://product/5",
-            "myapp://product/5/unknown",
-            "//example.test/product/5",
-            "javascript:alert(1)",
-            "",
-            "   ",
-            "myapp://product/" + new string('1', 17000),
-        })
+        foreach (
+            var rejected in new[]
+            {
+                "https://evil.test/product/5",
+                "other://product/5",
+                "myapp://product/5/unknown",
+                "//example.test/product/5",
+                "javascript:alert(1)",
+                "",
+                "   ",
+                "myapp://product/" + new string('1', 17000),
+            }
+        )
             Require(!routes.TryResolveStack(rejected, out _));
         // Unmapped intermediate prefixes are skipped.
         Require(routes.TryResolveStack("myapp://files/a/b", out stack));
         Require(stack!.Select(x => x.Location).SequenceEqual(["/", "/files/a", "/files/a/b"]));
     }
 
-    private static (Navigator Navigator, Dispatcher Dispatcher, DispatcherSynchronizationContext Context, ServiceProvider Services) Create(
-        bool native,
-        TimeSpan? timeout = null
-    )
+    private static (
+        Navigator Navigator,
+        Dispatcher Dispatcher,
+        DispatcherSynchronizationContext Context,
+        ServiceProvider Services
+    ) Create(bool native, TimeSpan? timeout = null)
     {
         var dispatcher = new Dispatcher();
         var services = new ServiceCollection()
             .AddDotNativeNavigation()
             .AddScoped<Counter>()
             .BuildServiceProvider();
-        var navigator = new Navigator(services.GetRequiredService<IServiceScopeFactory>(), dispatcher)
+        var navigator = new Navigator(
+            services.GetRequiredService<IServiceScopeFactory>(),
+            dispatcher
+        )
         {
             NativePresentation = native,
             NativeModalConfirmation = native,
@@ -116,7 +152,10 @@ internal static class NavigationCompletenessTests
     {
         var (navigator, dispatcher, context, services) = Create(native: false);
         Pump(Run(context, () => navigator.PushAsync<Home>()), dispatcher);
-        var result = Run(context, () => navigator.PushAsync<Product, string>(new ProductArgs(7), "P"));
+        var result = Run(
+            context,
+            () => navigator.PushAsync<Product, string>(new ProductArgs(7), "P")
+        );
         var product = (Product)navigator.Current!;
         Require(product.Args.Id == 7 && product.Route.GetArguments<ProductArgs>().Id == 7);
         Require(product.Route.Location is null && !result.IsCompleted);
@@ -124,7 +163,10 @@ internal static class NavigationCompletenessTests
         Pump(result, dispatcher);
         Require(result.Result == "bought" && product.Disposed);
         // Pop without a value, and a mismatched result type.
-        var cancelled = Run(context, () => navigator.PushAsync<Product, string>(new ProductArgs(8)));
+        var cancelled = Run(
+            context,
+            () => navigator.PushAsync<Product, string>(new ProductArgs(8))
+        );
         Pump(Run(context, () => navigator.PopAsync()), dispatcher);
         Pump(cancelled, dispatcher);
         Require(cancelled.Result is null);
@@ -148,20 +190,31 @@ internal static class NavigationCompletenessTests
         var product = (Product)navigator.Current!;
         Require(product.Args.Id == 12 && product.Route.Match!.Query["ref"] == "mail");
         Require(navigator.SaveState().SequenceEqual(["/", "/product/12?ref=mail"]));
-        Throws<ArgumentException>(() => Run(context, () => navigator.PushRouteAsync("/missing")).GetAwaiter().GetResult());
+        Throws<ArgumentException>(() =>
+            Run(context, () => navigator.PushRouteAsync("/missing")).GetAwaiter().GetResult()
+        );
         // A deep link replaces the stack; replaced screens complete with default.
         Require(Run(context, () => navigator.OpenUriAsync("myapp://product/5/reviews")).Result);
         dispatcher.Drain();
         Pump(routed, dispatcher);
         Require(!routed.Result && product.Disposed && navigator.Count == 3);
-        Require(navigator.Current is Reviews && navigator.SaveState().SequenceEqual(["/", "/product/5", "/product/5/reviews"]));
-        Require(!Run(context, () => navigator.OpenUriAsync("myapp://nowhere")).Result && navigator.Count == 3);
+        Require(
+            navigator.Current is Reviews
+                && navigator.SaveState().SequenceEqual(["/", "/product/5", "/product/5/reviews"])
+        );
+        Require(
+            !Run(context, () => navigator.OpenUriAsync("myapp://nowhere")).Result
+                && navigator.Count == 3
+        );
         // Typed pushes are not restorable and end the saved prefix.
         Pump(Run(context, () => navigator.PushAsync<Named>()), dispatcher);
         Require(navigator.SaveState().Count == 3);
         Require(Run(context, () => navigator.RestoreAsync(["/", "/product/77"])).Result);
         Require(navigator.Count == 2 && ((Product)navigator.Current!).Args.Id == 77);
-        Require(!Run(context, () => navigator.RestoreAsync(["/", "/gone"])).Result && navigator.Count == 2);
+        Require(
+            !Run(context, () => navigator.RestoreAsync(["/", "/gone"])).Result
+                && navigator.Count == 2
+        );
         Pump(Run(context, () => navigator.DisposeAsync().AsTask()), dispatcher);
         services.Dispose();
     }
@@ -180,7 +233,13 @@ internal static class NavigationCompletenessTests
                 {
                     options.HandleDeepLinks = true;
                     options.Routes.Schemes.Add("myapp");
-                    options.Routes.Map<Home>("/").Map<Product>("/product/{id:int}", null, m => new ProductArgs(m.Get<int>("id")));
+                    options
+                        .Routes.Map<Home>("/")
+                        .Map<Product>(
+                            "/product/{id:int}",
+                            null,
+                            m => new ProductArgs(m.Get<int>("id"))
+                        );
                 });
                 builder.Services.AddScoped<Counter>();
                 var app = builder.Build();
@@ -231,11 +290,16 @@ internal static class NavigationCompletenessTests
             SelectedDetent = 1,
             DetentChanged = index => detent = index == 2,
         };
-        var result = Run(context, () => navigator.PresentAsync<Product, string>(options, new ProductArgs(4)));
+        var result = Run(
+            context,
+            () => navigator.PresentAsync<Product, string>(options, new ProductArgs(4))
+        );
         var host = ModalNode(navigator);
         Require(host.Presented && host.Options.Detents.Count == 3 && navigator.ModalCount == 1);
         // Navigation is busy until the platform confirms the presentation.
-        Throws<InvalidOperationException>(() => Run(context, () => navigator.PushAsync<Named>()).GetAwaiter().GetResult());
+        Throws<InvalidOperationException>(() =>
+            Run(context, () => navigator.PushAsync<Named>()).GetAwaiter().GetResult()
+        );
         context.Run(() => host.Event(NativeEventKind.ModalPresented, 0));
         dispatcher.Drain();
         context.Run(() => ModalNode(navigator).Event(NativeEventKind.ModalDetentChanged, 2));
@@ -249,9 +313,20 @@ internal static class NavigationCompletenessTests
         context.Run(() => ModalNode(navigator).Event(NativeEventKind.ModalDismissed, 0));
         Pump(dismiss, dispatcher);
         Pump(result, dispatcher);
-        Require(dismiss.Result && result.Result == "saved" && modal.Disposed && navigator.ModalCount == 0);
+        Require(
+            dismiss.Result
+                && result.Result == "saved"
+                && modal.Disposed
+                && navigator.ModalCount == 0
+        );
         // An interactive dismissal completes with default.
-        var swiped = Run(context, () => navigator.PresentAsync<Named, string>(new ModalOptions { Style = ModalPresentationStyle.FullScreen }));
+        var swiped = Run(
+            context,
+            () =>
+                navigator.PresentAsync<Named, string>(
+                    new ModalOptions { Style = ModalPresentationStyle.FullScreen }
+                )
+        );
         context.Run(() => ModalNode(navigator).Event(NativeEventKind.ModalPresented, 0));
         dispatcher.Drain();
         context.Run(() => ModalNode(navigator).Event(NativeEventKind.ModalDismissed, 0));
@@ -260,14 +335,20 @@ internal static class NavigationCompletenessTests
         // Guarded dismissal: refused, then accepted.
         bool allow = false;
         int asked = 0;
-        var guarded = Run(context, () => navigator.PresentAsync<Named, string>(new ModalOptions
-        {
-            CanDismiss = () =>
-            {
-                asked++;
-                return ValueTask.FromResult(allow);
-            },
-        }));
+        var guarded = Run(
+            context,
+            () =>
+                navigator.PresentAsync<Named, string>(
+                    new ModalOptions
+                    {
+                        CanDismiss = () =>
+                        {
+                            asked++;
+                            return ValueTask.FromResult(allow);
+                        },
+                    }
+                )
+        );
         Require(ModalNode(navigator).Options.CanDismiss is not null);
         context.Run(() => ModalNode(navigator).Event(NativeEventKind.ModalPresented, 0));
         dispatcher.Drain();
@@ -289,15 +370,24 @@ internal static class NavigationCompletenessTests
         Pump(open, dispatcher);
         Require(open.Result is null);
         Throws<ArgumentOutOfRangeException>(() => new ModalOptions { Detents = [] }.Validate());
-        Throws<ArgumentOutOfRangeException>(() => new ModalOptions { SelectedDetent = 1 }.Validate());
-        Throws<ArgumentOutOfRangeException>(() => new ModalOptions { Detents = [SheetDetent.Fixed(-1)] }.Validate());
-        Throws<ArgumentOutOfRangeException>(() => new ModalOptions { Detents = [new SheetDetent(SheetDetentKind.Medium, 3)] }.Validate());
+        Throws<ArgumentOutOfRangeException>(() =>
+            new ModalOptions { SelectedDetent = 1 }.Validate()
+        );
+        Throws<ArgumentOutOfRangeException>(() =>
+            new ModalOptions { Detents = [SheetDetent.Fixed(-1)] }.Validate()
+        );
+        Throws<ArgumentOutOfRangeException>(() =>
+            new ModalOptions { Detents = [new SheetDetent(SheetDetentKind.Medium, 3)] }.Validate()
+        );
         services.Dispose();
     }
 
     private static void ModalConfirmationTimeout()
     {
-        var (navigator, dispatcher, context, services) = Create(native: true, TimeSpan.FromMilliseconds(30));
+        var (navigator, dispatcher, context, services) = Create(
+            native: true,
+            TimeSpan.FromMilliseconds(30)
+        );
         Pump(Run(context, () => navigator.PushAsync<Home>()), dispatcher);
         var result = Run(context, () => navigator.PresentAsync<Named, int>());
         // Neither presentation nor dismissal is ever confirmed by the platform.
@@ -318,9 +408,16 @@ internal static class NavigationCompletenessTests
     {
         var (navigator, dispatcher, context, services) = Create(native: false);
         Pump(Run(context, () => navigator.PushAsync<Home>()), dispatcher);
-        var result = Run(context, () => navigator.PresentAsync<Named, string>(new ModalOptions { Detents = [SheetDetent.Medium] }));
+        var result = Run(
+            context,
+            () =>
+                navigator.PresentAsync<Named, string>(
+                    new ModalOptions { Detents = [SheetDetent.Medium] }
+                )
+        );
         // Without native presentation there is no confirmation round trip.
-        var tree = (VStack)navigator.BuildPresentation(new BuildContext(new BuildContext.Lifetime()));
+        var tree = (VStack)
+            navigator.BuildPresentation(new BuildContext(new BuildContext.Lifetime()));
         Require(tree.Children.Count == 2 && navigator.ModalCount == 1);
         Pump(Run(context, () => navigator.MaybeDismissAsync()), dispatcher);
         Pump(result, dispatcher);
@@ -333,7 +430,8 @@ internal static class NavigationCompletenessTests
     {
         var (navigator, dispatcher, context, services) = Create(native: true);
         NativeNavigationNode Presentation() =>
-            (NativeNavigationNode)navigator.BuildPresentation(new BuildContext(new BuildContext.Lifetime()));
+            (NativeNavigationNode)
+                navigator.BuildPresentation(new BuildContext(new BuildContext.Lifetime()));
         Pump(Run(context, () => navigator.PushAsync<Guarded>()), dispatcher);
         // The root screen never intercepts the platform's own back behavior.
         Require(!Presentation().InterceptBack);
@@ -384,7 +482,9 @@ internal static class NavigationCompletenessTests
         Require(!ReferenceEquals(before, after) && before.Disposed && !after.Disposed);
         Require(after.Args.Id == 99 && after.Route.GetArguments<ProductArgs>().Id == 99);
         // Scoped services (and their state) survive; the pending result is unaffected.
-        Require(ReferenceEquals(before.Data, after.Data) && !result.IsCompleted && navigator.Count == 2);
+        Require(
+            ReferenceEquals(before.Data, after.Data) && !result.IsCompleted && navigator.Count == 2
+        );
         // Unrelated updates leave screens alone.
         context.Run(() => navigator.ReloadScreens([typeof(string)]));
         Require(ReferenceEquals(after, navigator.Current));
@@ -425,13 +525,19 @@ internal static class NavigationCompletenessTests
         Require(nav.Value.BackInterception);
         session.Host.DispatchInput(nav.Key, NativeEventKind.NavigationShown, 2, "");
         Pump(push, dispatcher);
-        var sheet = Run(context, () => navigator!.PresentAsync<Named, string>(new ModalOptions
-        {
-            Detents = [SheetDetent.Medium, SheetDetent.Fixed(300)],
-            SelectedDetent = 1,
-            DismissOnDrag = false,
-            CanDismiss = () => ValueTask.FromResult(true),
-        }));
+        var sheet = Run(
+            context,
+            () =>
+                navigator!.PresentAsync<Named, string>(
+                    new ModalOptions
+                    {
+                        Detents = [SheetDetent.Medium, SheetDetent.Fixed(300)],
+                        SelectedDetent = 1,
+                        DismissOnDrag = false,
+                        CanDismiss = () => ValueTask.FromResult(true),
+                    }
+                )
+        );
         dispatcher.Drain();
         var modal = native.Nodes.Single(x => x.Value.Kind == 17);
         var bytes = modal.Value.Modal;
@@ -455,7 +561,9 @@ internal static class NavigationCompletenessTests
         Require(sheet.Result == "done" && !native.Nodes.ContainsKey(modal.Key));
         // Wire writer validates before touching the buffer.
         var buffer = new CommandBuffer();
-        Throws<ArgumentOutOfRangeException>(() => buffer.SetModal(1, new ModalOptions { Detents = [] }, true));
+        Throws<ArgumentOutOfRangeException>(() =>
+            buffer.SetModal(1, new ModalOptions { Detents = [] }, true)
+        );
         Require(buffer.IsEmpty);
         Pump(session.DisposeAsync().AsTask(), dispatcher);
     }
@@ -505,7 +613,9 @@ internal static class NavigationCompletenessTests
         public override Element Build() => new Text("Home");
     }
 
-    public sealed class Product(ProductArgs args, RouteContext route, Counter data) : Component, IDisposable
+    public sealed class Product(ProductArgs args, RouteContext route, Counter data)
+        : Component,
+            IDisposable
     {
         public ProductArgs Args { get; } = args;
         public RouteContext Route { get; } = route;

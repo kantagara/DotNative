@@ -37,7 +37,8 @@
     <InvariantGlobalization
       Condition="'$(InvariantGlobalization)' == '' and ($(RuntimeIdentifier.StartsWith('ios')) or $(RuntimeIdentifier.StartsWith('osx')) or $(RuntimeIdentifier.StartsWith('maccatalyst')))"
       >false</InvariantGlobalization>
-    <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
+    <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''"
+      >true</InvariantGlobalization>
     <EventSourceSupport>false</EventSourceSupport>
     <AppleMinOSVersion>16.0</AppleMinOSVersion>
     <RunCommand>bash</RunCommand>

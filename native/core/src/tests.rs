@@ -240,6 +240,36 @@ fn input_is_owned_after_flush() {
     bytes.fill(0);
     assert_eq!(&*e.node(2).unwrap().text, "é\0🙂");
 }
+/// The C ABI binds the engine to the first thread that calls it (process-wide),
+/// while the test harness runs each test on its own thread. Every test that
+/// goes through the exported functions runs on this one shared thread.
+fn on_ffi_thread<R: Send + 'static>(test: impl FnOnce() -> R + Send + 'static) -> R {
+    type Job = Box<dyn FnOnce() + Send>;
+    static WORKER: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Job>>> =
+        std::sync::OnceLock::new();
+    let worker = WORKER.get_or_init(|| {
+        let (send, receive) = std::sync::mpsc::channel::<Job>();
+        std::thread::spawn(move || {
+            for job in receive {
+                job();
+            }
+        });
+        std::sync::Mutex::new(send)
+    });
+    let (done, result) = std::sync::mpsc::channel();
+    worker
+        .lock()
+        .unwrap()
+        .send(Box::new(move || {
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(test));
+            let _ = done.send(outcome);
+        }))
+        .unwrap();
+    match result.recv().unwrap() {
+        Ok(value) => value,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
 #[test]
 // Native platforms require an OS main-loop host; their FFI path is covered by
 // the native runner smoke tests rather than this headless fixture.
@@ -250,35 +280,39 @@ fn input_is_owned_after_flush() {
     all(feature = "desktop", any(target_os = "linux", target_os = "windows"))
 )))]
 fn ffi_valid_container_batch() {
-    let b = Batch::default()
-        .viewport(200., 300.)
-        .create(1, 1)
-        .padding(1, 10.)
-        .root(1)
-        .bytes();
-    unsafe {
-        flush_commands(b.as_ptr(), b.len());
-    }
-    ENGINE.with(|slot| {
-        assert_eq!(
-            slot.borrow().as_ref().unwrap().frame(1).unwrap().width,
-            200.
-        )
+    on_ffi_thread(|| {
+        let b = Batch::default()
+            .viewport(200., 300.)
+            .create(1, 1)
+            .padding(1, 10.)
+            .root(1)
+            .bytes();
+        unsafe {
+            flush_commands(b.as_ptr(), b.len());
+        }
+        ENGINE.with(|slot| {
+            assert_eq!(
+                slot.borrow().as_ref().unwrap().frame(1).unwrap().width,
+                200.
+            )
+        });
     });
 }
 #[test]
 fn status_flush_reports_rejection_without_aborting() {
-    let status = unsafe { crate::dotnative_flush(std::ptr::null(), 16) };
-    assert_eq!(status, crate::FLUSH_REJECTED);
-    let length = unsafe { crate::dotnative_last_error(std::ptr::null_mut(), 0) };
-    let mut message = vec![0u8; length];
-    assert_eq!(
-        unsafe { crate::dotnative_last_error(message.as_mut_ptr(), message.len()) },
-        length
-    );
-    assert!(String::from_utf8(message)
-        .unwrap()
-        .contains("invalid buffer"));
+    on_ffi_thread(|| {
+        let status = unsafe { crate::dotnative_flush(std::ptr::null(), 16) };
+        assert_eq!(status, crate::FLUSH_REJECTED);
+        let length = unsafe { crate::dotnative_last_error(std::ptr::null_mut(), 0) };
+        let mut message = vec![0u8; length];
+        assert_eq!(
+            unsafe { crate::dotnative_last_error(message.as_mut_ptr(), message.len()) },
+            length
+        );
+        assert!(String::from_utf8(message)
+            .unwrap()
+            .contains("invalid buffer"));
+    });
 }
 #[test]
 #[cfg(not(any(
@@ -288,15 +322,17 @@ fn status_flush_reports_rejection_without_aborting() {
     all(feature = "desktop", any(target_os = "linux", target_os = "windows"))
 )))]
 fn status_flush_commits_valid_batch() {
-    let valid = Batch::default()
-        .viewport(50., 50.)
-        .create(1, 1)
-        .root(1)
-        .bytes();
-    assert_eq!(
-        unsafe { crate::dotnative_flush(valid.as_ptr(), valid.len()) },
-        crate::FLUSH_OK
-    );
+    on_ffi_thread(|| {
+        let valid = Batch::default()
+            .viewport(50., 50.)
+            .create(1, 1)
+            .root(1)
+            .bytes();
+        assert_eq!(
+            unsafe { crate::dotnative_flush(valid.as_ptr(), valid.len()) },
+            crate::FLUSH_OK
+        );
+    });
 }
 #[test]
 fn ffi_rejects_invalid_input_in_subprocess() {

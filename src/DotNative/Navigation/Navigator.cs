@@ -122,8 +122,7 @@ public sealed class Navigator(
         ).Snapshot(entry.Title);
 
     private static Func<ValueTask<bool>>? Guard(Entry entry) =>
-        entry.Options?.PopGuard
-        ?? (entry.Screen is IPopGuard guard ? guard.CanPopAsync : null);
+        entry.Options?.PopGuard ?? (entry.Screen is IPopGuard guard ? guard.CanPopAsync : null);
 
     private bool Busy => _changing || _nativeInteraction || _guarding;
 
@@ -169,7 +168,9 @@ public sealed class Navigator(
                                     : Options(entry, context),
                                 // Modal hosts belong to the root page, which every
                                 // stack change except a reset keeps mounted.
-                                index == 0 ? BuildModalHosts(context) : null
+                                index == 0
+                                    ? BuildModalHosts(context)
+                                    : null
                             )
                             {
                                 Key = entry.Key,
@@ -244,8 +245,10 @@ public sealed class Navigator(
             );
             header = new HStack(actions.ToArray()).Padding(8).Spacing(8);
         }
-        return new VStack(header, new FillNavigationContent(entry.Screen, entry.Key))
-            .BackgroundColor(Theme.Of(context).Background);
+        return new VStack(
+            header,
+            new FillNavigationContent(entry.Screen, entry.Key)
+        ).BackgroundColor(Theme.Of(context).Background);
     }
 
     private Element[] BuildModalHosts(BuildContext context) =>
@@ -767,7 +770,13 @@ public sealed class Navigator(
             {
                 _guarding = false;
             }
-            if (!allowed || _disposed || Busy || _modals.Count == 0 || !ReferenceEquals(_modals[^1], top))
+            if (
+                !allowed
+                || _disposed
+                || Busy
+                || _modals.Count == 0
+                || !ReferenceEquals(_modals[^1], top)
+            )
             {
                 RunDeferred();
                 return false;
@@ -827,7 +836,10 @@ public sealed class Navigator(
                     )
                     {
                         // Keep the user's detent on later option updates.
-                        modal.Modal = options with { SelectedDetent = (int)value };
+                        modal.Modal = options with
+                        {
+                            SelectedDetent = (int)value,
+                        };
                         options.DetentChanged?.Invoke((int)value);
                     }
                     break;
@@ -860,7 +872,8 @@ public sealed class Navigator(
     public IReadOnlyList<string> SaveState()
     {
         TrackRead();
-        return _entries.TakeWhile(entry => entry.Route is not null)
+        return _entries
+            .TakeWhile(entry => entry.Route is not null)
             .Select(entry => entry.Route!.Location)
             .ToArray();
     }
@@ -956,7 +969,10 @@ public sealed class Navigator(
     {
         ArgumentNullException.ThrowIfNull(activations);
         if (activations is not ApplicationActivations source)
-            throw new ArgumentException("Use the application's activation service.", nameof(activations));
+            throw new ArgumentException(
+                "Use the application's activation service.",
+                nameof(activations)
+            );
         bool Intercept(ApplicationActivation activation)
         {
             if (
@@ -1047,7 +1063,9 @@ public sealed class Navigator(
             }
             catch (Exception error)
             {
-                Console.Error.WriteLine($"DotNative: keeping {type.Name} after reload: {error.Message}");
+                Console.Error.WriteLine(
+                    $"DotNative: keeping {type.Name} after reload: {error.Message}"
+                );
                 continue;
             }
             var previous = entry.Screen;
@@ -1214,7 +1232,9 @@ public static class NavigationServices
         var options = new NavigationOptions();
         configure(options);
         services.TryAddScoped<RouteContextHolder>();
-        services.TryAddScoped(provider => provider.GetRequiredService<RouteContextHolder>().Context);
+        services.TryAddScoped(provider =>
+            provider.GetRequiredService<RouteContextHolder>().Context
+        );
         services.TryAddSingleton(options.Routes);
         services.TryAddSingleton<Navigator>(provider =>
         {

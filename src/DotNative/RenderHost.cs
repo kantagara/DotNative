@@ -899,8 +899,7 @@ public sealed partial class RenderHost : IDisposable
             _buffer.SetNavigationTransition(id, navigation.TransitionOptions);
         if (
             node is NativeNavigationNode intercepting
-            && intercepting.InterceptBack
-                != ((old as NativeNavigationNode)?.InterceptBack ?? false)
+            && intercepting.InterceptBack != ((old as NativeNavigationNode)?.InterceptBack ?? false)
         )
             _buffer.SetBackInterception(id, intercepting.InterceptBack);
         if (

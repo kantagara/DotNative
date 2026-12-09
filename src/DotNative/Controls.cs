@@ -301,6 +301,7 @@ public enum NativeEventKind : uint
 
     /// <summary>Dialog request ID; value -2 presented, -1 dismissed, otherwise the button index.</summary>
     DialogResult = 55,
+
     /// <summary>Node ID 0. Text: newline-separated BCP-47 tags (formatting locale, then preferred languages); value: 1 LTR, 2 RTL.</summary>
     LocaleChanged = 56,
 }

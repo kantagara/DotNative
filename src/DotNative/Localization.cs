@@ -673,7 +673,7 @@ public sealed class LocaleScope(string languageTag, Element child) : Component
 /// <see cref="SetLanguage"/> selects a language. Mutate on the UI thread; every change
 /// re-renders the application and updates the global layout direction.
 /// </summary>
-public sealed class Localization
+public sealed class LocalizationService
 {
     private StringCatalog _strings = StringCatalog.Empty;
     private SystemLocale _system = SystemLocale.FromCurrentCulture();
@@ -681,7 +681,7 @@ public sealed class Localization
     private string? _language;
     private FlowDirection _direction = FlowDirection.Inherit;
 
-    public Localization() => Current = Resolve();
+    public LocalizationService() => Current = Resolve();
 
     /// <summary>Raised after <see cref="Current"/> changed.</summary>
     public event Action<Localizer>? Changed;
@@ -794,9 +794,9 @@ public static class LocalizationExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(strings);
         var localization = services
-            .Where(d => d.ServiceType == typeof(Localization))
+            .Where(d => d.ServiceType == typeof(LocalizationService))
             .Select(d => d.ImplementationInstance)
-            .OfType<Localization>()
+            .OfType<LocalizationService>()
             .LastOrDefault();
         if (localization is null)
             throw new InvalidOperationException(

@@ -83,10 +83,7 @@ var tests = new (string Name, Action Run)[]
         LocalizationTests.Run
     ),
     ("Navigation headers, reactive options and native actions", HeaderTests.Run),
-    (
-        "Routes, typed results, deep links, modals and back guards",
-        NavigationCompletenessTests.Run
-    ),
+    ("Routes, typed results, deep links, modals and back guards", NavigationCompletenessTests.Run),
     ("Nested scroll policy updates", ScrollPolicyTests.Run),
     (
         "Incremental row extents, fractional boundaries and allocation-free updates",
@@ -585,7 +582,9 @@ sealed class NativeModel : ICommandTransport
     public void Flush(ReadOnlySpan<byte> commands)
     {
         Require(commands[..4].SequenceEqual("DNTV"u8));
-        Require(BinaryPrimitives.ReadUInt16LittleEndian(commands[4..]) == CommandBuffer.ProtocolVersion);
+        Require(
+            BinaryPrimitives.ReadUInt16LittleEndian(commands[4..]) == CommandBuffer.ProtocolVersion
+        );
         Require(BinaryPrimitives.ReadUInt16LittleEndian(commands[6..]) == 16);
         Require(U32(commands[8..]) == commands.Length);
         uint count = U32(commands[12..]);

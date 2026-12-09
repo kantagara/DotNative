@@ -99,7 +99,11 @@ internal static class LocalizationTests
             )
             .Build();
         Require(catalog.Languages.Count == 4, "four tables");
-        var localization = new Localization { ApplyToCurrentThread = false, Strings = catalog };
+        var localization = new LocalizationService
+        {
+            ApplyToCurrentThread = false,
+            Strings = catalog,
+        };
         localization.ReportSystemLocale(
             new SystemLocale("sr-Latn-RS", ["sr-Latn-RS", "en"], FlowDirection.LeftToRight)
         );
@@ -223,7 +227,11 @@ internal static class LocalizationTests
             dispatcher,
             native
         );
-        var localization = new Localization { ApplyToCurrentThread = false, Strings = catalog };
+        var localization = new LocalizationService
+        {
+            ApplyToCurrentThread = false,
+            Strings = catalog,
+        };
         localization.ReportSystemLocale(
             new SystemLocale("en-US", ["en-US"], FlowDirection.LeftToRight)
         );
@@ -283,7 +291,11 @@ internal static class LocalizationTests
             dispatcher,
             native2
         );
-        scoped.Localization = new Localization { ApplyToCurrentThread = false, Strings = catalog };
+        scoped.Localization = new LocalizationService
+        {
+            ApplyToCurrentThread = false,
+            Strings = catalog,
+        };
         scoped.RenderNow();
         Require(native2.Find("الرسائل") != 0, "LocaleScope overrides the language");
     }

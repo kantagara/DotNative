@@ -151,7 +151,16 @@ static void VerifyProject(XElement actual, XElement expected, XElement[] additio
 static void VerifySharedAndroidRunner(DirectoryInfo repo)
 {
     var relative = Path.Combine(
-        "Platform", "Android", "app", "src", "main", "java", "com", "dotnative", "runtime", "NativeHost.java"
+        "Platform",
+        "Android",
+        "app",
+        "src",
+        "main",
+        "java",
+        "com",
+        "dotnative",
+        "runtime",
+        "NativeHost.java"
     );
     var template = Path.Combine(repo.FullName, "templates", "DotNative.App", relative);
     var expected = File.ReadAllBytes(template);
@@ -170,7 +179,9 @@ static void VerifySharedAndroidRunner(DirectoryInfo repo)
             copies.Add(candidate);
     }
     if (copies.Count == 0)
-        throw new InvalidDataException("No Android runner copies found; drift check is not scanning the repository.");
+        throw new InvalidDataException(
+            "No Android runner copies found; drift check is not scanning the repository."
+        );
     var drifted = copies
         .Where(copy => !File.ReadAllBytes(copy).AsSpan().SequenceEqual(expected))
         .Select(copy => Path.GetRelativePath(repo.FullName, copy))
@@ -182,7 +193,9 @@ static void VerifySharedAndroidRunner(DirectoryInfo repo)
                 + "; copy the template over: "
                 + string.Join(", ", drifted)
         );
-    Console.WriteLine($"PASS Android runner: {copies.Count} NativeHost.java copies match the template.");
+    Console.WriteLine(
+        $"PASS Android runner: {copies.Count} NativeHost.java copies match the template."
+    );
 }
 
 static void MustReject(Action check)

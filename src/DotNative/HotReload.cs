@@ -10,7 +10,10 @@ public static class HotReload
 {
     private static readonly object Gate = new();
     private static readonly List<WeakReference<RenderHost>> Hosts = [];
-    private static readonly List<(WeakReference<Navigator> Navigator, IUiDispatcher Dispatcher)> Navigators = [];
+    private static readonly List<(
+        WeakReference<Navigator> Navigator,
+        IUiDispatcher Dispatcher
+    )> Navigators = [];
 
     internal static void Register(Navigator navigator, IUiDispatcher dispatcher)
     {
@@ -51,7 +54,9 @@ public static class HotReload
         lock (Gate)
         {
             navigators = Navigators
-                .Select(x => (Navigator: x.Navigator.TryGetTarget(out var n) ? n : null, x.Dispatcher))
+                .Select(x =>
+                    (Navigator: x.Navigator.TryGetTarget(out var n) ? n : null, x.Dispatcher)
+                )
                 .Where(x => x.Navigator is not null)
                 .Select(x => (x.Navigator!, x.Dispatcher))
                 .ToArray();

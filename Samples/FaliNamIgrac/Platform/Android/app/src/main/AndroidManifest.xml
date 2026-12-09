@@ -12,7 +12,10 @@
     >
         <!-- Runner options read by the shared NativeHost.java (see the template). -->
         <meta-data android:name="com.dotnative.edgeToEdge" android:value="true" />
-        <meta-data android:name="com.dotnative.dataDirectoryVariable" android:value="FNI_DATA_DIRECTORY" />
+        <meta-data
+            android:name="com.dotnative.dataDirectoryVariable"
+            android:value="FNI_DATA_DIRECTORY"
+        />
         <meta-data android:name="com.dotnative.dataDirectoryName" android:value="FaliNamIgrac" />
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"

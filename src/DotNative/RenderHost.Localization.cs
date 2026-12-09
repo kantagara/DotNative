@@ -2,7 +2,7 @@ namespace DotNative;
 
 public sealed partial class RenderHost
 {
-    private Localization? _localization;
+    private LocalizationService? _localization;
 
     // Native starts left-to-right; the committed value is what native has applied.
     private FlowDirection _layoutDirection = FlowDirection.LeftToRight;
@@ -12,9 +12,9 @@ public sealed partial class RenderHost
     /// Application localization. Changes re-render the whole tree and update the
     /// native base layout direction. Platform locale reports (event 56) update it.
     /// </summary>
-    public Localization Localization
+    public LocalizationService Localization
     {
-        get => _localization ?? Attach(new Localization());
+        get => _localization ?? Attach(new LocalizationService());
         set
         {
             ArgumentNullException.ThrowIfNull(value);
@@ -27,7 +27,7 @@ public sealed partial class RenderHost
     }
 
     // Attaching the default lazily during the first build must not force a rebuild.
-    private Localization Attach(Localization value)
+    private LocalizationService Attach(LocalizationService value)
     {
         if (_localization is not null)
         {

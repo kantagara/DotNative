@@ -30,7 +30,7 @@ public sealed class DotNativeApplicationBuilder
         Services.AddSingleton<IApplicationLifecycle>(
             Hosting.ApplicationSession.CurrentLifecycle ?? new ApplicationLifecycle()
         );
-        Services.AddSingleton(new Localization());
+        Services.AddSingleton(new LocalizationService());
         Services.AddSingleton<AccessibilityService>();
         Services.AddSingleton<IAccessibilityService>(p =>
             p.GetRequiredService<AccessibilityService>()
@@ -120,7 +120,7 @@ public sealed class DotNativeApplication : IDisposable, IAsyncDisposable
             session.Transport
         );
         Host.ActivationReceived = Services.GetRequiredService<ApplicationActivations>().Publish;
-        Host.Localization = Services.GetRequiredService<Localization>();
+        Host.Localization = Services.GetRequiredService<LocalizationService>();
         Services.GetRequiredService<AccessibilityService>().Host = Host;
         Host.SetSystemAccessibility(session.Accessibility);
         Host.SetViewport(session.Width, session.Height);

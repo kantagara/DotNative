@@ -35,7 +35,7 @@ pub(super) fn map_role(role: u8) -> Option<AccessibleRole> {
 /// the role so AT-SPI sees it; later updates cannot change the role.
 pub(super) fn widget_with_role<T>(role: u8) -> T
 where
-    T: gtk::glib::IsA<gtk::glib::Object> + gtk::glib::object::IsClass,
+    T: gtk::glib::object::IsA<gtk::glib::Object> + gtk::glib::object::IsClass,
 {
     let mut builder = gtk::glib::Object::builder::<T>();
     if let Some(role) = map_role(role) {
