@@ -15,11 +15,22 @@
 
 ## Version
 
-`Directory.Build.props` (`VersionPrefix` + `VersionSuffix`) is the only package
-version. To bump it, edit those two properties, then run
-`python3 scripts/check-versions.py --write` to update the copies MSBuild cannot
-evaluate (template and sample `DotNative.App` references, the CLI plugin
-scaffold, install snippets). CI fails on drift.
+Releases are versioned by the release workflow: it reads the latest `v*` tag,
+computes the next SemVer version (`scripts/next-version.py`) and, once the
+packages are on nuget.org, commits the bump to `main` and tags it. Between
+releases `Directory.Build.props` (`VersionPrefix` + `VersionSuffix`) holds the
+last released version; `python3 scripts/check-versions.py --set <version>`
+updates it and the copies MSBuild cannot evaluate (template and sample
+`DotNative.App` references, the CLI plugin scaffold, install snippets). CI
+fails on drift.
+
+| Latest tag | bump | pre | Next |
+| --- | --- | --- | --- |
+| `v0.1.0-beta.1` | prerelease | beta | `0.1.0-beta.2` |
+| `v0.1.0-beta.4` | prerelease | rc | `0.1.0-rc.1` |
+| `v0.1.0-rc.2` | release | – | `0.1.0` |
+| `v0.1.0` | prerelease | beta | `0.1.1-beta.1` |
+| `v0.1.0-beta.2` | minor | beta | `0.2.0-beta.1` |
 
 ## Workflows
 
@@ -28,16 +39,16 @@ scaffold, install snippets). CI fails on drift.
 | `ci.yml` | PR, push to `main`, manual | Linux core checks, FaliNamIgrac suites, NuGet audit and cargo-deny; macOS, iOS Simulator, Android, Windows and GTK jobs only when their paths change. `ci-passed` is the single required check. |
 | `publication.yml` | PR, push to `main`, manual | gitleaks (pinned, checksum-verified) over history and tracked files. |
 | `supply-chain.yml` | weekly, manual | NuGet audit and cargo-deny against `main` for newly published advisories. |
-| `release.yml` | tag `v*`, manual (dry run) | Builds, packs, verifies, attests and (tag only, after approval) publishes. |
+| `release.yml` | manual | Computes the next version, builds, packs, verifies, attests, publishes (after approval), tags and creates the GitHub Release. `publish: false` is a dry run. |
 | `desktop.yml`, `preview.yml` | manual | Experimental desktop journeys and downloadable preview archives. |
 
 All third-party actions are pinned to full commit SHAs; Dependabot updates them.
 
 ## Cutting a release
 
-1. Bump the version as above and merge with green CI.
-2. Tag the merge commit `v<version>` (for example `v0.1.0-preview.11`) and push
-   the tag. The workflow rejects tags that differ from `Directory.Build.props`.
+1. Merge to `main` with green CI.
+2. Actions → **Release** → **Run workflow** on `main`. Defaults (`prerelease`,
+   `beta`) produce the next beta; untick `publish` for a dry run.
 3. The workflow builds `libcore.a` for iOS, iOS Simulator, macOS and Android,
    packs every package (`scripts/pack.sh`; deterministic, SourceLink metadata,
    embedded PDBs), verifies package layout, writes CycloneDX SBOMs
@@ -46,9 +57,10 @@ All third-party actions are pinned to full commit SHAs; Dependabot updates them.
 4. `template-smoke` instantiates the packed template outside the repository and
    builds it for the iOS Simulator and Android from the packed feed alone.
 5. `publish` waits for approval in the `nuget` environment, verifies each
-   package's attestation and checksum, then pushes to nuget.org.
-
-Run the workflow manually for a dry run: everything except `publish`.
+   package's attestation and checksum, pushes to nuget.org, commits
+   `Release v<version>` to `main`, tags it and creates the GitHub Release
+   (marked prerelease for `-beta`/`-rc` versions) with the packages, SBOMs and
+   `SHA256SUMS`. Rerunning a failed `publish` job reuses the same version.
 
 ### One-time repository setup
 

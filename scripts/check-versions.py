@@ -10,6 +10,7 @@ install snippets in docs); this script keeps those copies in step.
   python3 scripts/check-versions.py --write    # rewrite copies after a bump
   python3 scripts/check-versions.py --print    # print the package version
   python3 scripts/check-versions.py --tag v0.1.0-preview.10   # release tag check
+  python3 scripts/check-versions.py --set 0.1.0-beta.2 # set the version and copies
 """
 from __future__ import annotations
 
@@ -46,7 +47,25 @@ COPIES = [
 PROJECT_ROOTS = ['src', 'packaging', 'plugins', 'tools', 'templates']
 
 
+def set_version(version: str) -> None:
+    match = re.fullmatch(r'(\d+\.\d+\.\d+)(?:-([0-9A-Za-z.-]+))?', version)
+    if not match:
+        raise SystemExit(f'not a SemVer version: {version}')
+    path = REPO / 'Directory.Build.props'
+    text = path.read_text()
+    text, prefixes = re.subn(r'<VersionPrefix>[^<]*</VersionPrefix>',
+                             f'<VersionPrefix>{match.group(1)}</VersionPrefix>', text)
+    text, suffixes = re.subn(r'(<VersionSuffix[^>]*>)[^<]*(</VersionSuffix>)',
+                             lambda m: m.group(1) + (match.group(2) or '') + m.group(2), text)
+    if prefixes != 1 or suffixes != 1:
+        raise SystemExit('Directory.Build.props: expected one VersionPrefix and one VersionSuffix')
+    path.write_text(text)
+
+
 def main(argv: list[str]) -> int:
+    if '--set' in argv:
+        set_version(argv[argv.index('--set') + 1])
+        argv = [*argv, '--write']
     version = package_version()
     if '--print' in argv:
         print(version)
