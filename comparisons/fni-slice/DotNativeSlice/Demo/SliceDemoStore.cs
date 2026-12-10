@@ -315,8 +315,16 @@ internal static class DemoListing
 
     public static double DistanceKm(Game game) => SliceStore.DistanceKm(DemoStore.Source(game));
 
+    // The details screen shows "needed minus accepted players", so the accepted ones are added
+    // back here: card and details then show the same open spots.
     public static GameDetails Details(DemoGame game) =>
-        new(game.Game, game.Seats.Select(seat => seat.FirstName + " " + seat.LastName).ToArray())
+        new(
+            game.Game with
+            {
+                Needed = game.Game.Needed + game.Seats.Count(seat => seat.Status == "ACCEPTED"),
+            },
+            game.Seats.Select(seat => seat.FirstName + " " + seat.LastName).ToArray()
+        )
         {
             Participants = game
                 .Seats.Select(seat => new GameParticipant(

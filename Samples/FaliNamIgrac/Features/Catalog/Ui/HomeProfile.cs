@@ -135,7 +135,7 @@ public sealed partial class HomeScreen
                             .TintColor(dark ? new Color(38, 38, 38) : new Color(217, 217, 217)),
                         new Button(
                             "",
-                            () =>
+                            OutsideSlice(() =>
                                 _ = account.UploadPhotoAsync(
                                     ui.PickPhoto,
                                     profilePhotoUpload,
@@ -144,6 +144,7 @@ public sealed partial class HomeScreen
                                         ?? Task.CompletedTask,
                                     lifetime.Token
                                 )
+                            )
                         )
                             .Position(PositionMode.Absolute)
                             .Insets(new(0, 0, 0, 0))
@@ -189,14 +190,22 @@ public sealed partial class HomeScreen
             Gap(24 * r),
             Section(Loc.Choose, r),
             Gap(16 * scale.H),
-            ProfileMenuRow(Loc.AddOrChangeSport, () => profilePage.Value = ProfilePage.Sports, r),
+            ProfileMenuRow(
+                Loc.AddOrChangeSport,
+                OutsideSlice(() => profilePage.Value = ProfilePage.Sports),
+                r
+            ),
             .. ProfileAdminAccess?.Invoke() == true
                 ? new Element[]
                 {
                     ProfileMenuRow(Loc.Reporting08ReportsTitle, () => OpenModeration?.Invoke(), r),
                 }
                 : [],
-            ProfileMenuRow(Loc.EditProfile, () => profilePage.Value = ProfilePage.Edit, r),
+            ProfileMenuRow(
+                Loc.EditProfile,
+                OutsideSlice(() => profilePage.Value = ProfilePage.Edit),
+                r
+            ),
             new HStack(
                 new Text(Loc.DarkMode)
                     .TextStyle(TextStyleFor())
@@ -244,14 +253,31 @@ public sealed partial class HomeScreen
                         .Padding(0, 16 * r),
                 }
                 : [],
-            ProfileMenuRow(Loc.TermsOfService, () => OpenProfileDocument?.Invoke(false), r),
-            ProfileMenuRow(Loc.PrivacyPolicyLabel, () => OpenProfileDocument?.Invoke(true), r),
+            ProfileMenuRow(
+                Loc.TermsOfService,
+                OutsideSlice(() => OpenProfileDocument?.Invoke(false)),
+                r
+            ),
+            ProfileMenuRow(
+                Loc.PrivacyPolicyLabel,
+                OutsideSlice(() => OpenProfileDocument?.Invoke(true)),
+                r
+            ),
             .. OpenAdPrivacy is not null
-                ? new Element[] { ProfileMenuRow(Loc.AdPlacementPrivacyOptions, OpenAdPrivacy, r) }
+                ? new Element[]
+                {
+                    ProfileMenuRow(Loc.AdPlacementPrivacyOptions, OutsideSlice(OpenAdPrivacy), r),
+                }
                 : [],
             ProfileMenuRow(Loc.SignOut, () => _ = SignOutAsync(), r),
-            new VStack(DeleteAccountSection(r)).Padding(0, 16 * r),
-            ProfileStatus?.Invoke() ?? new VStack(),
+            // Account deletion and integration status are outside the comparison slice.
+            .. InSlice
+                ? []
+                : new Element[]
+                {
+                    new VStack(DeleteAccountSection(r)).Padding(0, 16 * r),
+                    ProfileStatus?.Invoke() ?? new VStack(),
+                },
             .. settings.State.Length > 0
                 ? new Element[]
                 {

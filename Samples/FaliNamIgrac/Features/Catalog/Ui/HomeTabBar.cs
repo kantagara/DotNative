@@ -121,7 +121,7 @@ public sealed partial class HomeScreen
                 .TextStyle(TextStyleFor("Bold"))
                 .FontSize(32 * r)
                 .ForegroundColor(Color.White),
-            new Button("", () => OpenEditor?.Invoke(null))
+            new Button("", OutsideSlice(() => OpenEditor?.Invoke(null)))
                 .Width(size)
                 .Height(size)
                 .Position(PositionMode.Absolute)

@@ -30,9 +30,10 @@ namespace DotNative.Preferences
 
     public static class Preferences
     {
-        private static readonly FniSlice.Shims.FileStore Store = new(
-            FniSlice.Shared.JsonFileStore.Preferences
-        );
+        private static readonly FniSlice.Shims.FileStore Store = FniSlice
+            .Shims
+            .FileStore
+            .Preferences;
 
         public static IPreferences Create(
             IPlatformChannels? channels,
@@ -117,9 +118,7 @@ namespace DotNative.SecureStorage
     /// <summary>Demo data only: an app-private file, not the keystore.</summary>
     public static class SecureStorage
     {
-        private static readonly FniSlice.Shims.FileStore Store = new(
-            FniSlice.Shared.JsonFileStore.Session
-        );
+        private static readonly FniSlice.Shims.FileStore Store = FniSlice.Shims.FileStore.Session;
 
         public static ISecureStorage Create(
             IPlatformChannels? channels,
@@ -470,6 +469,11 @@ namespace FniSlice.Shims
     /// <summary>The comparison's one store: Shared JsonFileStore in the app's private data directory.</summary>
     internal sealed class FileStore(Func<string, FniSlice.Shared.JsonFileStore> open)
     {
+        public static readonly FileStore Preferences = new(
+            FniSlice.Shared.JsonFileStore.Preferences
+        );
+        public static readonly FileStore Session = new(FniSlice.Shared.JsonFileStore.Session);
+
         private FniSlice.Shared.JsonFileStore? store;
 
         private FniSlice.Shared.JsonFileStore Store =>

@@ -76,7 +76,7 @@ public sealed partial class GameDetailsScreen(
                     new VStack().Grow(),
                     selectedPlayer.Value is not null ? ProfileActions(game.Id)
                         : showPlayers ? new VStack()
-                        : new Button("\ue593", () => ShareGame?.Invoke(game.Id))
+                        : new Button("\ue593", OutsideSlice(() => ShareGame?.Invoke(game.Id)))
                             .TextStyle(TextStyleFor("Icons"))
                             .FontSize(24)
                             .ForegroundColor(Ink)
@@ -125,7 +125,7 @@ public sealed partial class GameDetailsScreen(
                 )
                     .Spacing(4 * W)
                     .CrossAlignment(CrossAxisAlignment.Center),
-                new Button("", () => OpenPlayer(game.OrganizerId))
+                new Button("", OutsideSlice(() => OpenPlayer(game.OrganizerId)))
                     .Position(PositionMode.Absolute)
                     .Insets(new(0, 0, 0, 0))
             )
@@ -148,12 +148,12 @@ public sealed partial class GameDetailsScreen(
                     Gap(16),
                     Link(
                         Loc.PlayersView,
-                        () =>
+                        OutsideSlice(() =>
                         {
                             playerTab.Value = "PENDING";
                             playersGame.Value = game.Id;
                             LoadParticipantProfiles(participants);
-                        }
+                        })
                     )
                 )
             ),
@@ -166,7 +166,7 @@ public sealed partial class GameDetailsScreen(
                 new VStack(
                     Label(game.Address),
                     Gap(8),
-                    Link(Loc.SeeOnMap, () => ShowMap?.Invoke(game.Id))
+                    Link(Loc.SeeOnMap, OutsideSlice(() => ShowMap?.Invoke(game.Id)))
                 )
             ),
             ExtraActions?.Invoke(game.Id) ?? new VStack(),
@@ -199,7 +199,7 @@ public sealed partial class GameDetailsScreen(
             rows.Add(Label(comment));
             rows.Add(Gap(16));
         }
-        if (role is AppointmentRole.Organizer or AppointmentRole.Accepted)
+        if (!InSlice && role is AppointmentRole.Organizer or AppointmentRole.Accepted)
         {
             if (!string.IsNullOrWhiteSpace(game.OrganizerPhone))
             {
@@ -226,7 +226,11 @@ public sealed partial class GameDetailsScreen(
                 : role is AppointmentRole.Pending or AppointmentRole.Accepted
                     ? AppointmentAction.Withdraw
                 : AppointmentAction.Apply;
-            if (appointmentActions!.Model.Allows(action))
+            // The comparison slice signs up only: leaving and cancelling are outside it.
+            if (
+                appointmentActions!.Model.Allows(action)
+                && (!InSlice || action == AppointmentAction.Apply)
+            )
             {
                 rows.Add(Gap(24));
                 rows.Add(

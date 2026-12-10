@@ -49,6 +49,15 @@ public static class SliceData
             _ => "football_one.jpeg",
         };
 
+    /// The one toast for everything the seven screens link to but the comparison leaves out.
+    public static string NotInDemo(string lang) =>
+        lang switch
+        {
+            "sr" => "Nije deo ovog demoa",
+            "ru" => "Не входит в это демо",
+            _ => "Not part of this demo",
+        };
+
     public static int Missing(Game game) => Math.Max(0, game.Capacity - game.Players);
 
     public static decimal PerPlayerPrice(Game game) => game.Price;

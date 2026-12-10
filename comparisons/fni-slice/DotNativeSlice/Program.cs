@@ -27,7 +27,7 @@ public static class Program
                 .ToList();
         var builder = DotNativeApplication.CreateBuilder();
         var services = builder.Services;
-        services.AddSingleton<IToast, NoToast>();
+        services.AddSingleton<IToast, SliceToast>();
         services.AddSingleton<IImagePicker, NoImagePicker>();
         services.AddSingleton<NoAds>();
         services.AddSingleton<IPlacementMobileAds>(p => p.GetRequiredService<NoAds>());
