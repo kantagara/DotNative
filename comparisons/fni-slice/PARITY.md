@@ -1,13 +1,17 @@
 # FNI slice: parity checklist
 
-**DotNative side:** measured with the real `Samples/FaliNamIgrac` app in demo
-mode (`FNI_DEMO=1`), not a rewrite. It is the reference itself, and it still
-carries Firebase, AdMob, Cognito and its other features, which the three
-slices do not, so its size and startup numbers are a conservative handicap.
-Its Android APK is a Gradle debug variant (the managed and Rust code inside are
-Release NativeAOT). Lines of code count only the slice screens (see
-`FNI_SLICE_FILES` in `measure.py`). The `DotNative/` folder is an unfinished
-rewrite and is not measured.
+**DotNative side:** measured with `DotNativeSlice/`, which compiles the real
+`Samples/FaliNamIgrac` screens and demo services (not a rewrite) without any
+plugin package or native SDK: no Firebase, AdMob, Cognito/AWS, Hive, PDF,
+pickers, storage, share, maps or toast plugins. `DotNativeSlice/Shims` holds
+inert managed stand-ins for the plugin types the app code names; preferences
+and secure storage are app-private files. Three pure-managed libraries stay
+because the screens draw with them: Composition (state notifiers), Localization
+(generated strings) and Svg (tab bar and sport icons). The Android APK is the
+Gradle release variant, debug-signed and without R8. Lines of code count only
+the slice screens (see `FNI_SLICE_FILES` in `measure.py`). The full app with
+its plugins can still be measured with `--only dotnative-full`; it is not part
+of the comparison.
 
 The first slices were too shallow to compare. Every implementation (DotNative,
 MAUI, Avalonia, Uno) must now match the **real FaliNamIgrac app** screen by

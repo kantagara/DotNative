@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The DotNative side of the FNI comparison: the real FaliNamIgrac screens and demo
+    services, compiled without any plugin package or native SDK (no Firebase, AdMob,
+    Cognito/AWS, Hive, PDF, pickers, storage, share, maps or toast plugins).
+    Shims/ supplies inert managed stand-ins for the plugin types the app code names.
+    Only pure-managed libraries stay: Composition (state notifiers), Localization
+    (generated strings) and Svg (managed rasterizer for the tab bar and sport icons).
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <RootNamespace>FaliNamIgrac</RootNamespace>
+    <ApplicationId>com.fnislice.dotnative</ApplicationId>
+    <ApplicationTitle>FNI Slice</ApplicationTitle>
+    <DotNativeStartupType>FaliNamIgrac.Program</DotNativeStartupType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);FNI_SLICE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- FNI files that exist only to adapt a plugin or SDK; the slice has stand-ins or no use for them. -->
+    <FniPluginOnly Include="$(FniRoot)Program.cs" />
+    <FniPluginOnly Include="$(FniRoot)Features/Auth/Repository/SessionService.cs" />
+    <FniPluginOnly Include="$(FniRoot)Features/Auth/Repository/CognitoSessionResult.cs" />
+    <FniPluginOnly Include="$(FniRoot)Features/Chats/Data/GroupPhotoStorage.cs" />
+    <FniPluginOnly Include="$(FniRoot)Features/Onboarding/Data/CognitoProfilePhotoStorage.cs" />
+    <FniPluginOnly Include="$(FniRoot)Features/Onboarding/Repository/ProfileService.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs;Shims/**/*.cs" />
+    <Compile
+      Include="$(FniRoot)**/*.cs"
+      Exclude="$(FniRoot)obj/**;$(FniRoot)bin/**;$(FniRoot)Platform/**;$(FniRoot)Native/**;$(FniRoot).dotnative/**;@(FniPluginOnly)"
+      LinkBase="Fni"
+    />
+    <Compile Include="../Shared/Bench/ScrollBench.cs" Link="Demo/ScrollBench.cs" />
+    <Compile Include="../Shared/StartupProbe.cs" Link="Demo/StartupProbe.cs" />
+    <ProjectReference Include="$(DotNativeSourceRoot)/src/DotNative/DotNative.csproj" />
+    <ProjectReference
+      Include="$(DotNativeCompositionRoot)/DotNative.Composition.csproj"
+      AdditionalProperties="DotNativeSourceRoot=$(DotNativeSourceRoot)"
+    />
+    <ProjectReference
+      Include="$(DotNativeSvgRoot)/DotNative.Svg.csproj"
+      AdditionalProperties="DotNativeSourceRoot=$(DotNativeSourceRoot)"
+    />
+    <ProjectReference Include="$(DotNativeLocalizationRoot)/src/DotNative.Localization/DotNative.Localization.csproj" />
+    <ProjectReference
+      Include="$(DotNativeLocalizationRoot)/src/DotNative.Localization.Generator/DotNative.Localization.Generator.csproj"
+      ReferenceOutputAssembly="false"
+    />
+    <Analyzer Include="$(DotNativeLocalizationRoot)/src/DotNative.Localization.Generator/bin/$(Configuration)/netstandard2.0/DotNative.Localization.Generator.dll" />
+    <Analyzer Include="$(DotNativeLocalizationRoot)/src/DotNative.Localization.Generator/bin/$(Configuration)/netstandard2.0/DotNative.Localization.Compiler.dll" />
+    <Analyzer Include="$(NuGetPackageRoot)newtonsoft.json/13.0.3/lib/netstandard2.0/Newtonsoft.Json.dll" />
+    <AdditionalFiles Include="$(FniRoot)l10n.json" Link="l10n.json" />
+    <AdditionalFiles Include="$(FniRoot)Resources/Assets/localizations/*.arb" />
+    <EmbeddedResource
+      Include="$(FniRoot)Resources/Assets/**/*"
+      Exclude="$(FniRoot)Resources/Assets/**/.DS_Store;$(FniRoot)Resources/Assets/localizations/**/*"
+      LogicalName="fni/%(RecursiveDir)%(Filename)%(Extension)"
+    />
+  </ItemGroup>
+</Project>

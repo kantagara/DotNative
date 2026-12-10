@@ -21,7 +21,14 @@ public static class DemoMode
 public static class DemoBench
 {
     public static bool IsEnabled { get; } =
-        DemoMode.IsEnabled && FniSlice.Shared.ScrollBench.Requested("com.dotnative.falinamigrac");
+        DemoMode.IsEnabled && FniSlice.Shared.ScrollBench.Requested(ApplicationId);
+
+    // comparisons/fni-slice/DotNativeSlice compiles these sources under its own application id.
+#if FNI_SLICE
+    private const string ApplicationId = "com.fnislice.dotnative";
+#else
+    private const string ApplicationId = "com.dotnative.falinamigrac";
+#endif
 
     internal static IReadOnlyList<Game>? Games { get; set; }
 

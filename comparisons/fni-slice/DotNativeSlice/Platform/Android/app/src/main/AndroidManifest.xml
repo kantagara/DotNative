@@ -1,0 +1,28 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:label="FNI Slice"
+        android:theme="@style/LaunchTheme"
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
+        android:supportsRtl="true"
+    >
+        <!-- Runner options read by the shared NativeHost.java (see the template). -->
+        <meta-data android:name="com.dotnative.edgeToEdge" android:value="true" />
+        <meta-data
+            android:name="com.dotnative.dataDirectoryVariable"
+            android:value="FNI_DATA_DIRECTORY"
+        />
+        <meta-data android:name="com.dotnative.dataDirectoryName" android:value="FaliNamIgrac" />
+        <activity
+            android:name="com.dotnative.runtime.NativeHost"
+            android:launchMode="singleTask"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|locale|layoutDirection"
+        >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <FniRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../Samples/FaliNamIgrac'))/</FniRoot>
+  </PropertyGroup>
+  <!-- Source locations of the pinned libraries; only pure-managed ones are referenced. -->
+  <Import Project="$(FniRoot)dotnative.dependencies.props" />
+</Project>

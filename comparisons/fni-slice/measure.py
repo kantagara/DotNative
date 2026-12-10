@@ -6,6 +6,7 @@ build time, app size, cold startup and memory on the booted iOS Simulator and
 the running Android emulator. Results go to results/<date>.json and are printed.
 
 Usage: python3 comparisons/fni-slice/measure.py [--skip-build] [--runs N] [--only maui,uno]
+(--only dotnative-full measures the complete FaliNamIgrac app with its plugins; it is not in the default set.)
 """
 
 import argparse, signal, datetime, tempfile, json, os, pathlib, re, shutil, statistics, subprocess, time
@@ -37,20 +38,32 @@ FNI_SLICE_FILES = [FNI / f for f in (
 
 
 def frameworks():
-    m, a, u, d = SLICE / "Maui", SLICE / "Avalonia", SLICE / "Uno", SLICE / "DotNative"
+    m, a, u, d = SLICE / "Maui", SLICE / "Avalonia", SLICE / "Uno", SLICE / "DotNativeSlice"
     rel = "bin/Release"
-    return {
-        # DotNative is measured with the real FaliNamIgrac app in demo mode (not a rewrite).
-        # It still carries Firebase, AdMob and Cognito, which the other three slices do not.
-        "dotnative": dict(
-            dir=FNI, id="com.dotnative.falinamigrac", files=FNI_SLICE_FILES,
-            build={p: CLI + ["run", p, "--bindings", "--project", str(FNI), "--dotnet", DOTNET, "--build-only"]
+
+    def dotnative(project, name, app_id, touch):
+        # Android uses the Gradle release variant (--release): the debug variant is debuggable,
+        # which turns on CheckJNI and keeps ART from compiling the Java runner, so it started
+        # about three times slower than the same code built as release.
+        return dict(
+            dir=project, id=app_id, files=FNI_SLICE_FILES, lines_dir=FNI,
+            build={p: CLI + ["run", p, "--bindings", "--project", str(project), "--dotnet", DOTNET, "--build-only"]
+                   + (["--release"] if p == "android" else [])
                    for p in ("ios", "android")},
-            clean=[FNI / "bin", FNI / "obj", BINDINGS / "build/ios/FaliNamIgrac", BINDINGS / "build/android/FaliNamIgrac",
-                   BINDINGS / "plugins/android/FaliNamIgrac"],
-            touch=FNI / "App.cs",
-            ios_app=BINDINGS / "build/ios/FaliNamIgrac/bin/Release/net10.0-ios/iossimulator-arm64/FaliNamIgrac.app",
-            apk=BINDINGS / "plugins/android/FaliNamIgrac/Android/app/build/outputs/apk/debug/app-debug.apk"),
+            clean=[project / "bin", project / "obj", BINDINGS / f"build/ios/{name}", BINDINGS / f"build/android/{name}",
+                   BINDINGS / f"plugins/android/{name}"],
+            touch=touch,
+            ios_app=BINDINGS / f"build/ios/{name}/bin/Release/net10.0-ios/iossimulator-arm64/{name}.app",
+            apk=BINDINGS / f"plugins/android/{name}/Android/app/build/outputs/apk/release/app-release.apk")
+
+    return {
+        # DotNative is measured with FaliNamIgrac's own screens and demo services, built by
+        # DotNativeSlice without any plugin package or native SDK, like the other three slices.
+        "dotnative": dotnative(d, "FniSlice", "com.fnislice.dotnative", FNI / "App.cs"),
+        # The full app (Firebase, AdMob, Cognito and the other plugins linked). Not part of the
+        # comparison: run it explicitly with --only dotnative-full.
+        "dotnative-full": dict(dotnative(FNI, "FaliNamIgrac", "com.dotnative.falinamigrac", FNI / "App.cs"),
+                               explicit=True),
         "maui": dict(
             dir=m, id="com.fnislice.maui",
             build={"ios": [DOTNET, "build", str(m), "-c", "Release", "-f", "net10.0-ios", "-p:RuntimeIdentifier=iossimulator-arm64"],
@@ -111,6 +124,16 @@ def size_mb(path):
     if path.is_dir():
         return round(sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / 1e6, 1)
     return round(path.stat().st_size / 1e6, 1)
+
+
+def apk_download_mb(path):
+    """Compressed size as delivered by a store (apkanalyzer). File size alone misleads: Gradle
+    stores native libraries and dex uncompressed, the .NET Android SDK compresses them."""
+    tools = sorted((pathlib.Path.home() / "Library/Android/sdk/cmdline-tools").glob("*/bin/apkanalyzer"))
+    if not tools:
+        return None
+    r = run([str(tools[-1]), "apk", "download-size", str(path)], check=False)
+    return round(int(r.stdout.strip()) / 1e6, 1) if r.stdout.strip().isdigit() else None
 
 
 def timed_build(cmd):
@@ -297,10 +320,10 @@ def main():
               "frameworks": {}}
     selected = [s for s in args.only.split(",") if s]
     for name, fw in frameworks().items():
-        if selected and name not in selected:
+        if (selected and name not in selected) or (not selected and fw.get("explicit")):
             continue
         print(f"== {name}", flush=True)
-        r = report["frameworks"][name] = {"lines": count_lines(fw["dir"], fw.get("files"))}
+        r = report["frameworks"][name] = {"lines": count_lines(fw.get("lines_dir", fw["dir"]), fw.get("files"))}
         if not args.skip_build:
             for p in ("ios", "android"):
                 for c in fw["clean"]:
@@ -314,6 +337,7 @@ def main():
             run(fw["build"]["ios"])
         r["ios_app_mb"] = size_mb(fw["ios_app"])
         r["apk_mb"] = size_mb(fw["apk"])
+        r["apk_download_mb"] = apk_download_mb(fw["apk"])
         r["ios_start_ms"], r["ios_footprint_mb"] = ios_cold_start(fw, args.runs)
         r["android_start_ms"], r["android_pss_mb"] = android_cold_start(fw, args.runs)
         r["ios_scroll"] = ios_scroll(fw, 3)
