@@ -52,10 +52,17 @@ internal static class CliCommands
         "Fail instead of building with a newer Xcode than the .NET Apple workload was built for."
     );
 
+    private static readonly CliOption Release = new(
+        "--release",
+        null,
+        "Android NativeAOT: build the optimized, non-debuggable Gradle release variant (debug-signed unless the app configures signing)."
+    );
+
     internal static readonly string[] BindingsOnlyOptions =
     [
         "--bindings",
         "--build-only",
+        "--release",
         "--runtime",
         "--dotnet",
         "--application-id",
@@ -84,6 +91,7 @@ internal static class CliCommands
             Runtime,
             Dotnet,
             new("--build-only", null, "Build the bindings app without installing or launching it."),
+            Release,
             ApplicationId,
             Xcode,
             StrictXcode,
@@ -119,6 +127,7 @@ internal static class CliCommands
             Runtime,
             Dotnet,
             new("--build-only", null, "Build without installing or launching."),
+            Release,
             ApplicationId,
             Xcode,
             StrictXcode,

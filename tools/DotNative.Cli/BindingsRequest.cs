@@ -13,7 +13,8 @@ internal sealed record BindingsRequest(
     string? PublishProfile = null,
     string? ApplicationId = null,
     string? Xcode = null,
-    bool StrictXcode = false
+    bool StrictXcode = false,
+    bool Release = false
 )
 {
     internal static BindingsRequest From(CliArguments arguments) =>
@@ -30,7 +31,8 @@ internal sealed record BindingsRequest(
             arguments.Value("--publish-profile"),
             arguments.Value("--application-id"),
             arguments.Value("--xcode"),
-            arguments.Has("--strict-xcode")
+            arguments.Has("--strict-xcode"),
+            arguments.Has("--release")
         );
 }
 

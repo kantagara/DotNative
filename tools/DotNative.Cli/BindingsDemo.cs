@@ -60,6 +60,11 @@ internal static partial class Preview
                 "--xcode and --strict-xcode apply to ios and mac builds only.",
                 "run"
             );
+        if (request.Release && (platform != "android" || runtime != ApplicationRuntime.NativeAot))
+            throw new CliUsageException(
+                "--release selects the Gradle release variant of Android NativeAOT builds; other bindings builds are already Release.",
+                "run"
+            );
         if (platform is "windows" or "linux")
             return await RunDesktopBindingsDemo(platform, dotnet, buildOnly, appProject, runtime);
         // Resolve Xcode/workload compatibility before any native compilation starts.
@@ -241,9 +246,27 @@ internal static partial class Preview
                 File.Delete(resource);
             // Exported by eng/DotNative.Bindings.targets from the SDK that built the app.
             var sdkJars = Path.Combine(output, "dotnative-android-sdk");
-            File.Copy(
+            // The SDK regenerates some Mono.Android callable wrappers for NativeAOT
+            // (registered through net.dot.jni.ManagedPeer). The prebuilt jar still carries
+            // the Mono flavour of the same classes: drop those, or the generated source
+            // and the jar define a class twice (a dex merge error in release variants).
+            CopyJarWithoutClasses(
                 Path.Combine(sdkJars, "mono.android.jar"),
-                Path.Combine(stage, "mono.android.jar")
+                Path.Combine(stage, "mono.android.jar"),
+                Directory
+                    .EnumerateFiles(
+                        Path.Combine(stage, "java"),
+                        "*.java",
+                        SearchOption.AllDirectories
+                    )
+                    .Select(file =>
+                        Path.ChangeExtension(
+                                Path.GetRelativePath(Path.Combine(stage, "java"), file),
+                                null
+                            )
+                            .Replace(Path.DirectorySeparatorChar, '/')
+                    )
+                    .ToHashSet(StringComparer.Ordinal)
             );
             var runtimeJar =
                 Directory.GetFiles(sdkJars, "java_runtime*.jar").SingleOrDefault()
@@ -291,18 +314,45 @@ internal static partial class Preview
                     )
                 );
             manifest.Save(Path.Combine(stage, "AndroidManifest.xml"));
-            await Exec(
-                "bash",
-                [
-                    "./gradlew",
-                    "--console=plain",
-                    "assembleDebug",
-                    $"-PdotNativeBindingsDir={stage}",
-                    $"-PdotNativeLibraryName={appProject.Name}",
-                ],
-                runner
+            var gradleArguments = new List<string>
+            {
+                "./gradlew",
+                "--console=plain",
+                request.Release ? "assembleRelease" : "assembleDebug",
+                $"-PdotNativeBindingsDir={stage}",
+                $"-PdotNativeLibraryName={appProject.Name}",
+            };
+            if (request.Release)
+            {
+                // Optimized, non-debuggable variant for local measurement and device
+                // testing. It is signed with the debug key unless the app's Gradle
+                // project configures release signing; it is not a store package.
+                var signing = Path.Combine(stage, "release-signing.init.gradle");
+                File.WriteAllText(
+                    signing,
+                    """
+                    allprojects {
+                        afterEvaluate { project ->
+                            if (project.plugins.hasPlugin('com.android.application')) {
+                                def release = project.android.buildTypes.release
+                                if (release.signingConfig == null)
+                                    release.signingConfig = project.android.signingConfigs.debug
+                            }
+                        }
+                    }
+
+                    """
+                );
+                gradleArguments.Add("-I");
+                gradleArguments.Add(signing);
+            }
+            await Exec("bash", gradleArguments.ToArray(), runner);
+            var apk = Path.Combine(
+                runner,
+                request.Release
+                    ? "app/build/outputs/apk/release/app-release.apk"
+                    : "app/build/outputs/apk/debug/app-debug.apk"
             );
-            var apk = Path.Combine(runner, "app/build/outputs/apk/debug/app-debug.apk");
             Console.WriteLine($"NativeAOT + Rust APK: {apk}");
             if (buildOnly)
                 return 0;
@@ -359,6 +409,36 @@ internal static partial class Preview
         else
             await Exec(Path.Combine(app, "Contents/MacOS", appProject.Name), []);
         return 0;
+    }
+
+    private static void CopyJarWithoutClasses(
+        string source,
+        string destination,
+        IReadOnlySet<string> classes
+    )
+    {
+        using var input = System.IO.Compression.ZipFile.OpenRead(source);
+        using var output = System.IO.Compression.ZipFile.Open(
+            destination,
+            System.IO.Compression.ZipArchiveMode.Create
+        );
+        foreach (var entry in input.Entries)
+        {
+            var name = entry.FullName;
+            if (name.EndsWith(".class", StringComparison.Ordinal))
+            {
+                // Nested and anonymous classes (Outer$Inner) belong to the outer source file.
+                var type = name[..^6];
+                var nested = type.IndexOf('$', type.LastIndexOf('/') + 1);
+                if (classes.Contains(nested < 0 ? type : type[..nested]))
+                    continue;
+            }
+            var copy = output.CreateEntry(name, System.IO.Compression.CompressionLevel.Optimal);
+            copy.LastWriteTime = entry.LastWriteTime;
+            using var from = entry.Open();
+            using var to = copy.Open();
+            from.CopyTo(to);
+        }
     }
 
     private static async Task<int> RunDesktopBindingsDemo(
