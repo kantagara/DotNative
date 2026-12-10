@@ -45,11 +45,32 @@ impl Drop for RegisteredFont {
         }
     }
 }
+/// Releases the font bytes a `CGDataProvider` was reading in place.
+unsafe extern "C-unwind" fn release_font_data(
+    info: *mut std::ffi::c_void,
+    _data: std::ptr::NonNull<std::ffi::c_void>,
+    _size: usize,
+) {
+    drop(unsafe { Box::from_raw(info.cast::<std::sync::Arc<[u8]>>()) });
+}
 pub(super) fn register(node: &Node) -> crate::Result<()> {
     crate::font_assets::ensure(node, |asset| {
-        let data = objc2_core_foundation::CFData::from_bytes(&asset.data);
-        let provider = objc2_core_graphics::CGDataProvider::with_cf_data(Some(&data))
-            .ok_or(crate::Error::Measurement("font provider failed"))?;
+        // Core Graphics reads the shared bytes in place (CFData::from_bytes would hold
+        // a second copy of every face). The provider owns one reference and drops it
+        // from its release callback, whenever Core Graphics lets go of the font.
+        let owner = Box::into_raw(Box::new(asset.data.clone()));
+        let provider = unsafe {
+            objc2_core_graphics::CGDataProvider::with_data(
+                owner.cast(),
+                asset.data.as_ptr().cast(),
+                asset.data.len(),
+                Some(release_font_data),
+            )
+        };
+        let Some(provider) = provider else {
+            drop(unsafe { Box::from_raw(owner) });
+            return Err(crate::Error::Measurement("font provider failed"));
+        };
         let font = objc2_core_graphics::CGFont::with_data_provider(&provider)
             .ok_or(crate::Error::Measurement("invalid font data"))?;
         if !unsafe { CTFontManagerRegisterGraphicsFont(&*font, std::ptr::null_mut()) } {

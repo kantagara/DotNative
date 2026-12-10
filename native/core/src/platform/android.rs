@@ -148,7 +148,7 @@ macro_rules! methods {
     };
 }
 methods! {
-    RegisterFont => ("registerFont", "(Ljava/lang/String;[B)V", Void, Host),
+    RegisterFont => ("registerFont", "(Ljava/lang/String;Ljava/nio/ByteBuffer;)V", Void, Host),
     Measure => ("measure", "(ILjava/lang/String;FF[BLjava/lang/String;IZIIIFFI[BLjava/lang/String;IIIII)[F", Array, Host),
     Create => ("create", "(IIZ)Landroid/view/View;", Object, Host),
     Remove => ("remove", "(Landroid/view/View;)V", Void, Host),
@@ -397,14 +397,21 @@ impl Measure for NativeMeasurer {
             env.with_local_frame(8, |env| -> Result<Box<dyn std::any::Any>> {
                 context("registerFont", 0);
                 let family = env.new_string(&*asset.family)?;
-                let data = env.byte_array_from_slice(&asset.data)?;
+                // The typeface reads the shared bytes in place through a direct buffer
+                // (a byte[] plus a Java-side direct copy held two more copies of every
+                // face). Registrations are never removed, and the returned reference
+                // is stored with this one, so the memory outlives the typeface.
+                let bytes = asset.data.clone();
+                let data = unsafe {
+                    env.new_direct_byte_buffer(bytes.as_ptr().cast_mut(), bytes.len())
+                }?;
                 self.bridge.host(
                     env,
                     M::RegisterFont,
                     0,
                     &[JValue::Object(&family), JValue::Object(&data)],
                 )?;
-                Ok(Box::new(()))
+                Ok(Box::new(bytes))
             })
         })
     }

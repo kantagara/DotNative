@@ -453,9 +453,10 @@ private void publishActivation(android.content.Intent intent) {
     }
     private static final java.util.Map<String,android.graphics.Typeface> customFonts=new java.util.HashMap<>();
     private static final java.util.Map<String,java.util.List<android.graphics.fonts.Font>> customFontFaces=new java.util.HashMap<>();
-    public void registerFont(String family,byte[] bytes){
+    // `bytes` is a direct buffer over memory the native core keeps for the process lifetime.
+    public void registerFont(String family,java.nio.ByteBuffer bytes){
         try{
-            android.graphics.fonts.Font font=new android.graphics.fonts.Font.Builder((java.nio.ByteBuffer)java.nio.ByteBuffer.allocateDirect(bytes.length).put(bytes).flip()).build();
+            android.graphics.fonts.Font font=new android.graphics.fonts.Font.Builder(bytes).build();
             String key=family.toLowerCase(java.util.Locale.ROOT);
             java.util.List<android.graphics.fonts.Font> faces=new java.util.ArrayList<>(customFontFaces.getOrDefault(key,java.util.Collections.emptyList()));
             faces.add(font);
