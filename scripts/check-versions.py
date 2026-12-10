@@ -38,7 +38,7 @@ COPIES = [
     ('Samples/WidgetSamples/WidgetSamples.csproj', r'Include="DotNative\.App"\s+Version="([^"]+)"'),
     ('tools/DotNative.Cli/PluginScaffold.cs',
      r'XAttribute\("Include", "DotNative"\),\s+new XAttribute\("Version", "([^"]+)"\)'),
-    ('README.md', r'DotNative\.Cli --version (\S+)'),
+    ('README.md', r'DotNative\.Templates::(\S+)'),
     ('tools/DotNative.Cli/README.md', r'DotNative\.Cli --version (\S+)'),
     ('docs/hot-reload.md', r'DotNative\.Cli --add-source \S+ --version (\S+)'),
 ]
