@@ -34,8 +34,9 @@ public static class FniAssets
         using var stream =
             typeof(FniAssets).Assembly.GetManifestResourceStream("fni/" + name)
             ?? throw new FileNotFoundException("Missing original application asset: " + name);
-        using var output = new MemoryStream();
-        stream.CopyTo(output);
-        return output.ToArray();
+        // Embedded resources know their length: read once instead of growing a MemoryStream.
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
     }
 }
