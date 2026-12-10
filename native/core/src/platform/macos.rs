@@ -1109,7 +1109,9 @@ fn apply_visual(
     layer.setBorderWidth(v.border_width as _);
     layer.setBorderColor(Some(&color(v.border_color).CGColor()));
     layer.setShadowColor(Some(&color(v.shadow_color).CGColor()));
-    layer.setShadowOpacity(1.);
+    // A layer with shadowOpacity > 0 gets an offscreen shadow pass every frame (no
+    // shadowPath), even when the colour is transparent; most nodes have no shadow.
+    layer.setShadowOpacity(if v.shadow_color[3] == 0 { 0. } else { 1. });
     layer.setShadowRadius(v.shadow_blur as _);
     layer.setShadowOffset(CGSize::new(v.shadow_x as _, v.shadow_y as _));
     layer.setMasksToBounds(v.clip && node.kind != Kind::NavigationPage);
@@ -1701,7 +1703,7 @@ impl Registry {
                 if self
                     .applied
                     .get(&id)
-                    .is_none_or(|old| old.children != n.children)
+                    .is_none_or(|old| !std::ptr::eq(&**old, n) && (old.children != n.children))
                 {
                     for child in &n.children {
                         if row_hosts.contains_key(child)
@@ -1721,7 +1723,11 @@ impl Registry {
             }
             for (id, node) in engine.nodes() {
                 if self.applied.get(&id).is_none_or(|old| {
-                    old.paint_children != node.paint_children || old.children != node.children
+                    !std::ptr::eq(&**old, node)
+                        && ({
+                            old.paint_children != node.paint_children
+                                || old.children != node.children
+                        })
                 }) {
                     let mut order: HashMap<usize, usize> = node
                         .paint_children
@@ -1898,10 +1904,10 @@ impl Registry {
                 let n = engine.node(id).unwrap();
                 if n.kind == Kind::TextField
                     && n.control.focus_revision > 0
-                    && self
-                        .applied
-                        .get(&id)
-                        .is_none_or(|old| old.control.focus_revision != n.control.focus_revision)
+                    && self.applied.get(&id).is_none_or(|old| {
+                        !std::ptr::eq(&**old, n)
+                            && (old.control.focus_revision != n.control.focus_revision)
+                    })
                 {
                     if let Some(window) = e.view.window() {
                         let target: Option<&objc2_app_kit::NSResponder> = match &e.text_view {
@@ -1948,7 +1954,8 @@ impl Registry {
                     Some((id, node)) if node.header.visible => {
                         if self.toolbar.is_none()
                             || self.applied.get(&id).is_none_or(|old| {
-                                old.text != node.text || old.header != node.header
+                                !std::ptr::eq(&**old, node)
+                                    && ({ old.text != node.text || old.header != node.header })
                             })
                         {
                             let bar = toolbar::NativeToolbar::make(id, node, self.mtm);
@@ -2024,9 +2031,10 @@ impl Registry {
                         &layer,
                         node,
                         &mut self.entries.get_mut(&id).unwrap().background,
-                        self.applied
-                            .get(&id)
-                            .is_none_or(|old| old.background_image != node.background_image),
+                        self.applied.get(&id).is_none_or(|old| {
+                            !std::ptr::eq(&**old, node)
+                                && (old.background_image != node.background_image)
+                        }),
                     );
                     super::apple_box::apply(&layer, node);
                 }

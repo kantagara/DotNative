@@ -49,6 +49,35 @@ public static class DemoBench
     private static async Task StartAsync(ScrollController scroll)
     {
         await Task.Delay(1500); // let the first page of cards lay out and images decode
+#if IOS
+        // Drive the native UIScrollView like a finger does (the other frameworks' benches set
+        // the native offset too), so managed code only sees the scroll events a user causes.
+        if (FindList(UIKit.UIApplication.SharedApplication.KeyWindow) is { } list)
+        {
+            FniSlice.Shared.ScrollBench.Run(
+                offset => list.SetContentOffset(new CoreGraphics.CGPoint(0, offset), false),
+                Math.Max(0, list.ContentSize.Height - list.Bounds.Height)
+            );
+            return;
+        }
+#endif
         FniSlice.Shared.ScrollBench.Run(offset => scroll.JumpTo((float)offset), 1e9);
     }
+
+#if IOS
+    // The games list is the visible scroll view with the tallest content.
+    private static UIKit.UIScrollView? FindList(UIKit.UIView? root)
+    {
+        if (root is null || root.Hidden)
+            return null;
+        UIKit.UIScrollView? best = root as UIKit.UIScrollView;
+        foreach (var child in root.Subviews)
+            if (
+                FindList(child) is { } found
+                && (best is null || found.ContentSize.Height > best.ContentSize.Height)
+            )
+                best = found;
+        return best;
+    }
+#endif
 }

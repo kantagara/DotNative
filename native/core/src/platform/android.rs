@@ -775,7 +775,7 @@ impl Registry {
                 if self
                     .applied
                     .get(&id)
-                    .is_none_or(|old| old.gradient != n.gradient)
+                    .is_none_or(|old| !std::ptr::eq(&**old, n) && (old.gradient != n.gradient))
                 {
                     let g = n.gradient.as_ref();
                     let count = g.map_or(0, |g| g.stops.len());
@@ -809,11 +809,9 @@ impl Registry {
                         ],
                     )?;
                 }
-                if self
-                    .applied
-                    .get(&id)
-                    .is_none_or(|old| old.behavior.visibility != n.behavior.visibility)
-                {
+                if self.applied.get(&id).is_none_or(|old| {
+                    !std::ptr::eq(&**old, n) && (old.behavior.visibility != n.behavior.visibility)
+                }) {
                     b.call(
                         env,
                         self.views[&id].as_obj(),
@@ -829,11 +827,14 @@ impl Registry {
                     )?;
                 }
                 if self.applied.get(&id).is_none_or(|old| {
-                    old.font_revision != n.font_revision
-                        || old.typography != n.typography
-                        || old.resolved_flow != n.resolved_flow
-                        || old.text != n.text
-                        || old.style != n.style
+                    !std::ptr::eq(&**old, n)
+                        && ({
+                            old.font_revision != n.font_revision
+                                || old.typography != n.typography
+                                || old.resolved_flow != n.resolved_flow
+                                || old.text != n.text
+                                || old.style != n.style
+                        })
                 }) {
                     let t = &n.typography;
                     let family = env.new_string(&*t.family)?;
@@ -858,7 +859,7 @@ impl Registry {
                 if self
                     .applied
                     .get(&id)
-                    .is_none_or(|old| old.projection != n.projection)
+                    .is_none_or(|old| !std::ptr::eq(&**old, n) && (old.projection != n.projection))
                 {
                     let array = env.new_float_array(16)?;
                     env.set_float_array_region(&array, 0, &n.projection)?;
@@ -872,11 +873,9 @@ impl Registry {
                         ],
                     )?;
                 }
-                if self
-                    .applied
-                    .get(&id)
-                    .is_none_or(|old| old.resolved_flow != n.resolved_flow)
-                {
+                if self.applied.get(&id).is_none_or(|old| {
+                    !std::ptr::eq(&**old, n) && (old.resolved_flow != n.resolved_flow)
+                }) {
                     b.host(
                         env,
                         M::Direction,
@@ -889,9 +888,12 @@ impl Registry {
                 }
                 if n.kind != Kind::NavigationPage
                     && self.applied.get(&id).is_none_or(|old| {
-                        old.visual != n.visual
-                            || old.style != n.style
-                            || old.mirrored() != n.mirrored()
+                        !std::ptr::eq(&**old, n)
+                            && ({
+                                old.visual != n.visual
+                                    || old.style != n.style
+                                    || old.mirrored() != n.mirrored()
+                            })
                     })
                 {
                     let v = n.visual;
@@ -929,7 +931,7 @@ impl Registry {
                 ) && self
                     .applied
                     .get(&id)
-                    .is_none_or(|old| old.control != n.control)
+                    .is_none_or(|old| !std::ptr::eq(&**old, n) && (old.control != n.control))
                 {
                     let placeholder = env.new_string(&*n.control.placeholder)?;
                     b.host(
@@ -948,10 +950,9 @@ impl Registry {
                     )?;
                 }
                 if n.kind == Kind::TextField
-                    && self
-                        .applied
-                        .get(&id)
-                        .is_none_or(|old| old.text_input != n.text_input)
+                    && self.applied.get(&id).is_none_or(|old| {
+                        !std::ptr::eq(&**old, n) && (old.text_input != n.text_input)
+                    })
                 {
                     b.host(
                         env,
@@ -968,10 +969,10 @@ impl Registry {
                     )?;
                 }
                 if n.kind == Kind::TextField
-                    && self
-                        .applied
-                        .get(&id)
-                        .is_none_or(|old| old.text_input != n.text_input || old.style != n.style)
+                    && self.applied.get(&id).is_none_or(|old| {
+                        !std::ptr::eq(&**old, n)
+                            && (old.text_input != n.text_input || old.style != n.style)
+                    })
                 {
                     let mut hint = n.style.foreground;
                     hint[3] = 153;
@@ -987,7 +988,10 @@ impl Registry {
                 }
                 if n.kind == Kind::NavigationHeader
                     && self.applied.get(&id).is_none_or(|old| {
-                        old.header != n.header || old.text != n.text || old.style != n.style
+                        !std::ptr::eq(&**old, n)
+                            && ({
+                                old.header != n.header || old.text != n.text || old.style != n.style
+                            })
                     })
                 {
                     let labels = env.new_object_array(
@@ -1017,10 +1021,9 @@ impl Registry {
                     )?;
                 }
                 if n.kind == Kind::BottomNavigationBar
-                    && self
-                        .applied
-                        .get(&id)
-                        .is_none_or(|old| old.bottom_navigation != n.bottom_navigation)
+                    && self.applied.get(&id).is_none_or(|old| {
+                        !std::ptr::eq(&**old, n) && (old.bottom_navigation != n.bottom_navigation)
+                    })
                 {
                     let labels = env.new_object_array(
                         n.bottom_navigation.items.len() as i32,
@@ -1053,10 +1056,9 @@ impl Registry {
                     )?;
                 }
                 if n.kind == Kind::ScrollView
-                    && self
-                        .applied
-                        .get(&id)
-                        .is_none_or(|old| old.scroll_position != n.scroll_position)
+                    && self.applied.get(&id).is_none_or(|old| {
+                        !std::ptr::eq(&**old, n) && (old.scroll_position != n.scroll_position)
+                    })
                 {
                     b.host(
                         env,
@@ -1072,7 +1074,11 @@ impl Registry {
                 }
                 if n.kind == Kind::ScrollView
                     && self.applied.get(&id).is_none_or(|old| {
-                        old.contain_scroll != n.contain_scroll || old.scroll_axis != n.scroll_axis
+                        !std::ptr::eq(&**old, n)
+                            && ({
+                                old.contain_scroll != n.contain_scroll
+                                    || old.scroll_axis != n.scroll_axis
+                            })
                     })
                 {
                     b.host(
@@ -1088,8 +1094,11 @@ impl Registry {
                 }
                 self.sync_gestures(env, id, n)?;
                 if self.applied.get(&id).is_none_or(|old| {
-                    old.background_image != n.background_image
-                        || old.background_fit != n.background_fit
+                    !std::ptr::eq(&**old, n)
+                        && ({
+                            old.background_image != n.background_image
+                                || old.background_fit != n.background_fit
+                        })
                 }) && (n.kind.is_container())
                 {
                     let bytes = env.byte_array_from_slice(&n.background_image)?;
@@ -1107,7 +1116,7 @@ impl Registry {
                 if self
                     .applied
                     .get(&id)
-                    .is_none_or(|old| old.enabled != n.enabled)
+                    .is_none_or(|old| !std::ptr::eq(&**old, n) && (old.enabled != n.enabled))
                 {
                     b.host(
                         env,
@@ -1123,11 +1132,14 @@ impl Registry {
                     n.kind,
                     Kind::Text | Kind::Button | Kind::TextField | Kind::RadioButton
                 ) && self.applied.get(&id).is_none_or(|old| {
-                    old.font_axes != n.font_axes
-                        || old.font_revision != n.font_revision
-                        || old.typography != n.typography
-                        || old.style != n.style
-                        || old.text != n.text
+                    !std::ptr::eq(&**old, n)
+                        && ({
+                            old.font_axes != n.font_axes
+                                || old.font_revision != n.font_revision
+                                || old.typography != n.typography
+                                || old.style != n.style
+                                || old.text != n.text
+                        })
                 }) {
                     let axes = env.new_string(font_axes(n))?;
                     b.host(
@@ -1142,12 +1154,15 @@ impl Registry {
                 }
                 if n.kind == Kind::Text
                     && self.applied.get(&id).is_none_or(|old| {
-                        old.font_axes != n.font_axes
-                            || old.text_runs != n.text_runs
-                            || old.text != n.text
-                            || old.style != n.style
-                            || old.font_revision != n.font_revision
-                            || old.typography != n.typography
+                        !std::ptr::eq(&**old, n)
+                            && ({
+                                old.font_axes != n.font_axes
+                                    || old.text_runs != n.text_runs
+                                    || old.text != n.text
+                                    || old.style != n.style
+                                    || old.font_revision != n.font_revision
+                                    || old.typography != n.typography
+                            })
                     })
                 {
                     let runs = env.byte_array_from_slice(&text_run_data(n))?;
@@ -1162,10 +1177,13 @@ impl Registry {
                     )?;
                 }
                 if self.applied.get(&id).is_none_or(|old| {
-                    old.decoration != n.decoration
-                        || old.style.radius != n.style.radius
-                        || old.visual.border_width != n.visual.border_width
-                        || old.visual.border_color != n.visual.border_color
+                    !std::ptr::eq(&**old, n)
+                        && ({
+                            old.decoration != n.decoration
+                                || old.style.radius != n.style.radius
+                                || old.visual.border_width != n.visual.border_width
+                                || old.visual.border_color != n.visual.border_color
+                        })
                 }) {
                     let radii = n.decoration.corners.unwrap_or([n.style.radius; 4]);
                     let borders = n.decoration.borders.map(|b| {
@@ -1197,7 +1215,10 @@ impl Registry {
                     )?;
                 }
                 if n.kind == Kind::Image
-                    && self.applied.get(&id).is_none_or(|old| old.image != n.image)
+                    && self
+                        .applied
+                        .get(&id)
+                        .is_none_or(|old| !std::ptr::eq(&**old, n) && (old.image != n.image))
                 {
                     let bytes = env.byte_array_from_slice(&n.image)?;
                     b.host(
@@ -1228,10 +1249,9 @@ impl Registry {
         }
         for (id, node) in e.nodes() {
             if node.kind == Kind::Image
-                && self
-                    .applied
-                    .get(&id)
-                    .is_none_or(|old| old.image_fit != node.image_fit)
+                && self.applied.get(&id).is_none_or(|old| {
+                    !std::ptr::eq(&**old, node) && (old.image_fit != node.image_fit)
+                })
             {
                 b.host(
                     &mut env,
@@ -1246,10 +1266,9 @@ impl Registry {
         }
         for (id, node) in e.nodes() {
             if node.kind == Kind::Image
-                && self
-                    .applied
-                    .get(&id)
-                    .is_none_or(|old| old.image_tint != node.image_tint)
+                && self.applied.get(&id).is_none_or(|old| {
+                    !std::ptr::eq(&**old, node) && (old.image_tint != node.image_tint)
+                })
             {
                 let color = node.image_tint.unwrap_or([0; 4]);
                 b.host(
@@ -1271,7 +1290,7 @@ impl Registry {
             if self
                 .applied
                 .get(&id)
-                .is_none_or(|old| old.children != node.children)
+                .is_none_or(|old| !std::ptr::eq(&**old, node) && (old.children != node.children))
             {
                 env.with_local_frame(8, |env| -> Result<()> {
                     let children = env.new_object_array(
@@ -1304,7 +1323,10 @@ impl Registry {
                 continue;
             }
             if self.applied.get(&id).is_none_or(|old| {
-                old.paint_children != node.paint_children || old.children != node.children
+                !std::ptr::eq(&**old, node)
+                    && ({
+                        old.paint_children != node.paint_children || old.children != node.children
+                    })
             }) {
                 for child in &node.paint_children {
                     b.call(
@@ -1418,11 +1440,9 @@ impl Registry {
             })?;
         }
         for (id, node) in e.nodes().filter(|(_, n)| n.kind == Kind::Navigation) {
-            if self
-                .applied
-                .get(&id)
-                .is_none_or(|old| old.back_intercept != node.back_intercept)
-            {
+            if self.applied.get(&id).is_none_or(|old| {
+                !std::ptr::eq(&**old, node) && (old.back_intercept != node.back_intercept)
+            }) {
                 b.host(
                     &mut env,
                     M::BackInterception,

@@ -172,12 +172,41 @@ impl NativeSlider {
         view
     }
 }
+/// Image bytes arrive again with every new node, so each row scrolled into a list
+/// carries the same thumbnail. Sharing one UIImage per payload lets ImageIO and
+/// Core Animation decode it once instead of during every new row's first commit.
+type ImageCache = Vec<((u64, usize), Retained<UIImage>)>;
+fn data_image(bytes: &[u8]) -> Option<Retained<UIImage>> {
+    use std::hash::{Hash, Hasher};
+    const LIMIT: usize = 32;
+    thread_local! {
+        static CACHE: std::cell::RefCell<ImageCache> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    let key = (hasher.finish(), bytes.len());
+    CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(index) = cache.iter().position(|(k, _)| *k == key) {
+            let entry = cache.remove(index);
+            let image = entry.1.clone();
+            cache.push(entry); // most recently used last
+            return Some(image);
+        }
+        let image = UIImage::imageWithData(&objc2_foundation::NSData::with_bytes(bytes))?;
+        if cache.len() == LIMIT {
+            cache.remove(0);
+        }
+        cache.push((key, image.clone()));
+        Some(image)
+    })
+}
 pub(super) fn decoded_image(node: &Node) -> Result<Retained<UIImage>> {
     let image = if node.kind == Kind::Icon {
         Some(icon_image(&node.text))
     } else {
-        let data = objc2_foundation::NSData::with_bytes(&node.image);
-        UIImage::imageWithData(&data)
+        data_image(&node.image)
     };
     let image = image.ok_or(Error::Measurement("UIKit could not decode image"))?;
     // CALayer consumes raw CGImage pixels, unlike UIImageView which honors EXIF orientation.
@@ -622,7 +651,9 @@ fn apply_visual(layer: &objc2_quartz_core::CALayer, node: &Node) {
     unsafe {
         layer.setShadowColor(Some(&color(v.shadow_color).CGColor()));
     }
-    layer.setShadowOpacity(1.);
+    // A layer with shadowOpacity > 0 gets an offscreen shadow pass every frame (no
+    // shadowPath), even when the colour is transparent; most nodes have no shadow.
+    layer.setShadowOpacity(if v.shadow_color[3] == 0 { 0. } else { 1. });
     layer.setShadowRadius(v.shadow_blur as _);
     layer.setShadowOffset(CGSize::new(v.shadow_x as _, v.shadow_y as _));
     layer.setMasksToBounds(v.clip && node.kind != Kind::NavigationPage);
@@ -996,20 +1027,18 @@ impl NativeRegistry {
                     scroll.begin_update();
                 }
                 if node.kind == Kind::BottomNavigationBar
-                    && self
-                        .applied
-                        .get(&id)
-                        .is_none_or(|old| old.bottom_navigation != node.bottom_navigation)
+                    && self.applied.get(&id).is_none_or(|old| {
+                        !std::ptr::eq(&**old, node)
+                            && (old.bottom_navigation != node.bottom_navigation)
+                    })
                 {
                     view.downcast_ref::<bottom_navigation::NativeTabBar>()
                         .unwrap()
                         .configure(node);
                 }
-                if self
-                    .applied
-                    .get(&id)
-                    .is_none_or(|old| old.resolved_flow != node.resolved_flow)
-                {
+                if self.applied.get(&id).is_none_or(|old| {
+                    !std::ptr::eq(&**old, node) && (old.resolved_flow != node.resolved_flow)
+                }) {
                     // semanticContentAttribute is not inherited; natural text
                     // alignment, sliders and switches read it from each view.
                     let semantic: isize = if node.is_rtl() { 4 } else { 3 };
@@ -1026,20 +1055,23 @@ impl NativeRegistry {
                     }
                 }
                 if self.applied.get(&id).is_none_or(|old| {
-                    old.text != node.text
-                        || old.style != node.style
-                        || old.font_revision != node.font_revision
-                        || old.font_asset != node.font_asset
-                        || old.font_axes != node.font_axes
-                        || old.typography != node.typography
-                        || old.text_runs != node.text_runs
-                        || old.resolved_flow != node.resolved_flow
-                        || old.extended_layout != node.extended_layout
-                        || old.padding() != node.padding()
-                        || old.control != node.control
-                        || old.text_input != node.text_input
-                        || old.image != node.image
-                        || old.image_tint != node.image_tint
+                    !std::ptr::eq(&**old, node)
+                        && ({
+                            old.text != node.text
+                                || old.style != node.style
+                                || old.font_revision != node.font_revision
+                                || old.font_asset != node.font_asset
+                                || old.font_axes != node.font_axes
+                                || old.typography != node.typography
+                                || old.text_runs != node.text_runs
+                                || old.resolved_flow != node.resolved_flow
+                                || old.extended_layout != node.extended_layout
+                                || old.padding() != node.padding()
+                                || old.control != node.control
+                                || old.text_input != node.text_input
+                                || old.image != node.image
+                                || old.image_tint != node.image_tint
+                        })
                 }) {
                     apply_style(view, node.style);
                     if node.kind == Kind::NavigationPage {
@@ -1064,11 +1096,9 @@ impl NativeRegistry {
                                 field.ivars().padding.set(node.padding().map(CGFloat::from));
                                 configure_field(field, node, Some(field.ivars().id));
                             }
-                            if self
-                                .applied
-                                .get(&id)
-                                .is_some_and(|old| old.text_input != node.text_input)
-                                && view.isFirstResponder()
+                            if self.applied.get(&id).is_some_and(|old| {
+                                !std::ptr::eq(&**old, node) && (old.text_input != node.text_input)
+                            }) && view.isFirstResponder()
                             {
                                 view.reloadInputViews();
                             }
@@ -1125,7 +1155,7 @@ impl NativeRegistry {
             for (id, old) in &self.applied {
                 if engine
                     .node(*id)
-                    .is_some_and(|new| new.children != old.children)
+                    .is_some_and(|new| !std::ptr::eq(new, &**old) && new.children != old.children)
                 {
                     if old.kind == Kind::Navigation || virtual_parents.contains(id) {
                         continue;
@@ -1145,11 +1175,9 @@ impl NativeRegistry {
                 }
             }
             for (id, node) in engine.nodes() {
-                if self
-                    .applied
-                    .get(&id)
-                    .is_none_or(|old| old.children != node.children)
-                {
+                if self.applied.get(&id).is_none_or(|old| {
+                    !std::ptr::eq(&**old, node) && (old.children != node.children)
+                }) {
                     if node.kind == Kind::Navigation || virtual_parents.contains(&id) {
                         continue;
                     }
@@ -1169,7 +1197,11 @@ impl NativeRegistry {
                 if node.kind != Kind::Navigation
                     && !virtual_parents.contains(&id)
                     && self.applied.get(&id).is_none_or(|old| {
-                        old.paint_children != node.paint_children || old.children != node.children
+                        !std::ptr::eq(&**old, node)
+                            && ({
+                                old.paint_children != node.paint_children
+                                    || old.children != node.children
+                            })
                     })
                 {
                     for child in &node.paint_children {
@@ -1225,9 +1257,10 @@ impl NativeRegistry {
                     &self.views[&id].layer(),
                     node,
                     self.backgrounds.entry(id).or_default(),
-                    self.applied
-                        .get(&id)
-                        .is_none_or(|old| old.background_image != node.background_image),
+                    self.applied.get(&id).is_none_or(|old| {
+                        !std::ptr::eq(&**old, node)
+                            && (old.background_image != node.background_image)
+                    }),
                 );
                 super::apple_box::apply(&self.views[&id].layer(), node);
                 if node.kind == Kind::Image {
@@ -1271,11 +1304,9 @@ impl NativeRegistry {
                         (frame.width as CGFloat - inset.left - inset.right).max(0.),
                         (frame.height as CGFloat - inset.top - inset.bottom).max(0.),
                     );
-                    if self
-                        .applied
-                        .get(&id)
-                        .is_none_or(|old| old.scroll_axis != node.scroll_axis)
-                    {
+                    if self.applied.get(&id).is_none_or(|old| {
+                        !std::ptr::eq(&**old, node) && (old.scroll_axis != node.scroll_axis)
+                    }) {
                         scroll.setShowsHorizontalScrollIndicator(horizontal);
                         scroll.setShowsVerticalScrollIndicator(!horizontal);
                         scroll.setAlwaysBounceHorizontal(false);
@@ -1289,11 +1320,9 @@ impl NativeRegistry {
                     if scroll.contentSize() != content_size {
                         scroll.setContentSize(content_size);
                     }
-                    if self
-                        .applied
-                        .get(&id)
-                        .is_some_and(|old| old.scroll_axis != node.scroll_axis)
-                    {
+                    if self.applied.get(&id).is_some_and(|old| {
+                        !std::ptr::eq(&**old, node) && (old.scroll_axis != node.scroll_axis)
+                    }) {
                         scroll.setContentOffset(CGPoint::new(-inset.left, -inset.top));
                     }
                     scroll
@@ -1303,10 +1332,10 @@ impl NativeRegistry {
                 }
                 if node.kind == Kind::TextField
                     && node.control.focus_revision > 0
-                    && self
-                        .applied
-                        .get(&id)
-                        .is_none_or(|old| old.control.focus_revision != node.control.focus_revision)
+                    && self.applied.get(&id).is_none_or(|old| {
+                        !std::ptr::eq(&**old, node)
+                            && (old.control.focus_revision != node.control.focus_revision)
+                    })
                 {
                     if node.control.focus_requested {
                         self.views[&id].becomeFirstResponder();
