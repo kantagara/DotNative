@@ -78,7 +78,10 @@ public static class SliceData
         var messages = new List<ChatMessage>(count);
         for (var i = 0; i < count - 1; i++)
         {
-            var author = (chat.Id + i) % 3 == 0 ? Me : chat.Name;
+            var author =
+                (chat.Id + i) % 3 == 0 ? Me
+                : chat.IsGroup ? Fixtures.Names[(chat.Id + i) % Fixtures.Names.Length]
+                : chat.Name;
             messages.Add(
                 new ChatMessage(
                     author,
