@@ -21,20 +21,42 @@ public static class Fixtures
 
     private static readonly string[] Places =
     [
-        "Ada Ciganlija", "Tašmajdan", "Kalemegdan", "Banjica", "Košutnjak",
-        "Novi Beograd Blok 45", "Zemun Kej", "Dorćol Sport Hall", "Voždovac Arena", "Zvezdara Park",
+        "Ada Ciganlija",
+        "Tašmajdan",
+        "Kalemegdan",
+        "Banjica",
+        "Košutnjak",
+        "Novi Beograd Blok 45",
+        "Zemun Kej",
+        "Dorćol Sport Hall",
+        "Voždovac Arena",
+        "Zvezdara Park",
     ];
 
-    private static readonly string[] Names =
+    internal static readonly string[] Names =
     [
-        "Marko Petrović", "Ana Jovanović", "Nikola Ilić", "Jelena Marković", "Stefan Đorđević",
-        "Milica Stojanović", "Luka Nikolić", "Sara Pavlović", "Filip Popović", "Teodora Kostić",
+        "Marko Petrović",
+        "Ana Jovanović",
+        "Nikola Ilić",
+        "Jelena Marković",
+        "Stefan Đorđević",
+        "Milica Stojanović",
+        "Luka Nikolić",
+        "Sara Pavlović",
+        "Filip Popović",
+        "Teodora Kostić",
     ];
 
-    private static readonly string[] Lines =
+    internal static readonly string[] Lines =
     [
-        "See you at 7?", "I'll bring the ball.", "Court is booked.", "Running late, 10 min.",
-        "Who else is coming?", "Great game today!", "Same time next week?", "Parking is behind the hall.",
+        "See you at 7?",
+        "I'll bring the ball.",
+        "Court is booked.",
+        "Running late, 10 min.",
+        "Who else is coming?",
+        "Great game today!",
+        "Same time next week?",
+        "Parking is behind the hall.",
     ];
 
     public static readonly UserProfile Profile = new("Demo Player", "demo@fni.app");
@@ -84,7 +106,11 @@ public static class Fixtures
                 new Chat(
                     i + 1,
                     name,
-                    new ChatMessage(Names[(i + 3) % Names.Length], Lines[i % Lines.Length], now.AddMinutes(-i * 37))
+                    new ChatMessage(
+                        Names[(i + 3) % Names.Length],
+                        Lines[i % Lines.Length],
+                        now.AddMinutes(-i * 37)
+                    )
                 )
             );
         }

@@ -31,6 +31,15 @@
     />
     <ProjectReference Include="$(DotNativeHiveRoot)/DotNative.Hive.csproj" />
     <Compile Include="**/*.cs" Exclude="obj/**;bin/**;Platform/**;Native/**;.dotnative/**" />
+    <!-- Scroll driver shared with the framework comparison (demo mode only). -->
+    <Compile
+      Include="../../comparisons/fni-slice/Shared/Bench/ScrollBench.cs"
+      Link="Demo/ScrollBench.cs"
+    />
+    <Compile
+      Include="../../comparisons/fni-slice/Shared/StartupProbe.cs"
+      Link="Demo/StartupProbe.cs"
+    />
     <ProjectReference
       Include="$(DotNativeCompositionRoot)/DotNative.Composition.csproj"
       AdditionalProperties="DotNativeSourceRoot=$(DotNativeSourceRoot)"

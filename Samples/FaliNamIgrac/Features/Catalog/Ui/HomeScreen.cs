@@ -203,6 +203,7 @@ public sealed partial class HomeScreen : ScreenComponent, IDisposable
 
     public override Element Build()
     {
+        DemoBench.MarkFirstFrame();
         FilterLabels = new(
             Loc.FilterMinPrice,
             Loc.FilterMaxPrice,

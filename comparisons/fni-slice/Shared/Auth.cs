@@ -8,7 +8,11 @@ namespace FniSlice.Shared;
 public interface IAuthService
 {
     /// <summary>Returns a session token, or throws <see cref="AuthException"/>.</summary>
-    Task<string> SignInAsync(string email, string password, CancellationToken cancellationToken = default);
+    Task<string> SignInAsync(
+        string email,
+        string password,
+        CancellationToken cancellationToken = default
+    );
 }
 
 public sealed class AuthException(string message) : Exception(message);
@@ -16,10 +20,17 @@ public sealed class AuthException(string message) : Exception(message);
 /// <summary>Offline login: demo@fni.app / demo1234.</summary>
 public sealed class FakeAuthService : IAuthService
 {
-    public async Task<string> SignInAsync(string email, string password, CancellationToken cancellationToken = default)
+    public async Task<string> SignInAsync(
+        string email,
+        string password,
+        CancellationToken cancellationToken = default
+    )
     {
         await Task.Delay(250, cancellationToken);
-        if (string.Equals(email.Trim(), "demo@fni.app", StringComparison.OrdinalIgnoreCase) && password == "demo1234")
+        if (
+            string.Equals(email.Trim(), "demo@fni.app", StringComparison.OrdinalIgnoreCase)
+            && password == "demo1234"
+        )
             return "fake-token-" + Guid.NewGuid().ToString("N");
         throw new AuthException("Invalid email or password.");
     }
@@ -28,7 +39,11 @@ public sealed class FakeAuthService : IAuthService
 /// <summary>AWS Cognito user pool sign-in (SRP), the same library FNI uses.</summary>
 public sealed class CognitoAuthService(string region, string poolId, string clientId) : IAuthService
 {
-    public async Task<string> SignInAsync(string email, string password, CancellationToken cancellationToken = default)
+    public async Task<string> SignInAsync(
+        string email,
+        string password,
+        CancellationToken cancellationToken = default
+    )
     {
         using var provider = new AmazonCognitoIdentityProviderClient(
             new AnonymousAWSCredentials(),

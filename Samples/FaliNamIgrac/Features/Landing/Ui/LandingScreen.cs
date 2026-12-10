@@ -22,6 +22,7 @@ public sealed class LandingScreen : ScreenComponent
 
     public override Element Build()
     {
+        DemoBench.MarkFirstFrame();
         var landing = SafeArea(LandingContent());
         if (
             !presentation.LanguagePopup.Value || presentation.Dimensions.Value is not { } dimensions

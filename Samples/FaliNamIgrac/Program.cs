@@ -21,6 +21,8 @@ public static class Program
         DotNetEnv.Env.NoClobber().TraversePath().Load();
         // Non-null only in demo mode (see Core/DemoMode.cs). Every demo branch below keys off it.
         var demoStore = DemoMode.IsEnabled ? new DemoStore() : null;
+        if (DemoBench.IsEnabled && demoStore is not null)
+            DemoBench.Games = demoStore.Games.Select(row => row.Game).ToList();
         var builder = DotNativeApplication.CreateBuilder();
         var services = builder.Services;
         services.AddToast();

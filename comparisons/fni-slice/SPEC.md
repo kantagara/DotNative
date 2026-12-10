@@ -50,7 +50,7 @@ Already written. Do **not** change it from an app folder. It contains:
 - `IKeyValueStore` / `ISecureStore` interfaces that each app implements with
   its platform plugin (see Plugins).
 - `StartupProbe.MarkFirstFrame()` — each app calls this exactly once when the
-  first screen is visible; it logs `FNI_FIRST_FRAME <ms since process start>`.
+  first screen is visible; it logs `FNI_FIRST_FRAME unix_ms=<wall clock> since_start_ms=<ms or unavailable>`.
 
 Sport icons: `Shared/Assets/sports/*.png` (copied from FNI, MIT per
 `Samples/FaliNamIgrac/Resources/ASSET_PROVENANCE.md`). Include them in the app

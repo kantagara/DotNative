@@ -6,7 +6,7 @@ namespace FaliNamIgrac;
 internal sealed class DemoSessionService : ISessionService
 {
     private readonly object gate = new();
-    private bool signedIn;
+    private bool signedIn = DemoBench.IsEnabled;
 
     public bool IsSignedIn
     {

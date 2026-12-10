@@ -8,6 +8,10 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Source-included by each app so it can use the platform display callback. -->
+    <Compile Remove="Bench/**" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Amazon.Extensions.CognitoAuthentication" Version="3.1.5" />
   </ItemGroup>
 </Project>

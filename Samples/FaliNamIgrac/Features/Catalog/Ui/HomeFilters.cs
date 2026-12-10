@@ -16,7 +16,7 @@ public sealed partial class HomeScreen
         subscriptions.Add(
             search.Listen(() =>
             {
-                var items = search.State.Games;
+                var items = DemoBench.Expand(search.State.Games, games.Controller);
                 feedAdIndices.Value = items
                     .Select((game, index) => (game.Id, index))
                     .Where(item => item.index % 5 == 0 && item.index < items.Count - 1)
