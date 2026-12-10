@@ -36,7 +36,7 @@ public static class Fixtures
         "Zvezdara Park",
     ];
 
-    internal static readonly string[] Names =
+    public static readonly string[] Names =
     [
         "Marko Petrović",
         "Ana Jovanović",

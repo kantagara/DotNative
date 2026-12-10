@@ -21,7 +21,10 @@ public static class Program
     {
         var demoStore = new DemoStore();
         if (DemoBench.IsEnabled)
-            DemoBench.Games = demoStore.Games.Select(row => row.Game).ToList();
+            DemoBench.Games = DemoListing
+                .Select(demoStore.Games, new DemoListingQuery())
+                .Select(row => row.Game)
+                .ToList();
         var builder = DotNativeApplication.CreateBuilder();
         var services = builder.Services;
         services.AddSingleton<IToast, NoToast>();
