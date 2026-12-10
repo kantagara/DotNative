@@ -283,10 +283,31 @@ private void publishActivation(android.content.Intent intent) {
     public void clear(View view){((NodeView)view).childrenHost().removeAllViews();}
     public void attach(View parent,View child){remove(child);((NodeView)parent).childrenHost().addView(child);}
     public void root(View view){mount.removeAllViews();if(view!=null){remove(view);mount.addView(view);}}
+    // Controlled fields echo each edit back through managed state. When typing outpaces
+    // that round-trip an older echo arrives after newer text; writing it back would drop
+    // keystrokes. Mirrors native/core/src/platform/text_echo.rs.
+    private static final java.util.WeakHashMap<EditText,java.util.ArrayDeque<String>> textEchoes=new java.util.WeakHashMap<>();
+    private static void echoed(EditText field,String text){
+        java.util.ArrayDeque<String> pending=textEchoes.computeIfAbsent(field,k->new java.util.ArrayDeque<>());
+        if(text.equals(pending.peekLast()))return;
+        if(pending.size()==32)pending.pollFirst();
+        pending.addLast(text);
+    }
+    private static boolean staleEcho(EditText field,String incoming){
+        java.util.ArrayDeque<String> pending=textEchoes.get(field);
+        if(pending==null)return false;
+        int index=0,found=-1;
+        for(String text:pending){if(text.equals(incoming)){found=index;break;}index++;}
+        if(found>=0 && found+1<pending.size()){for(int i=0;i<=found;i++)pending.pollFirst();return true;}
+        pending.clear();
+        return false;
+    }
     private void textStyle(TextView text,String value,float font,int fg){
-        if(!text.getText().toString().equals(value)){
+        if(text.getText().toString().equals(value)){
+            if(text instanceof EditText field){java.util.ArrayDeque<String> pending=textEchoes.get(field);if(pending!=null)pending.clear();}
+        }else{
             boolean composing=text instanceof EditText && android.view.inputmethod.BaseInputConnection.getComposingSpanStart(((EditText)text).getText())>=0;
-            if(!composing){
+            if(!composing && !(text instanceof EditText field && staleEcho(field,value))){
                 if(text instanceof EditText field){
                     int start=field.getSelectionStart(),end=field.getSelectionEnd();
                     boolean atEnd=start==end && end==field.length();
@@ -2161,7 +2182,7 @@ private void publishActivation(android.content.Intent intent) {
                 case 5:{EditText field=new EditText(host);content=field;field.setSingleLine(true);
                     field.addTextChangedListener(new android.text.TextWatcher(){
                         public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-                        public void onTextChanged(CharSequence s,int start,int before,int count){if(!updating)emit(id,2,0,s.toString());}
+                        public void onTextChanged(CharSequence s,int start,int before,int count){if(!updating){String value=s.toString();echoed(field,value);emit(id,2,0,value);}}
                         public void afterTextChanged(android.text.Editable text){}
                     });
                     field.setOnEditorActionListener((v,action,key)->{

@@ -9,6 +9,14 @@ pub mod macos;
 #[cfg(all(feature = "desktop", any(target_os = "linux", target_os = "windows")))]
 pub mod desktop;
 
+#[cfg(any(
+    test,
+    target_os = "ios",
+    target_os = "macos",
+    all(feature = "desktop", target_os = "linux")
+))]
+pub(crate) mod text_echo;
+
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod apple_background;
 

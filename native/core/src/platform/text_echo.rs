@@ -2,9 +2,12 @@
 //! When the user types faster than that round-trip, an older echo arrives after
 //! the field already holds newer text. Writing it back loses keystrokes and
 //! moves the caret. `TextEcho` recognizes those stale echoes, and defers all
-//! writes while an input method is composing. The WinUI bridge mirrors this
-//! policy in `RendererBridge.cs` (`TextEcho`).
+//! writes while an input method is composing. GTK keeps one per widget; UIKit
+//! and AppKit use the per-node registry below. The WinUI bridge and the
+//! Android host mirror this policy (`RendererBridge.cs`, `NativeHost.java`).
 use std::collections::VecDeque;
+#[cfg(any(test, target_os = "ios", target_os = "macos"))]
+use std::{cell::RefCell, collections::HashMap};
 
 /// Bounded: coalesced event queues may drop intermediate echoes entirely.
 const MAX_PENDING: usize = 32;
@@ -27,6 +30,7 @@ impl TextEcho {
         self.pending.push_back(text.to_owned());
     }
 
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub(crate) fn set_composing(&mut self, composing: bool) {
         self.composing = composing;
     }
@@ -60,6 +64,30 @@ impl TextEcho {
     }
 }
 
+#[cfg(any(test, target_os = "ios", target_os = "macos"))]
+thread_local! {
+    static FIELDS: RefCell<HashMap<u32, TextEcho>> = RefCell::new(HashMap::new());
+}
+
+/// Record text a native field (identified by its node id) reported to managed code.
+#[cfg(any(test, target_os = "ios", target_os = "macos"))]
+pub(crate) fn record(id: u32, text: &str) {
+    FIELDS.with(|fields| fields.borrow_mut().entry(id).or_default().emitted(text));
+}
+
+/// Whether managed `incoming` text should replace the field's `current` text.
+/// Callers skip this entirely while an input method is composing.
+#[cfg(any(test, target_os = "ios", target_os = "macos"))]
+pub(crate) fn should_apply_for(id: u32, current: &str, incoming: &str) -> bool {
+    FIELDS.with(|fields| {
+        fields
+            .borrow_mut()
+            .entry(id)
+            .or_default()
+            .should_apply(current, incoming)
+    })
+}
+
 /// Clamp a caret/selection (in characters) to a replacement text.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn clamp_selection(start: i32, end: i32, length: i32) -> (i32, i32) {
@@ -71,6 +99,19 @@ pub(crate) fn clamp_selection(start: i32, end: i32, length: i32) -> (i32, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn registry_keeps_fields_apart() {
+        record(1, "a");
+        record(1, "ab");
+        record(2, "x");
+        assert!(!should_apply_for(1, "ab", "a"), "stale echo for field 1");
+        assert!(
+            should_apply_for(2, "xy", "z"),
+            "programmatic change for field 2"
+        );
+        assert!(!should_apply_for(1, "ab", "ab"));
+    }
 
     #[test]
     fn stale_echoes_do_not_overwrite_newer_native_text() {

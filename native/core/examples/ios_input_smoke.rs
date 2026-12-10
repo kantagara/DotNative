@@ -109,6 +109,39 @@ fn main() {
         assert!(!accepted);
         event(3, "first\nsecond");
     }
+    // Controlled text: an older managed echo must not overwrite newer typing
+    // (on a secure field UIKit would also wipe the text on the next keystroke).
+    for typed in ["secret🙂a", "secret🙂ab"] {
+        let field = registry
+            .view(2)
+            .unwrap()
+            .downcast_ref::<UITextField>()
+            .unwrap();
+        field.setText(Some(&NSString::from_str(typed)));
+        unsafe {
+            let _: () = msg_send![field, dotnativeText: field];
+        }
+        let mut bytes = [0u8; 256];
+        while unsafe { dotnative_poll_event(bytes.as_mut_ptr(), bytes.len()) } != 0 {}
+    }
+    for (managed, expected) in [
+        ("secret🙂a", "secret🙂ab"),
+        ("secret🙂ab", "secret🙂ab"),
+        ("secret🙂", "secret🙂"),
+    ] {
+        engine.flush(&frame(&[(2, text(2, managed))])).unwrap();
+        registry.sync(&engine).unwrap();
+        let field = registry
+            .view(2)
+            .unwrap()
+            .downcast_ref::<UITextField>()
+            .unwrap();
+        assert_eq!(
+            field.text().unwrap().to_string(),
+            expected,
+            "managed {managed:?}"
+        );
+    }
     let identity = registry.view(2).unwrap() as *const UIView;
     engine
         .flush(&frame(&[
@@ -156,5 +189,5 @@ fn main() {
         .downcast_ref::<UITextView>()
         .unwrap()
         .isEditable());
-    println!("PASS UIKit password, keyboard/action resets, submit events, multiline newline/send, disabled editor and identity");
+    println!("PASS UIKit password, stale echo guard, keyboard/action resets, submit events, multiline newline/send, disabled editor and identity");
 }

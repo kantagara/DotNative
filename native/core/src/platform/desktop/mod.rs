@@ -4,7 +4,7 @@
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-mod text_echo;
+use super::text_echo;
 #[cfg(target_os = "windows")]
 mod windows;
 

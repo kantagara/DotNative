@@ -76,7 +76,9 @@ define_class!(
         #[unsafe(method(controlTextDidChange:))]
         fn changed(&self, notification: &NSNotification) {
             if let Some(field) = notification.object().and_then(|o| o.downcast::<NSTextField>().ok()) {
-                crate::events::emit(*self.ivars(), 2, 0., field.stringValue().to_string());
+                let text = field.stringValue().to_string();
+                super::text_echo::record(*self.ivars(), &text);
+                crate::events::emit(*self.ivars(), 2, 0., text);
             }
         }
         #[unsafe(method(controlTextDidBeginEditing:))]
@@ -333,7 +335,9 @@ define_class!(
         #[unsafe(method(didChangeText))]
         fn did_change_text(&self) {
             unsafe { let _: () = msg_send![super(self), didChangeText]; }
-            crate::events::emit(self.ivars().interaction.id, 2, 0., self.text());
+            let text = self.text();
+            super::text_echo::record(self.ivars().interaction.id, &text);
+            crate::events::emit(self.ivars().interaction.id, 2, 0., text);
         }
         #[unsafe(method(insertNewline:))]
         fn insert_newline(&self, sender: Option<&objc2::runtime::AnyObject>) {
@@ -388,7 +392,10 @@ impl NativeTextView {
         self.ivars().action.set(node.text_input.action);
         // Do not replace marked text during IME composition; keep the caret
         // when an edit echoes back through managed state.
-        if self.text() != *node.text && !self.has_marked_text() {
+        let id = self.ivars().interaction.id;
+        if !self.has_marked_text()
+            && super::text_echo::should_apply_for(id, &self.text(), &node.text)
+        {
             unsafe {
                 let selection: NSRange = msg_send![self, selectedRange];
                 let _: () = msg_send![self, setString: &*NSString::from_str(&node.text)];
@@ -572,7 +579,8 @@ fn icon_image(name: &str) -> Retained<NSImage> {
     symbol(sf_symbols::PLACEHOLDER_SYMBOL)
         .unwrap_or_else(|| NSImage::initWithSize(NSImage::alloc(), CGSize::new(16., 16.)))
 }
-fn configure_field(field: &NSTextField, node: &Node) {
+/// `echo_id` is the node id of a live field (None for measurement-only fields).
+fn configure_field(field: &NSTextField, node: &Node, echo_id: Option<u32>) {
     // The outer view owns the DSL background, padding and corner radius.
     // Disable AppKit's separate bezel/fill, which follows the OS appearance
     // and can otherwise produce a dark inset inside a light themed wrapper.
@@ -581,13 +589,19 @@ fn configure_field(field: &NSTextField, node: &Node) {
     field.setBezeled(false);
     field.setBordered(false);
     field.setDrawsBackground(false);
-    if field.stringValue().to_string() != node.text.as_ref() {
-        // Avoid replacing marked text during native IME composition.
+    let current = field.stringValue().to_string();
+    if current != node.text.as_ref() {
+        // Avoid replacing marked text during native IME composition, and never
+        // let an older managed echo overwrite text typed since it was sent.
         let editor = field.currentEditor();
         let marked = editor
             .as_ref()
             .is_some_and(|e| unsafe { msg_send![e, hasMarkedText] });
-        if !marked {
+        let apply = match echo_id {
+            Some(id) => super::text_echo::should_apply_for(id, &current, &node.text),
+            None => true,
+        };
+        if !marked && apply {
             field.setStringValue(&NSString::from_str(&node.text));
         }
     }
@@ -1474,7 +1488,7 @@ impl Registry {
                         NativeField::make(id, self.mtm)
                     };
                     field.setFrame(frame);
-                    configure_field(&field, n);
+                    configure_field(&field, n, Some(id));
                     old.removeFromSuperview();
                     e.field_events = Some(FieldEvents::attach(id, &field, self.mtm));
                     e.view.addSubview(&field);
@@ -1578,9 +1592,11 @@ impl Registry {
                             }
                             Kind::TextField => match &e.text_view {
                                 Some(text) => text.configure(n),
-                                None => {
-                                    configure_field(v.downcast_ref::<NSTextField>().unwrap(), n)
-                                }
+                                None => configure_field(
+                                    v.downcast_ref::<NSTextField>().unwrap(),
+                                    n,
+                                    Some(id),
+                                ),
                             },
                             Kind::BottomNavigationBar => configure_segments(
                                 v.downcast_ref::<objc2_app_kit::NSControl>().unwrap(),
@@ -2166,7 +2182,7 @@ impl Measure for NativeMeasurer {
                     if measured.text.is_empty() {
                         measured.text = n.control.placeholder.clone();
                     }
-                    configure_field(field, &measured);
+                    configure_field(field, &measured, None);
                     field.setUsesSingleLineMode(false);
                     field.setMaximumNumberOfLines(n.typography.max_lines.max(0) as isize);
                     field.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
@@ -2185,7 +2201,7 @@ impl Measure for NativeMeasurer {
                             CGRect::ZERO,
                         )
                     });
-                    configure_field(field, n);
+                    configure_field(field, n, None);
                     field.cell()
                 }
                 Kind::Text => {

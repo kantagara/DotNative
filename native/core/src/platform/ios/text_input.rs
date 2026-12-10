@@ -86,7 +86,9 @@ define_class!(
         #[unsafe(method(textViewDidChange:))]
         fn changed(&self, _sender: &UITextView) {
             self.ivars().placeholder.setHidden(!self.text().is_empty());
-            crate::events::emit(self.ivars().id, 2, 0., self.text().to_string());
+            let text = self.text().to_string();
+            crate::platform::text_echo::record(self.ivars().id, &text);
+            crate::events::emit(self.ivars().id, 2, 0., text);
         }
         #[unsafe(method(textViewDidBeginEditing:))]
         fn focused(&self, _sender: &UITextView) { crate::events::emit(self.ivars().id, 4, 1., String::new()); }
@@ -133,7 +135,8 @@ impl NativeTextView {
         view
     }
     pub(super) fn configure(&self, node: &Node) {
-        configure(self, node);
+        let id = self.ivars().id;
+        configure(self, node, (id != 0).then_some(id));
         self.ivars().action.set(node.text_input.action);
         let [left, top, right, bottom] = node.padding().map(CGFloat::from);
         self.setTextContainerInset(UIEdgeInsets {
@@ -161,10 +164,16 @@ impl NativeTextView {
     }
 }
 #[allow(deprecated)] // selectedRange is available on every supported iOS version.
-pub(super) fn configure(view: &UITextView, node: &Node) {
+pub(super) fn configure(view: &UITextView, node: &Node, echo_id: Option<u32>) {
     traits(view, node);
     let marked: Option<Retained<AnyObject>> = unsafe { msg_send![view, markedTextRange] };
-    if view.text().to_string() != *node.text && marked.is_none() {
+    let current = view.text().to_string();
+    let apply = marked.is_none()
+        && match echo_id {
+            Some(id) => crate::platform::text_echo::should_apply_for(id, &current, &node.text),
+            None => current != *node.text,
+        };
+    if apply {
         let selection = view.selectedRange();
         view.setText(Some(&NSString::from_str(&node.text)));
         let length = node.text.encode_utf16().count();

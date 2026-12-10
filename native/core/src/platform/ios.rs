@@ -43,7 +43,7 @@ define_class!(
         #[unsafe(method(dotnativeHover:))]
         fn hover(&self, recognizer: &objc2_ui_kit::UIHoverGestureRecognizer) { let state=recognizer.state(); if state==objc2_ui_kit::UIGestureRecognizerState::Began || state==objc2_ui_kit::UIGestureRecognizerState::Ended || state==objc2_ui_kit::UIGestureRecognizerState::Cancelled {crate::events::emit(self.ivars().id,8,if state==objc2_ui_kit::UIGestureRecognizerState::Began {1.}else{0.},String::new());} }
         #[unsafe(method(dotnativeText:))]
-        fn changed(&self,_sender:&UITextField){crate::events::emit(self.ivars().id,2,0.,self.text().map(|s|s.to_string()).unwrap_or_default());}
+        fn changed(&self,_sender:&UITextField){let text=self.text().map(|s|s.to_string()).unwrap_or_default();super::text_echo::record(self.ivars().id,&text);crate::events::emit(self.ivars().id,2,0.,text);}
         #[unsafe(method(dotnativeFocus:))]
         fn focused(&self,_sender:&UITextField){crate::events::emit(self.ivars().id,4,1.,String::new());}
         #[unsafe(method(dotnativeBlur:))]
@@ -236,13 +236,21 @@ fn icon_image(name: &str) -> Retained<UIImage> {
     });
     symbol(sf_symbols::PLACEHOLDER_SYMBOL).unwrap_or_else(UIImage::new)
 }
-fn configure_field(field: &UITextField, node: &Node) {
+/// `echo_id` is the node id of a live field (None for measurement-only fields).
+fn configure_field(field: &UITextField, node: &Node, echo_id: Option<u32>) {
     text_input::traits(field, node);
-    // Do not disturb the field editor/IME when an edit echoes back through State.
+    // Do not disturb the field editor/IME when an edit echoes back through State,
+    // and never let an older echo overwrite text the user has typed since: on a
+    // secure field UIKit would also clear everything on the next keystroke.
     let current = field.text().map(|s| s.to_string()).unwrap_or_default();
     let marked: Option<Retained<objc2::runtime::AnyObject>> =
         unsafe { msg_send![field, markedTextRange] };
-    if current != *node.text && marked.is_none() {
+    let apply = marked.is_none()
+        && match echo_id {
+            Some(id) => super::text_echo::should_apply_for(id, &current, &node.text),
+            None => current != *node.text,
+        };
+    if apply {
         field.setText(Some(&NSString::from_str(&node.text)));
     }
     field.setAttributedPlaceholder(None);
@@ -1054,7 +1062,7 @@ impl NativeRegistry {
                             } else {
                                 let field = view.downcast_ref::<NativeTextField>().unwrap();
                                 field.ivars().padding.set(node.padding().map(CGFloat::from));
-                                configure_field(field, node);
+                                configure_field(field, node, Some(field.ivars().id));
                             }
                             if self
                                 .applied
@@ -1445,7 +1453,7 @@ impl Measure for NativeMeasurer {
                     let field = self.multiline.get_or_insert_with(|| {
                         text_input::NativeTextView::new(0, self.label.mtm())
                     });
-                    text_input::configure(field, node);
+                    text_input::configure(field, node, None);
                     let size = field.sizeThatFits(constraint);
                     CGSize::new(size.width.max(120.), size.height.max(64.))
                 }
@@ -1456,7 +1464,7 @@ impl Measure for NativeMeasurer {
                             CGRect::ZERO,
                         )
                     });
-                    configure_field(field, node);
+                    configure_field(field, node, None);
                     let size = field.sizeThatFits(constraint);
                     CGSize::new(size.width.max(120.), size.height.max(32.))
                 }
