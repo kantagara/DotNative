@@ -40,6 +40,8 @@ public static class Strings
         ["sport_cycling"] = ("Cycling", "Biciklizam"),
         ["sport_swimming"] = ("Swimming", "Plivanje"),
         ["sport_hiking"] = ("Hiking", "Planinarenje"),
+        ["sport_e_games"] = ("E-Games", "E-igre"),
+        ["sport_board_games"] = ("Board games", "Društvene igre"),
     };
 
     public static string Get(string key, string lang) =>

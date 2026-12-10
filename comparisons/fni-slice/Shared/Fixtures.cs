@@ -3,20 +3,23 @@ namespace FniSlice.Shared;
 /// <summary>Deterministic data: identical on every run and in every framework.</summary>
 public static class Fixtures
 {
+    /// The real app's sport catalog, in its order (Samples/FaliNamIgrac/Core/FniSports.cs).
     public static readonly IReadOnlyList<Sport> Sports =
     [
         new("football", "football.png"),
         new("basketball", "basketball.png"),
         new("tennis", "tennis.png"),
-        new("padel", "padel.png"),
-        new("volleyball", "volleyball.png"),
-        new("handball", "handball.png"),
-        new("badminton", "badminton.png"),
         new("table_tennis", "table_tennis.png"),
+        new("badminton", "badminton.png"),
+        new("padel", "padel.png"),
+        new("handball", "handball.png"),
+        new("volleyball", "volleyball.png"),
         new("running", "running.png"),
         new("cycling", "cycling.png"),
-        new("swimming", "swimming.png"),
         new("hiking", "hiking.png"),
+        new("swimming", "swimming.png"),
+        new("e_games", "egames.png"),
+        new("board_games", "board_games.png"),
     ];
 
     private static readonly string[] Places =
