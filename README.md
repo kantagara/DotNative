@@ -31,7 +31,7 @@ Requires the .NET 10 SDK and Xcode (iOS/macOS) or the Android SDK 36 + NDK (Andr
 No MAUI workload and no Rust toolchain are needed for apps.
 
 ```sh
-dotnet new install DotNative.Templates::0.1.0-beta.3
+dotnet new install DotNative.Templates::0.1.0-beta.4
 dotnet new dotnative -n MyApp
 cd MyApp
 dotnet run                      # booted iOS Simulator
