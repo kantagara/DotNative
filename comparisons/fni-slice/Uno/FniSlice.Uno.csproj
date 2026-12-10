@@ -1,0 +1,39 @@
+<Project Sdk="Uno.Sdk/7.0.22">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-ios;net10.0-android</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <UnoSingleProject>true</UnoSingleProject>
+    <RootNamespace>FniSlice.Uno</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationTitle>FNI Slice</ApplicationTitle>
+    <ApplicationId>com.fnislice.uno</ApplicationId>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-ios'))">16.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-android'))">30.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Shared\FniSlice.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Bench\ScrollBench.cs" Link="Bench\ScrollBench.cs" />
+  </ItemGroup>
+
+  <!-- Shared assets are linked, never copied. -->
+  <ItemGroup>
+    <Content Include="..\Shared\Assets\fonts\*.ttf;..\Shared\Assets\fonts\*.otf" Link="Assets\fonts\%(Filename)%(Extension)" />
+    <Content Include="..\Shared\Assets\images\*.png;..\Shared\Assets\images\*.jpg" Link="Assets\images\%(Filename)%(Extension)" />
+    <Content Include="..\Shared\Assets\flags\*.png" Link="Assets\flags\%(Filename)%(Extension)" />
+    <Content Include="..\Shared\Assets\sports\*.png" Link="Assets\sports\%(Filename)%(Extension)" />
+    <Content Include="..\Shared\Assets\thumbnails\*.jpeg" Link="Assets\thumbnails\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(TargetFramework.Contains('-android'))">
+    <PackageReference Include="Xamarin.AndroidX.Security.SecurityCrypto" Version="1.1.0.3" />
+  </ItemGroup>
+
+</Project>

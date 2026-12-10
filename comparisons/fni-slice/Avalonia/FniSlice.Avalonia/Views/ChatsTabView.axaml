@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FniSlice.Avalonia.Views.ChatsTabView"
+             Background="{DynamicResource ScreenBrush}">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="16,0,16,96">
+    <Grid Grid.Row="0" Margin="0,40,0,24" ColumnDefinitions="*,Auto">
+      <TextBlock Text="Chats" FontSize="34" FontWeight="Bold" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Classes="plain" Command="{Binding Add}" Width="48" Height="48">
+        <TextBlock Classes="icon" Text="&#xe047;" FontSize="28" />
+      </Button>
+    </Grid>
+
+    <Grid Grid.Row="1" Margin="0,0,0,16">
+      <TextBox Text="{Binding SearchText}" Watermark="Search" Height="56" Padding="20,16,56,0" />
+      <TextBlock Classes="icon" Text="&#xe567;" FontSize="24" HorizontalAlignment="Right" VerticalAlignment="Center"
+                 Margin="0,0,20,0" IsHitTestVisible="False" />
+    </Grid>
+
+    <ListBox Grid.Row="2" ItemsSource="{Binding Visible}" SelectionChanged="OnRowSelected" x:Name="ChatsList">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,22">
+            <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource InitialsBrush}">
+              <TextBlock Text="{Binding Initials}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="1" Margin="14,0,8,0" Spacing="4" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding LastMessage}" FontSize="16" Classes="muted" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <TextBlock Grid.Column="2" Text="{Binding Time}" FontSize="14" Classes="muted" VerticalAlignment="Top" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </Grid>
+</UserControl>

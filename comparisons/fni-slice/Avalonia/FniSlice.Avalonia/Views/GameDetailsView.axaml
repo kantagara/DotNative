@@ -1,0 +1,115 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FniSlice.Avalonia.Views.GameDetailsView"
+             Background="{DynamicResource ScreenBrush}">
+  <ScrollViewer>
+    <StackPanel>
+      <!-- Top image with the bar and the summary chip over it. -->
+      <Grid Height="400">
+        <Image Source="{Binding Map}" Stretch="UniformToFill" VerticalAlignment="Stretch" />
+        <Grid VerticalAlignment="Top" Margin="8,44,8,0" ColumnDefinitions="Auto,*,Auto">
+          <Button Grid.Column="0" Classes="plain" Command="{Binding Back}" Width="48" Height="48">
+            <TextBlock Classes="icon" Text="&#xf570;" FontSize="26" />
+          </Button>
+          <Button Grid.Column="2" Classes="plain" Command="{Binding Share}" Width="48" Height="48">
+            <TextBlock Classes="icon" Text="&#xe593;" FontSize="26" />
+          </Button>
+        </Grid>
+        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="16,14"
+                HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16,0,0,24" MaxWidth="260">
+          <StackPanel Spacing="4">
+            <TextBlock Text="{Binding SportName}" FontSize="20" FontWeight="Bold" />
+            <TextBlock Text="{Binding LongDate}" FontSize="16" Classes="muted" />
+            <TextBlock Text="{Binding TimeRange}" FontSize="16" Classes="muted" />
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
+              <Border Width="36" Height="36" CornerRadius="18" Background="{DynamicResource AvatarBrush}">
+                <TextBlock Text="{Binding OrganizerInitials}" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <TextBlock Text="{Binding Organizer}" FontSize="16" VerticalAlignment="Center" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <Border Background="{DynamicResource BgBrush}" CornerRadius="24" Padding="24,24,24,24" Margin="16,0,16,16">
+        <StackPanel Spacing="22">
+          <TextBlock Text="Details" FontSize="28" FontWeight="Bold" />
+
+          <!-- Who are the players? -->
+          <Grid ColumnDefinitions="36,*">
+            <TextBlock Classes="icon" Text="&#xe2eb;" FontSize="24" />
+            <StackPanel Grid.Column="1" Spacing="10">
+              <TextBlock Text="Who are the players?" FontSize="20" />
+              <ItemsControl ItemsSource="{Binding PlayerInitials}" Margin="0,0,0,0">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Width="64" Height="64" CornerRadius="32" Background="{DynamicResource AvatarBrush}" Margin="-14,0,0,0">
+                      <TextBlock Text="{Binding}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button Classes="link" Content="Players overview" Command="{Binding PlayersOverview}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Sport -->
+          <Grid ColumnDefinitions="36,*">
+            <Image Source="{Binding SportIcon}" Width="26" Height="26" VerticalAlignment="Top" />
+            <StackPanel Grid.Column="1" Spacing="6">
+              <TextBlock Text="Sport?" FontSize="20" />
+              <TextBlock Text="{Binding SportName}" FontSize="17" Classes="muted" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Where -->
+          <Grid ColumnDefinitions="36,*">
+            <TextBlock Classes="icon" Text="&#xe4c9;" FontSize="24" />
+            <StackPanel Grid.Column="1" Spacing="6">
+              <TextBlock Text="Where?" FontSize="20" />
+              <TextBlock Text="{Binding Place}" FontSize="17" Classes="muted" TextWrapping="Wrap" />
+              <Button Classes="link" Content="See on map" Command="{Binding OpenMap}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Field type -->
+          <Grid ColumnDefinitions="36,*">
+            <TextBlock Classes="icon" Text="&#xe5e3;" FontSize="24" />
+            <TextBlock Grid.Column="1" Text="Field type" FontSize="20" />
+          </Grid>
+
+          <!-- Price -->
+          <Grid ColumnDefinitions="36,*">
+            <TextBlock Classes="icon" Text="&#xe2eb;" FontSize="24" />
+            <StackPanel Grid.Column="1" Spacing="6">
+              <TextBlock Text="Total game price" FontSize="20" />
+              <TextBlock Text="{Binding TotalPriceText}" FontSize="20" Classes="muted" />
+              <TextBlock Text="{Binding PerPlayerText}" FontSize="16" Classes="muted" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Players -->
+          <Grid ColumnDefinitions="36,*">
+            <TextBlock Classes="icon" Text="&#xe2eb;" FontSize="24" />
+            <StackPanel Grid.Column="1" Spacing="6">
+              <TextBlock Text="Number of players" FontSize="20" />
+              <TextBlock Text="{Binding PlayersText}" FontSize="20" Classes="muted" />
+            </StackPanel>
+          </Grid>
+
+          <Button Classes="primary" Command="{Binding SignUp}" Margin="0,8,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
+              <TextBlock Text="{Binding SignUpText}" FontSize="18" Foreground="{DynamicResource OnPrimaryBrush}" VerticalAlignment="Center" />
+              <TextBlock Classes="icon" Text="&#xe09b;" FontSize="22" Foreground="{DynamicResource OnPrimaryBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

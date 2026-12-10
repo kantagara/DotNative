@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FniSlice.Avalonia.iOS</RootNamespace>
+    <AssemblyName>FniSlice.Avalonia.iOS</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationId>com.fnislice.avalonia</ApplicationId>
+    <ApplicationTitle>FNI Slice</ApplicationTitle>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.iOS" Version="11.3.23" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Shared\Bench\ScrollBench.cs" Link="Bench\ScrollBench.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FniSlice.Avalonia\FniSlice.Avalonia.csproj" />
+  </ItemGroup>
+</Project>

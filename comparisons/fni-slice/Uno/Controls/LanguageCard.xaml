@@ -1,0 +1,97 @@
+<UserControl
+    x:Class="FniSlice.Uno.Controls.LanguageCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border
+        Background="{ThemeResource SurfaceBrush}"
+        CornerRadius="32"
+        Padding="24,40,24,32">
+        <StackPanel Spacing="24" HorizontalAlignment="Center">
+            <Image
+                Width="170"
+                Height="170"
+                Stretch="Uniform"
+                Source="ms-appx:///Assets/images/languages.png" />
+            <TextBlock
+                HorizontalAlignment="Center"
+                FontFamily="{StaticResource RegularFont}"
+                FontSize="32"
+                Foreground="{ThemeResource TextBrush}"
+                Text="Choose language" />
+            <StackPanel
+                Margin="0,8,0,0"
+                HorizontalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="20">
+                <Button
+                    x:Name="SrButton"
+                    Padding="0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="OnPick"
+                    Tag="sr">
+                    <StackPanel HorizontalAlignment="Center" Spacing="10">
+                        <Grid Width="72" Height="72">
+                            <Ellipse Width="72" Height="72">
+                                <Ellipse.Fill>
+                                    <ImageBrush ImageSource="ms-appx:///Assets/flags/serbia.png" Stretch="UniformToFill" />
+                                </Ellipse.Fill>
+                            </Ellipse>
+                            <Ellipse x:Name="SrRing" Width="72" Height="72" StrokeThickness="3" />
+                        </Grid>
+                        <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource RegularFont}" FontSize="16" Foreground="{ThemeResource MutedBrush}" Text="Srpski" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    x:Name="EnButton"
+                    Padding="0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="OnPick"
+                    Tag="en">
+                    <StackPanel HorizontalAlignment="Center" Spacing="10">
+                        <Grid Width="72" Height="72">
+                            <Ellipse Width="72" Height="72">
+                                <Ellipse.Fill>
+                                    <ImageBrush ImageSource="ms-appx:///Assets/flags/uk.png" Stretch="UniformToFill" />
+                                </Ellipse.Fill>
+                            </Ellipse>
+                            <Ellipse x:Name="EnRing" Width="72" Height="72" StrokeThickness="3" />
+                        </Grid>
+                        <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource RegularFont}" FontSize="16" Foreground="{ThemeResource MutedBrush}" Text="English" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    x:Name="RuButton"
+                    Padding="0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="OnPick"
+                    Tag="ru">
+                    <StackPanel HorizontalAlignment="Center" Spacing="10">
+                        <Grid Width="72" Height="72">
+                            <Ellipse Width="72" Height="72">
+                                <Ellipse.Fill>
+                                    <ImageBrush ImageSource="ms-appx:///Assets/flags/ru.png" Stretch="UniformToFill" />
+                                </Ellipse.Fill>
+                            </Ellipse>
+                            <Ellipse x:Name="RuRing" Width="72" Height="72" StrokeThickness="3" />
+                        </Grid>
+                        <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource RegularFont}" FontSize="16" Foreground="{ThemeResource MutedBrush}" Text="Русский" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <Button
+                Height="56"
+                HorizontalAlignment="Stretch"
+                Background="{StaticResource PrimaryBrush}"
+                BorderThickness="0"
+                Click="OnApply"
+                CornerRadius="24"
+                FontFamily="{StaticResource RegularFont}"
+                FontSize="20"
+                Foreground="{StaticResource OnPrimaryBrush}"
+                Content="Apply" />
+        </StackPanel>
+    </Border>
+</UserControl>

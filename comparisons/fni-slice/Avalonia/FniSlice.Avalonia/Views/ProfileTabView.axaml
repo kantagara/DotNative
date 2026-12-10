@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FniSlice.Avalonia.Views.ProfileTabView"
+             Background="{DynamicResource ScreenBrush}">
+  <ScrollViewer>
+    <StackPanel Margin="16,40,16,110" Spacing="0">
+      <!-- Header: avatar (tap to pick a photo), greeting, nickname, phone. -->
+      <StackPanel Orientation="Horizontal" Spacing="24">
+        <Button x:Name="AvatarButton" Classes="plain" Width="120" Height="120" VerticalAlignment="Top" Click="OnPickPhoto">
+          <Grid>
+            <Border CornerRadius="24" Background="#3C5EF5" ClipToBounds="True">
+              <Grid>
+                <Image Source="{Binding Photo}" Stretch="UniformToFill" />
+                <TextBlock Text="{Binding Initials}" FontSize="36" FontWeight="Bold" Foreground="#FFFFFF"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasNoPhoto}" />
+              </Grid>
+            </Border>
+            <Border Width="40" Height="40" CornerRadius="12" Background="{DynamicResource InitialsBrush}"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-8,-8">
+              <TextBlock Classes="icon" Text="&#xe21a;" FontSize="20" Foreground="#111111" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </Grid>
+        </Button>
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Greeting}" FontSize="26" FontWeight="Bold" />
+          <TextBlock Text="{Binding Nickname}" FontSize="16" Classes="muted" />
+          <TextBlock Text="{Binding Phone}" FontSize="16" Classes="muted" />
+        </StackPanel>
+      </StackPanel>
+
+      <TextBlock Text="Choose" FontSize="26" FontWeight="Bold" Margin="0,32,0,8" />
+
+      <ItemsControl ItemsSource="{Binding FirstRows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Classes="plain" Command="{Binding Command}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="0,18" HorizontalAlignment="Stretch">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{Binding Title}" FontSize="19" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Classes="icon" Text="&#xe09b;" FontSize="22" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <!-- Dark mode: a switch that changes the theme for the whole app. -->
+      <Grid ColumnDefinitions="*,Auto" Height="64">
+        <Border Grid.ColumnSpan="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" />
+        <TextBlock Text="Dark mode" FontSize="19" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding DarkMode}" OnContent="" OffContent="" VerticalAlignment="Center" />
+      </Grid>
+
+      <ItemsControl ItemsSource="{Binding LastRows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Classes="plain" Command="{Binding Command}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="0,18" HorizontalAlignment="Stretch">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{Binding Title}" FontSize="19" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Classes="icon" Text="&#xe09b;" FontSize="22" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

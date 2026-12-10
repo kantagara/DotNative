@@ -1,0 +1,149 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FniSlice.Avalonia.ViewModels"
+             xmlns:views="using:FniSlice.Avalonia.Views"
+             x:Class="FniSlice.Avalonia.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <FontFamily x:Key="AppFont">avares://FniSlice.Avalonia/Assets/fonts/#Rounded Mplus 1c</FontFamily>
+      <FontFamily x:Key="IconFont">avares://FniSlice.Avalonia/Assets/fonts/MaterialIcons-Regular.otf#Material Icons</FontFamily>
+
+      <!-- Colours from Samples/FaliNamIgrac/Core/Ui/FniTheme.cs. Dark is the default; Light is used when Dark mode is off. -->
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="BgBrush">#0D0D0D</SolidColorBrush>
+          <SolidColorBrush x:Key="ScreenBrush">#161616</SolidColorBrush>
+          <SolidColorBrush x:Key="SurfaceBrush">#252525</SolidColorBrush>
+          <SolidColorBrush x:Key="TextBrush">#D9D9D9</SolidColorBrush>
+          <SolidColorBrush x:Key="MutedBrush">#A0A0A0</SolidColorBrush>
+          <SolidColorBrush x:Key="PrimaryBrush">#3C5EF5</SolidColorBrush>
+          <SolidColorBrush x:Key="DisabledPrimaryBrush">#1B2140</SolidColorBrush>
+          <SolidColorBrush x:Key="OnPrimaryBrush">#FFFFFF</SolidColorBrush>
+          <SolidColorBrush x:Key="ErrorBrush">#EE6D6D</SolidColorBrush>
+          <SolidColorBrush x:Key="PriceBgBrush">#D4F5D0</SolidColorBrush>
+          <SolidColorBrush x:Key="PriceTextBrush">#2EAA3A</SolidColorBrush>
+          <SolidColorBrush x:Key="DividerBrush">#3A3A3A</SolidColorBrush>
+          <SolidColorBrush x:Key="AvatarBrush">#803C5EF5</SolidColorBrush>
+          <SolidColorBrush x:Key="InitialsBrush">#D9D9D9</SolidColorBrush>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="BgBrush">#FFFFFF</SolidColorBrush>
+          <SolidColorBrush x:Key="ScreenBrush">#F4F4F4</SolidColorBrush>
+          <SolidColorBrush x:Key="SurfaceBrush">#E6E6E6</SolidColorBrush>
+          <SolidColorBrush x:Key="TextBrush">#111111</SolidColorBrush>
+          <SolidColorBrush x:Key="MutedBrush">#666666</SolidColorBrush>
+          <SolidColorBrush x:Key="PrimaryBrush">#3C5EF5</SolidColorBrush>
+          <SolidColorBrush x:Key="DisabledPrimaryBrush">#B8C2F0</SolidColorBrush>
+          <SolidColorBrush x:Key="OnPrimaryBrush">#FFFFFF</SolidColorBrush>
+          <SolidColorBrush x:Key="ErrorBrush">#EE6D6D</SolidColorBrush>
+          <SolidColorBrush x:Key="PriceBgBrush">#D4F5D0</SolidColorBrush>
+          <SolidColorBrush x:Key="PriceTextBrush">#2EAA3A</SolidColorBrush>
+          <SolidColorBrush x:Key="DividerBrush">#D0D0D0</SolidColorBrush>
+          <SolidColorBrush x:Key="AvatarBrush">#803C5EF5</SolidColorBrush>
+          <SolidColorBrush x:Key="InitialsBrush">#D9D9D9</SolidColorBrush>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:LandingViewModel"><views:LandingView /></DataTemplate>
+    <DataTemplate DataType="vm:LoginViewModel"><views:LoginView /></DataTemplate>
+    <DataTemplate DataType="vm:HomeViewModel"><views:HomeView /></DataTemplate>
+    <DataTemplate DataType="vm:GamesTabViewModel"><views:GamesTabView /></DataTemplate>
+    <DataTemplate DataType="vm:GameDetailsViewModel"><views:GameDetailsView /></DataTemplate>
+    <DataTemplate DataType="vm:ChatsTabViewModel"><views:ChatsTabView /></DataTemplate>
+    <DataTemplate DataType="vm:ChatRoomViewModel"><views:ChatRoomView /></DataTemplate>
+    <DataTemplate DataType="vm:ProfileTabViewModel"><views:ProfileTabView /></DataTemplate>
+  </Application.DataTemplates>
+
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.icon">
+      <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
+      <Setter Property="CornerRadius" Value="24" />
+      <Setter Property="Height" Value="56" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+    <Style Selector="Button.primary:disabled">
+      <Setter Property="Background" Value="{DynamicResource DisabledPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.surface">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="CornerRadius" Value="24" />
+      <Setter Property="Height" Value="56" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+    <Style Selector="Button.surface:disabled">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="16" />
+    </Style>
+    <Style Selector="Button.plain">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="24" />
+      <Setter Property="Padding" Value="20,16,20,0" />
+      <Setter Property="FontFamily" Value="{StaticResource AppFont}" />
+      <Setter Property="FontSize" Value="17" />
+    </Style>
+    <Style Selector="TextBox:focus">
+      <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+    </Style>
+    <Style Selector="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBoxItem:selected">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+  </Application.Styles>
+</Application>

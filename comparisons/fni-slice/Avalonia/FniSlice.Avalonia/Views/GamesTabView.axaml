@@ -1,0 +1,123 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FniSlice.Avalonia.Views.GamesTabView"
+             Background="{DynamicResource ScreenBrush}">
+  <UserControl.Styles>
+    <Style Selector="Button.sortItem.selected > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="16,0,16,0">
+    <TextBlock Grid.Row="0" Text="{Binding Title}" FontSize="32" FontWeight="Bold" HorizontalAlignment="Center"
+               Margin="0,40,0,24" />
+
+    <!-- Toolbar: sport picker, sort and filter buttons. -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,12">
+      <ComboBox Grid.Column="0" ItemsSource="{Binding Sports}" SelectedItem="{Binding SelectedSport}"
+                MinWidth="160" FontSize="18" Padding="0">
+        <ComboBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Image Source="{Binding Icon}" Width="28" Height="28" />
+              <TextBlock Text="{Binding Name}" FontSize="18" VerticalAlignment="Center" />
+            </StackPanel>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <Button Grid.Column="1" Classes="plain" Command="{Binding ToggleSort}" Width="48" Height="48">
+        <TextBlock Classes="icon" Text="&#xe627;" FontSize="26" />
+      </Button>
+      <Button Grid.Column="2" Classes="plain" Command="{Binding ToggleFilter}" Width="48" Height="48">
+        <TextBlock Classes="icon" Text="&#xe683;" FontSize="26" />
+      </Button>
+    </Grid>
+
+    <!-- Sort panel (inline, shown by the sort button). -->
+    <ItemsControl Grid.Row="2" ItemsSource="{Binding SortOptions}" IsVisible="{Binding SortOpen}" Margin="4,8,0,16">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Button Classes="plain sortItem" Classes.selected="{Binding IsSelected}" Command="{Binding Select}" Margin="0,0,0,18" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding Title}" FontSize="20" />
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- Filter panel (inline, shown by the filter button). -->
+    <StackPanel Grid.Row="2" IsVisible="{Binding FilterOpen}" Spacing="6" Margin="4,8,0,16">
+      <TextBlock Text="Filter" FontSize="24" FontWeight="Bold" Margin="0,0,0,8" />
+      <TextBlock Text="Minimum price per player" FontSize="16" Classes="muted" />
+      <TextBox Text="{Binding MinPrice}" Watermark="0" Height="48" />
+      <TextBlock Text="Maximum price per player" FontSize="16" Classes="muted" Margin="0,8,0,0" />
+      <TextBox Text="{Binding MaxPrice}" Watermark="0" Height="48" />
+      <TextBlock Text="Distance (km, 0–200)" FontSize="16" Classes="muted" Margin="0,8,0,0" />
+      <Slider Minimum="0" Maximum="200" Value="{Binding DistanceKm}" Margin="0,4,0,0" />
+      <TextBlock Text="{Binding DistanceText}" FontSize="18" />
+      <TextBlock Text="The search area is approximate; the server uses a geographic bounding box." FontSize="14"
+                 Classes="muted" TextWrapping="Wrap" Margin="0,4,0,8" />
+      <StackPanel Orientation="Horizontal" Spacing="20">
+        <Button Classes="link" Content="Apply" Command="{Binding ApplyFilter}" FontSize="18" />
+        <Button Classes="link" Content="Reset" Command="{Binding ResetFilter}" FontSize="18" />
+        <Button Classes="link" Content="Cancel" Command="{Binding CancelFilter}" FontSize="18" Foreground="{DynamicResource TextBrush}" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- The 2,000-game list: virtualized ListBox. Tapping a card opens its details. -->
+    <ListBox x:Name="GamesList" Grid.Row="3" ItemsSource="{Binding Visible}" SelectionChanged="OnCardSelected"
+             Margin="0" Padding="0,0,0,96">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <Border Background="{DynamicResource BgBrush}" CornerRadius="24" Padding="16,16,16,16" Margin="0,0,0,16">
+            <Grid ColumnDefinitions="Auto,*">
+              <StackPanel Grid.Column="0" Width="96" Spacing="2" HorizontalAlignment="Center">
+                <TextBlock Classes="icon" Text="&#xe556;" FontSize="16" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding Weekday}" FontSize="14" FontWeight="Medium" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding DateText}" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding TimeText}" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" />
+                <Border Width="72" Height="83" CornerRadius="16" ClipToBounds="True" Margin="0,16,0,0">
+                  <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                </Border>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="12" Margin="8,0,0,0">
+                <Border Background="{DynamicResource ScreenBrush}" CornerRadius="24" Padding="16">
+                  <StackPanel Spacing="12">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <Image Source="{Binding SportIcon}" Width="28" Height="28" />
+                      <TextBlock Text="{Binding SportName}" FontSize="18" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="28,*" RowDefinitions="Auto">
+                      <TextBlock Classes="icon" Text="&#xe4f0;" FontSize="22" />
+                      <TextBlock Grid.Column="1" Text="{Binding Game.Place}" FontSize="17" TextWrapping="Wrap" />
+                    </Grid>
+                    <Grid ColumnDefinitions="28,*">
+                      <TextBlock Classes="icon" Text="&#xe2eb;" FontSize="22" />
+                      <TextBlock Grid.Column="1" Text="{Binding PlayersText}" FontSize="17" />
+                    </Grid>
+                    <Grid ColumnDefinitions="28,*">
+                      <TextBlock Classes="icon" Text="&#xe556;" FontSize="22" />
+                      <TextBlock Grid.Column="1" Text="{Binding DurationText}" FontSize="17" />
+                    </Grid>
+                    <Border Background="{DynamicResource PriceBgBrush}" CornerRadius="24" Padding="14,8" HorizontalAlignment="Stretch">
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Classes="icon" Text="&#xe2eb;" FontSize="20" Foreground="{DynamicResource PriceTextBrush}" />
+                        <TextBlock Text="{Binding TotalPriceText}" FontSize="17" Foreground="{DynamicResource PriceTextBrush}" />
+                        <TextBlock Classes="icon" Text="&#xe491;" FontSize="20" Foreground="{DynamicResource PriceTextBrush}" Margin="8,0,0,0" />
+                        <TextBlock Text="{Binding PerPlayerText}" FontSize="17" Foreground="{DynamicResource PriceTextBrush}" />
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </Border>
+                <Button Classes="surface" Command="{Binding SignUp}" Height="52">
+                  <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
+                    <TextBlock Text="{Binding SignUpText}" FontSize="18" VerticalAlignment="Center" />
+                    <TextBlock Classes="icon" Text="&#xe09b;" FontSize="22" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </Grid>
+</UserControl>

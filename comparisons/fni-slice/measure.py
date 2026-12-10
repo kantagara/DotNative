@@ -8,7 +8,7 @@ the running Android emulator. Results go to results/<date>.json and are printed.
 Usage: python3 comparisons/fni-slice/measure.py [--skip-build] [--runs N] [--only maui,uno]
 """
 
-import argparse, datetime, tempfile, json, os, pathlib, re, shutil, statistics, subprocess, time
+import argparse, signal, datetime, tempfile, json, os, pathlib, re, shutil, statistics, subprocess, time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SLICE = ROOT / "comparisons/fni-slice"
@@ -180,30 +180,57 @@ def android_cold_start(fw, runs):
     return summarize(results), summarize(memory)
 
 
+def video_frames(path):
+    """Presented-frame stats from a simulator screen recording: the recorder only stores
+    frames that changed on screen, so frame gaps are what the user saw. Uses the longest run
+    of gaps under 500 ms (the scroll), not the idle time around it."""
+    out = run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time",
+               "-of", "csv=p=0", path]).stdout
+    ts = [float(x) for x in out.replace(",", "").split()]
+    gaps = [(b - a) * 1000 for a, b in zip(ts, ts[1:])]
+    best, start = (0, 0), 0
+    for i, g in enumerate(gaps + [1e9]):
+        if g >= 500:
+            if i - start > best[1] - best[0]:
+                best = (start, i)
+            start = i + 1
+    a = sorted(gaps[best[0]:best[1]])
+    if len(a) < 30:
+        return None
+    dur = sum(a) / 1000
+    return {"fps": len(a) / dur, "p50_ms": a[len(a) // 2], "p95_ms": a[int(len(a) * .95)],
+            "max_ms": a[-1], "slow_frames": sum(x > 25 for x in a), "seconds": dur}
+
+
 def ios_scroll(fw, runs):
-    """Launch with FNI_BENCH=scroll: the app opens Home signed in and ScrollBench drives the
-    2,000-game list at a constant speed for 10 s, printing one FNI_SCROLL line."""
+    """Launch with FNI_BENCH=scroll: the app opens Home signed in and scrolls the 2,000-game
+    list at a constant 2,400 pt/s for 10 s by driving the native scroll view. Measured from a
+    screen recording, because Avalonia and Uno render on their own thread, which an in-app
+    display-link probe on the main thread cannot see."""
     out = []
+    video = os.path.join(tempfile.gettempdir(), f"fni-scroll-{fw['id']}.mp4")
     for _ in range(runs):
         run(["xcrun", "simctl", "terminate", SIM, fw["id"]], check=False)
         time.sleep(2)
-        proc = subprocess.Popen(["xcrun", "simctl", "launch", "--console-pty", SIM, fw["id"]],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                env=dict(ENV, SIMCTL_CHILD_FNI_BENCH="scroll"))
-        deadline = time.time() + 60
-        while time.time() < deadline:
-            line = proc.stdout.readline()
-            if not line:
-                break
-            if "FNI_SCROLL" in line:
-                out.append(dict(kv.split("=") for kv in line.split("FNI_SCROLL", 1)[1].split() if "=" in kv))
-                break
-        proc.kill()
+        app = subprocess.Popen(["xcrun", "simctl", "launch", "--console-pty", SIM, fw["id"]],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               env=dict(ENV, SIMCTL_CHILD_FNI_BENCH="scroll"))
+        time.sleep(2)
+        if os.path.exists(video):
+            os.remove(video)
+        rec = subprocess.Popen(["xcrun", "simctl", "io", SIM, "recordVideo", "--codec", "h264", "--force", video],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(16)
+        rec.send_signal(signal.SIGINT)
+        rec.wait(timeout=30)
+        app.kill()
         run(["xcrun", "simctl", "terminate", SIM, fw["id"]], check=False)
+        stats = video_frames(video)
+        if stats:
+            out.append(stats)
     if not out:
         return None
-    keys = ("p50_ms", "p95_ms", "p99_ms", "max_ms", "hitch_ms_per_s", "frames")
-    return {k: round(statistics.median(float(o[k]) for o in out), 2) for k in keys if k in out[0]} | {"n": len(out)}
+    return {k: round(statistics.median(o[k] for o in out), 1) for k in out[0]} | {"n": len(out)}
 
 
 def android_scroll(fw, runs):

@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FniSlice.Avalonia.Views.ChatRoomView"
+             Background="{DynamicResource ScreenBrush}">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16,0,16,16">
+    <!-- Header: back, avatar, name. -->
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*" Margin="0,40,0,8">
+      <Button Grid.Column="0" Classes="plain" Command="{Binding Back}" Width="48" Height="48">
+        <TextBlock Classes="icon" Text="&#xe092;" FontSize="26" />
+      </Button>
+      <Border Grid.Column="1" Width="56" Height="56" CornerRadius="28" Background="{DynamicResource InitialsBrush}" Margin="8,0,16,0">
+        <TextBlock Text="{Binding Initials}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Border>
+      <TextBlock Grid.Column="2" Text="{Binding Name}" FontSize="24" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+    </Grid>
+
+    <!-- Messages: virtualized list, scrolled to the newest message. -->
+    <ListBox x:Name="MessageList" Grid.Row="1" ItemsSource="{Binding Messages}" Margin="0,8,0,8" Padding="0,8">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <Grid Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Left" IsVisible="{Binding IsIncoming}">
+              <Border Width="36" Height="36" CornerRadius="18" Background="{DynamicResource InitialsBrush}" VerticalAlignment="Bottom">
+                <TextBlock Text="{Binding Initials}" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="24" Padding="18,12" MaxWidth="280">
+                <TextBlock Text="{Binding Text}" FontSize="17" TextWrapping="Wrap" />
+              </Border>
+            </StackPanel>
+            <Border Background="{DynamicResource PrimaryBrush}" CornerRadius="24" Padding="18,12" MaxWidth="280"
+                    HorizontalAlignment="Right" IsVisible="{Binding IsOutgoing}">
+              <TextBlock Text="{Binding Text}" FontSize="17" TextWrapping="Wrap" Foreground="{DynamicResource OnPrimaryBrush}" />
+            </Border>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <!-- Composer. -->
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+      <TextBox x:Name="Composer" Grid.Column="0" Text="{Binding Draft}" Watermark="Write a message…" Height="60" Padding="22,18,22,0" />
+      <Button Grid.Column="1" Classes="plain" Command="{Binding Send}" Width="48" Height="48" Margin="8,0,0,0" VerticalAlignment="Center">
+        <TextBlock Classes="icon" Text="&#xe571;" FontSize="26" />
+      </Button>
+    </Grid>
+  </Grid>
+</UserControl>

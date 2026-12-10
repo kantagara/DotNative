@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:shapes="clr-namespace:Microsoft.Maui.Controls.Shapes;assembly=Microsoft.Maui.Controls"
+             x:Class="FniSlice.Maui.Views.HomePage"
+             BackgroundColor="{DynamicResource SecondaryBackground}"
+             Title="">
+    <Grid x:Name="RootGrid" RowDefinitions="*,Auto">
+        <Grid x:Name="Panes" Grid.Row="0" />
+
+        <!-- Tab bar background. Its outline (rounded top, notch on Home) is built in code in HomePage.cs. -->
+        <Path x:Name="TabBarShape"
+              Grid.Row="1"
+              HeightRequest="84"
+              VerticalOptions="End"
+              InputTransparent="True">
+            <Path.Fill>
+                <SolidColorBrush Color="{DynamicResource TabBar}" />
+            </Path.Fill>
+        </Path>
+
+        <Grid Grid.Row="1" HeightRequest="84" VerticalOptions="End" ColumnDefinitions="*,*,*,*,*" Padding="12,0">
+            <Label x:Name="GamesTab" Text="&#xe122;" FontFamily="MaterialIcons" FontSize="28" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+            <Label x:Name="MineTab" Grid.Column="1" Text="&#xe23f;" FontFamily="MaterialIcons" FontSize="28" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+            <Label x:Name="ChatsTab" Grid.Column="3" Text="&#xe154;" FontFamily="MaterialIcons" FontSize="28" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+            <Border x:Name="ProfileTab" Grid.Column="4" WidthRequest="36" HeightRequest="36" StrokeThickness="0" HorizontalOptions="Center" VerticalOptions="Center">
+                <Border.StrokeShape>
+                    <shapes:RoundRectangle CornerRadius="18" />
+                </Border.StrokeShape>
+                <Label x:Name="ProfileLetter" FontFamily="MPLUSRoundedBold" FontSize="16" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+            </Border>
+        </Grid>
+
+        <!-- Floating create button sits on the notch of the tab bar. Shown on Home only. It only shows the demo toast. -->
+        <Border x:Name="CreateButton"
+                Grid.Row="1"
+                WidthRequest="64"
+                HeightRequest="64"
+                StrokeThickness="0"
+                BackgroundColor="#3C5EF5"
+                HorizontalOptions="Center"
+                VerticalOptions="Start"
+                Margin="0,-30,0,0">
+            <Border.StrokeShape>
+                <shapes:RoundRectangle CornerRadius="32" />
+            </Border.StrokeShape>
+            <Label Text="&#xe047;" FontFamily="MaterialIcons" FontSize="32" TextColor="White" HorizontalTextAlignment="Center" VerticalTextAlignment="Center" />
+        </Border>
+
+    </Grid>
+</ContentPage>

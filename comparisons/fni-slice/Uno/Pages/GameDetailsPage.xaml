@@ -1,0 +1,150 @@
+<Page
+    x:Class="FniSlice.Uno.Pages.GameDetailsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource PageBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="380" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Image Stretch="UniformToFill" Source="ms-appx:///Assets/images/map.jpg" />
+            <Grid VerticalAlignment="Top" Margin="8,52,8,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button Padding="8" Background="Transparent" BorderThickness="0" Click="OnBack">
+                    <TextBlock FontFamily="{StaticResource IconFont}" FontSize="28" Foreground="{ThemeResource TextBrush}" Text="&#xE092;" />
+                </Button>
+                <Button Grid.Column="2" Padding="8" Background="Transparent" BorderThickness="0" Click="OnShare">
+                    <TextBlock FontFamily="{StaticResource IconFont}" FontSize="28" Foreground="{ThemeResource TextBrush}" Text="&#xE593;" />
+                </Button>
+            </Grid>
+            <Border
+                Margin="24,0,0,24"
+                Padding="16,14,16,14"
+                Background="{ThemeResource SurfaceBrush}"
+                CornerRadius="16"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="ChipSport" FontFamily="{StaticResource BoldFont}" FontSize="22" Foreground="{ThemeResource TextBrush}" />
+                    <TextBlock x:Name="ChipDate" FontFamily="{StaticResource RegularFont}" FontSize="16" Foreground="{ThemeResource MutedBrush}" />
+                    <TextBlock x:Name="ChipTime" FontFamily="{StaticResource RegularFont}" FontSize="16" Foreground="{ThemeResource MutedBrush}" />
+                    <StackPanel Margin="0,6,0,0" Orientation="Horizontal" Spacing="10">
+                        <Grid Width="36" Height="36">
+                            <Ellipse Fill="{StaticResource PlayerAvatarBrush}" />
+                            <TextBlock x:Name="ChipInitials" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{StaticResource RegularFont}" FontSize="13" Foreground="{ThemeResource TextBrush}" />
+                        </Grid>
+                        <TextBlock x:Name="ChipOrganizer" VerticalAlignment="Center" FontFamily="{StaticResource RegularFont}" FontSize="16" Foreground="{ThemeResource TextBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" Margin="16,0,16,0">
+            <Border Margin="0,0,0,24" Padding="20,22,20,22" Background="{ThemeResource SecondaryBrush}" CornerRadius="24">
+                <StackPanel Spacing="22">
+                    <TextBlock FontFamily="{StaticResource BoldFont}" FontSize="26" Foreground="{ThemeResource TextBrush}" Text="Details" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock FontFamily="{StaticResource IconFont}" FontSize="24" Foreground="{ThemeResource TextBrush}" Text="&#xE486;" />
+                        <StackPanel Grid.Column="1" Spacing="10">
+                            <TextBlock FontFamily="{StaticResource MediumFont}" FontSize="20" Foreground="{ThemeResource TextBrush}" Text="Who are the players?" />
+                            <StackPanel x:Name="PlayersRow" Orientation="Horizontal" />
+                            <Button Margin="0,4,0,0" Padding="0" Background="Transparent" BorderThickness="0" Click="OnPlayersOverview">
+                                <TextBlock FontFamily="{StaticResource BoldFont}" FontSize="18" Foreground="{StaticResource PrimaryBrush}" Text="Players overview" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="SportIconImage" Width="28" Height="28" VerticalAlignment="Top" />
+                        <StackPanel Grid.Column="1" Spacing="6">
+                            <TextBlock FontFamily="{StaticResource MediumFont}" FontSize="20" Foreground="{ThemeResource TextBrush}" Text="Sport?" />
+                            <TextBlock x:Name="SportText" FontFamily="{StaticResource RegularFont}" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock FontFamily="{StaticResource IconFont}" FontSize="24" Foreground="{ThemeResource TextBrush}" Text="&#xF193;" />
+                        <StackPanel Grid.Column="1" Spacing="6">
+                            <TextBlock FontFamily="{StaticResource MediumFont}" FontSize="20" Foreground="{ThemeResource TextBrush}" Text="Where?" />
+                            <TextBlock x:Name="PlaceText" FontFamily="{StaticResource RegularFont}" FontSize="18" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+                            <Button Padding="0" Background="Transparent" BorderThickness="0" Click="OnSeeOnMap">
+                                <TextBlock FontFamily="{StaticResource BoldFont}" FontSize="18" Foreground="{StaticResource PrimaryBrush}" Text="See on map" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock FontFamily="{StaticResource IconFont}" FontSize="24" Foreground="{ThemeResource TextBrush}" Text="&#xE3C8;" />
+                        <TextBlock Grid.Column="1" FontFamily="{StaticResource MediumFont}" FontSize="20" Foreground="{ThemeResource TextBrush}" Text="Field type" />
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock FontFamily="{StaticResource IconFont}" FontSize="24" Foreground="{ThemeResource TextBrush}" Text="&#xE486;" />
+                        <StackPanel Grid.Column="1" Spacing="6">
+                            <TextBlock FontFamily="{StaticResource MediumFont}" FontSize="20" Foreground="{ThemeResource TextBrush}" Text="Total game price" />
+                            <TextBlock x:Name="TotalPriceText" FontFamily="{StaticResource RegularFont}" FontSize="26" Foreground="{ThemeResource MutedBrush}" />
+                            <TextBlock x:Name="PerPlayerText" FontFamily="{StaticResource RegularFont}" FontSize="16" Foreground="{ThemeResource MutedBrush}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock FontFamily="{StaticResource IconFont}" FontSize="24" Foreground="{ThemeResource TextBrush}" Text="&#xE486;" />
+                        <StackPanel Grid.Column="1" Spacing="6">
+                            <TextBlock FontFamily="{StaticResource MediumFont}" FontSize="20" Foreground="{ThemeResource TextBrush}" Text="Number of players" />
+                            <TextBlock x:Name="PlayersText" FontFamily="{StaticResource RegularFont}" FontSize="18" Foreground="{ThemeResource MutedBrush}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Button
+                        x:Name="SignUpButton"
+                        Height="60"
+                        Margin="0,8,0,0"
+                        HorizontalAlignment="Stretch"
+                        Background="{StaticResource PrimaryBrush}"
+                        BorderThickness="0"
+                        Click="OnSignUp"
+                        CornerRadius="24">
+                        <StackPanel Orientation="Horizontal" Spacing="14">
+                            <TextBlock FontFamily="{StaticResource MediumFont}" FontSize="20" Foreground="{StaticResource OnPrimaryBrush}" Text="Sign up" />
+                            <TextBlock FontFamily="{StaticResource IconFont}" FontSize="24" Foreground="{StaticResource OnPrimaryBrush}" Text="&#xE09B;" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+
+        <Grid x:Name="Root" Grid.RowSpan="2" />
+    </Grid>
+</Page>

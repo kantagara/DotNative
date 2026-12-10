@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Avalonia.Data.Converters"
+             xmlns:views="using:FniSlice.Avalonia.Views"
+             x:Class="FniSlice.Avalonia.Views.ShellView"
+             Background="{DynamicResource BgBrush}">
+  <Grid>
+    <ContentControl Content="{Binding Current}" />
+
+    <!-- In-app toast, used for "Signed up", "Not part of this demo" and similar messages. -->
+    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="16" Padding="18,12" Margin="24,0,24,110"
+            HorizontalAlignment="Center" VerticalAlignment="Bottom"
+            IsVisible="{Binding Toast, Converter={x:Static conv:ObjectConverters.IsNotNull}}">
+      <TextBlock Text="{Binding Toast}" FontSize="15" />
+    </Border>
+
+    <!-- Language card: first launch and Profile > Language. -->
+    <views:LanguageCard IsVisible="{Binding ShowLanguage}" />
+  </Grid>
+</UserControl>

@@ -1,0 +1,41 @@
+<Application
+    x:Class="FniSlice.Uno.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="PageBrush" Color="#0D0D0D" />
+                    <SolidColorBrush x:Key="SecondaryBrush" Color="#161616" />
+                    <SolidColorBrush x:Key="CardBrush" Color="#0D0D0D" />
+                    <SolidColorBrush x:Key="SurfaceBrush" Color="#252525" />
+                    <SolidColorBrush x:Key="TextBrush" Color="#D9D9D9" />
+                    <SolidColorBrush x:Key="MutedBrush" Color="#A0A0A0" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="PageBrush" Color="#F4F4F4" />
+                    <SolidColorBrush x:Key="SecondaryBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="SurfaceBrush" Color="#E6E6E6" />
+                    <SolidColorBrush x:Key="TextBrush" Color="#1A1A1A" />
+                    <SolidColorBrush x:Key="MutedBrush" Color="#6B6B6B" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <SolidColorBrush x:Key="PrimaryBrush" Color="#3C5EF5" />
+            <SolidColorBrush x:Key="OnPrimaryBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="DisabledPrimaryBrush" Color="#1B2140" />
+            <SolidColorBrush x:Key="ErrorBrush" Color="#EE6D6D" />
+            <SolidColorBrush x:Key="PricePillBrush" Color="#D4F5D0" />
+            <SolidColorBrush x:Key="PriceTextBrush" Color="#2EAA3A" />
+            <SolidColorBrush x:Key="AvatarBrush" Color="#D9D9D9" />
+            <SolidColorBrush x:Key="PlayerAvatarBrush" Color="#803C5EF5" />
+
+            <FontFamily x:Key="RegularFont">ms-appx:///Assets/fonts/MPLUSRounded1c-Regular.ttf#M PLUS Rounded 1c</FontFamily>
+            <FontFamily x:Key="MediumFont">ms-appx:///Assets/fonts/MPLUSRounded1c-Medium.ttf#M PLUS Rounded 1c</FontFamily>
+            <FontFamily x:Key="BoldFont">ms-appx:///Assets/fonts/MPLUSRounded1c-Bold.ttf#M PLUS Rounded 1c</FontFamily>
+            <FontFamily x:Key="IconFont">ms-appx:///Assets/fonts/MaterialIcons-Regular.otf#Material Icons</FontFamily>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

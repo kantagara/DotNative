@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>FniSlice.Avalonia</RootNamespace>
+    <AssemblyName>FniSlice.Avalonia</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Shared\FniSlice.Shared.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Assets are linked from ../Shared/Assets, never copied. Served as avares://FniSlice.Avalonia/Assets/... -->
+    <AvaloniaResource Include="..\..\Shared\Assets\fonts\*.ttf;..\..\Shared\Assets\fonts\*.otf" Link="Assets\fonts\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\Shared\Assets\images\*.png;..\..\Shared\Assets\images\*.jpg" Link="Assets\images\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\Shared\Assets\flags\*.png" Link="Assets\flags\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\Shared\Assets\sports\*.png" Link="Assets\sports\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\Shared\Assets\thumbnails\*.jpeg" Link="Assets\thumbnails\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

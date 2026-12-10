@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FniSlice.Avalonia.Views.LandingView"
+             Background="{DynamicResource BgBrush}">
+  <Grid RowDefinitions="*,Auto,Auto,Auto,Auto" Margin="16,0">
+    <!-- Orbit: two dashed circles, six round photos moving on them, the logo in the centre. -->
+    <Canvas x:Name="Orbit" Grid.Row="0" Width="380" Height="380" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Ellipse Canvas.Left="10" Canvas.Top="30" Width="360" Height="320" Stroke="{DynamicResource PrimaryBrush}"
+               StrokeThickness="1.5" StrokeDashArray="5,5" Opacity="0.3" />
+      <Ellipse Canvas.Left="70" Canvas.Top="70" Width="240" Height="240" Stroke="{DynamicResource PrimaryBrush}"
+               StrokeThickness="1.5" StrokeDashArray="5,5" Opacity="0.3" />
+      <Image Canvas.Left="115" Canvas.Top="115" Width="150" Height="150"
+             Source="avares://FniSlice.Avalonia/Assets/images/logo.png" />
+    </Canvas>
+
+    <StackPanel Grid.Row="1" Spacing="10" Margin="0,8,0,0">
+      <TextBlock Text="Missing a player?" FontSize="34" FontWeight="Bold" HorizontalAlignment="Center" />
+      <TextBlock Text="Find a team or a player for your favorite sports!" FontSize="16" Classes="muted"
+                 HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="8,0" />
+    </StackPanel>
+
+    <Button Grid.Row="2" Classes="primary" Margin="0,32,0,0" Command="{Binding SignIn}">
+      <StackPanel Orientation="Horizontal" Spacing="22" HorizontalAlignment="Center">
+        <TextBlock Text="Sign in" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource OnPrimaryBrush}" VerticalAlignment="Center" />
+        <TextBlock Classes="icon" Text="&#xe09b;" FontSize="22" Foreground="{DynamicResource OnPrimaryBrush}" VerticalAlignment="Center" />
+      </StackPanel>
+    </Button>
+
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,24,0,40" Spacing="6">
+      <TextBlock Text="Don't have a profile?" FontSize="16" Classes="muted" VerticalAlignment="Center" />
+      <Button Classes="link" Content="Register" Command="{Binding Register}" FontSize="16" />
+    </StackPanel>
+  </Grid>
+</UserControl>
