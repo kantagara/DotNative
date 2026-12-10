@@ -48,7 +48,7 @@ From the repository root (one time):
 
 ```sh
 dotnet pack tools/DotNative.Cli -c Release -o artifacts/cli
-dotnet tool install --global DotNative.Cli --add-source artifacts/cli --version 0.1.0-preview.10
+dotnet tool install --global DotNative.Cli --add-source artifacts/cli --version 0.1.0-beta.2
 ```
 
 Then run `dotnative run ios --hot-reload` from the repository or sample directory.

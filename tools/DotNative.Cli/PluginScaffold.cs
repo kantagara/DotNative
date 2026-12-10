@@ -83,7 +83,7 @@ internal static class PluginScaffold
                 new XElement(
                     "PackageReference",
                     new XAttribute("Include", "DotNative"),
-                    new XAttribute("Version", "0.1.0-preview.10"),
+                    new XAttribute("Version", "0.1.0-beta.2"),
                     new XAttribute(
                         "Condition",
                         "!Exists('$(DotNativeSourceRoot)/src/DotNative/DotNative.csproj')"
