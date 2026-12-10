@@ -1,8 +1,3 @@
-using Amazon;
-using Amazon.CognitoIdentityProvider;
-using Amazon.Extensions.CognitoAuthentication;
-using Amazon.Runtime;
-
 namespace FniSlice.Shared;
 
 public interface IAuthService
@@ -36,46 +31,8 @@ public sealed class FakeAuthService : IAuthService
     }
 }
 
-/// <summary>AWS Cognito user pool sign-in (SRP), the same library FNI uses.</summary>
-public sealed class CognitoAuthService(string region, string poolId, string clientId) : IAuthService
-{
-    public async Task<string> SignInAsync(
-        string email,
-        string password,
-        CancellationToken cancellationToken = default
-    )
-    {
-        using var provider = new AmazonCognitoIdentityProviderClient(
-            new AnonymousAWSCredentials(),
-            RegionEndpoint.GetBySystemName(region)
-        );
-        var pool = new CognitoUserPool(poolId, clientId, provider);
-        var user = new CognitoUser(email, clientId, pool, provider);
-        try
-        {
-            var result = await user.StartWithSrpAuthAsync(
-                new InitiateSrpAuthRequest { Password = password },
-                cancellationToken
-            );
-            return result.AuthenticationResult?.IdToken
-                ?? throw new AuthException("Additional sign-in steps are required.");
-        }
-        catch (AmazonCognitoIdentityProviderException e)
-        {
-            throw new AuthException(e.Message);
-        }
-    }
-}
-
+/// <summary>The comparison is offline: every app signs in against <see cref="FakeAuthService"/>.</summary>
 public static class AuthServiceFactory
 {
-    public static IAuthService Create()
-    {
-        var pool = Environment.GetEnvironmentVariable("FNI_POOL_ID");
-        var client = Environment.GetEnvironmentVariable("FNI_CLIENT_ID");
-        var region = Environment.GetEnvironmentVariable("FNI_REGION") ?? "eu-central-1";
-        return string.IsNullOrEmpty(pool) || string.IsNullOrEmpty(client)
-            ? new FakeAuthService()
-            : new CognitoAuthService(region, pool, client);
-    }
+    public static IAuthService Create() => new FakeAuthService();
 }
