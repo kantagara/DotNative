@@ -27,50 +27,119 @@ public sealed class FontSource
                 (family, resourceName),
                 key => new Lazy<FontSource>(() =>
                 {
-                    using var stream =
+                    var stream =
                         assembly.GetManifestResourceStream(key.Resource)
                         ?? throw new FileNotFoundException(
                             $"Missing embedded font: {key.Resource}"
                         );
-                    using var output = new MemoryStream();
-                    var chunk = new byte[8192];
-                    int read;
-                    while ((read = stream.Read(chunk)) != 0)
-                    {
-                        if (output.Length + read > 8 * 1024 * 1024)
-                            throw new ArgumentOutOfRangeException(nameof(resourceName));
-                        output.Write(chunk, 0, read);
-                    }
-                    return FromBytes(
-                        key.Family,
-                        output.GetBuffer().AsSpan(0, checked((int)output.Length))
-                    );
+                    // The runtime serves embedded resources straight from the loaded
+                    // image. Reading the font in place keeps megabytes per face out of
+                    // the managed heap; the stream is retained, never disposed.
+                    if (
+                        stream is UnmanagedMemoryStream { CanSeek: true, Position: 0 } mapped
+                        && mapped.Length <= MaximumBytes
+                    )
+                        return new(Validated(key.Family, (int)mapped.Length), mapped);
+                    using (stream)
+                        return Own(key.Family, ReadResource(stream, nameof(resourceName)));
                 })
             )
             .Value;
     }
 
     /// <summary>Returns a copy for native plugin APIs that accept encoded font data.</summary>
-    public byte[] ToArray() => (byte[])Data.Clone();
+    public byte[] ToArray() => Data.ToArray();
 
-    internal byte[] Data { get; }
+    // Either an owned copy, or an embedded resource read in place (see FromResource).
+    // The retained stream keeps the resource's assembly, and so the memory, alive.
+    private readonly byte[]? owned;
+    private readonly UnmanagedMemoryStream? mapped;
+    private readonly unsafe byte* mappedBytes;
+    private readonly int mappedLength;
 
-    internal (string Family, string Hash) CacheKey { get; }
+    internal unsafe ReadOnlySpan<byte> Data
+    {
+        get
+        {
+            if (owned is not null)
+                return owned;
+            var bytes = new ReadOnlySpan<byte>(mappedBytes, mappedLength);
+            GC.KeepAlive(mapped);
+            return bytes;
+        }
+    }
+
+    // Content identity for registration reuse. Hashed on first use: a theme may
+    // declare faces that no mounted node references.
+    internal (string Family, string Hash) CacheKey =>
+        (cacheFamily, hash ??= Convert.ToHexString(SHA256.HashData(Data)));
+
+    private readonly string cacheFamily;
+    private string? hash;
+
+    private const int MaximumBytes = 8 * 1024 * 1024;
 
     private FontSource(string family, byte[] data)
     {
         Family = family;
-        Data = data;
-        CacheKey = (family.ToUpperInvariant(), Convert.ToHexString(SHA256.HashData(data)));
+        owned = data;
+        cacheFamily = family.ToUpperInvariant();
     }
 
-    public static FontSource FromBytes(string family, ReadOnlySpan<byte> encoded)
+    private unsafe FontSource(string family, UnmanagedMemoryStream resource)
+    {
+        Family = family;
+        mapped = resource;
+        mappedBytes = resource.PositionPointer;
+        mappedLength = checked((int)resource.Length);
+        cacheFamily = family.ToUpperInvariant();
+    }
+
+    public static FontSource FromBytes(string family, ReadOnlySpan<byte> encoded) =>
+        new(Validated(family, encoded.Length), encoded.ToArray());
+
+    /// <summary><see cref="FromBytes"/> for a buffer this class read itself: no second copy.</summary>
+    private static FontSource Own(string family, byte[] encoded) =>
+        new(Validated(family, encoded.Length), encoded);
+
+    private static string Validated(string family, int length, string encoded = "encoded")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(family);
         new TypographyStyle(FontFamily: family).Validate();
-        if (encoded.Length < 12 || encoded.Length > 8 * 1024 * 1024)
-            throw new ArgumentOutOfRangeException(nameof(encoded));
-        return new(family, encoded.ToArray());
+        if (length < 12 || length > MaximumBytes)
+            throw new ArgumentOutOfRangeException(encoded);
+        return family;
+    }
+
+    // Embedded resources report their length, so the font is read once into an array
+    // of exactly that size (a growing MemoryStream allocates about three times as much).
+    private static byte[] ReadResource(Stream stream, string parameterName)
+    {
+        using var output = new MemoryStream();
+        if (stream.CanSeek)
+        {
+            long remaining = stream.Length - stream.Position;
+            if (remaining > MaximumBytes)
+                throw new ArgumentOutOfRangeException(parameterName);
+            var exact = new byte[remaining];
+            int filled = stream.ReadAtLeast(exact, exact.Length, throwOnEndOfStream: false);
+            int next = filled == exact.Length ? stream.ReadByte() : -1;
+            if (filled == exact.Length && next < 0)
+                return exact;
+            // The stream misreported its length: keep what was read and continue in chunks.
+            output.Write(exact, 0, filled);
+            if (next >= 0)
+                output.WriteByte((byte)next);
+        }
+        var chunk = new byte[8192];
+        int read;
+        while ((read = stream.Read(chunk)) != 0)
+        {
+            if (output.Length + read > MaximumBytes)
+                throw new ArgumentOutOfRangeException(parameterName);
+            output.Write(chunk, 0, read);
+        }
+        return output.ToArray();
     }
 
     /// <summary>Extracts a zero-based face from a TTC/OTC collection (up to 32 MiB).</summary>
@@ -127,7 +196,7 @@ public sealed class FontSource
         CancellationToken cancellation = default
     )
     {
-        return FromBytes(family, await ReadAsync(stream, 8 * 1024 * 1024, cancellation));
+        return Own(family, await ReadAsync(stream, 8 * 1024 * 1024, cancellation));
     }
 
     private static async Task<byte[]> ReadAsync(

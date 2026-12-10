@@ -118,8 +118,28 @@ public sealed partial class CommandBuffer
 
     public bool IsEmpty => _count == 0;
 
+    internal int Capacity => _bytes.Length;
+
+    // A batch that registers fonts or carries images grows the buffer to megabytes,
+    // while steady-state batches are a few kilobytes. Capacity above this is released
+    // once a batch used less than a quarter of it, instead of staying allocated (and
+    // dirty) for the process lifetime.
+    private const int RetainedCapacity = 256 * 1024;
+    private const int CollectedCapacity = 4 * 1024 * 1024;
+
     public void Reset()
     {
+        if (_bytes.Length > RetainedCapacity && _length < _bytes.Length / 4)
+        {
+            bool large = _bytes.Length >= CollectedCapacity;
+            _bytes = new byte[Math.Clamp(_length * 2, 4096, RetainedCapacity)];
+            // The dropped array and the smaller ones it grew from sit in the large object
+            // heap, which only a full collection frees. An idle UI may not reach one for
+            // minutes, so megabytes of dead buffer would stay committed. Ask for one in
+            // the background; this happens only after a batch that carried fonts or images.
+            if (large)
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false);
+        }
         _length = HeaderSize;
         _count = 0;
         _bytes.AsSpan(0, HeaderSize).Clear();
@@ -304,14 +324,15 @@ public sealed partial class CommandBuffer
     internal void RegisterFont(uint key, FontSource source)
     {
         RequireId(key);
+        var data = source.Data;
         int count = Utf8.GetByteCount(source.Family),
-            length = source.Data.Length;
+            length = data.Length;
         var p = Begin(OpCode.RegisterFont, 12 + count + length);
         U32(p, key);
         U32(p[4..], (uint)count);
         Utf8.GetBytes(source.Family, p[8..]);
         U32(p[(8 + count)..], (uint)length);
-        source.Data.CopyTo(p[(12 + count)..]);
+        data.CopyTo(p[(12 + count)..]);
     }
 
     internal void SetFontReference(uint id, uint key)
@@ -327,14 +348,15 @@ public sealed partial class CommandBuffer
     {
         RequireId(id);
         var family = source?.Family ?? "";
+        var data = source is null ? default : source.Data;
         int count = Utf8.GetByteCount(family),
-            length = source?.Data.Length ?? 0;
+            length = data.Length;
         var p = Begin(OpCode.SetFontSource, 12 + count + length);
         U32(p, id);
         U32(p[4..], (uint)count);
         Utf8.GetBytes(family, p[8..]);
         U32(p[(8 + count)..], (uint)length);
-        source?.Data.CopyTo(p[(12 + count)..]);
+        data.CopyTo(p[(12 + count)..]);
     }
 
     public void SetFontVariations(uint id, FontVariationSettings? settings)

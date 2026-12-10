@@ -18,11 +18,11 @@ internal static class FontCollectionTests
         var regular = FontSource.FromCollectionBytes("DotNativeTest", bytes, 0);
         var bold = FontSource.FromCollectionBytes("DotNativeTest", bytes, 1);
         Check(bytes.SequenceEqual(original));
-        VerifySfnt(regular.Data, 400);
-        VerifySfnt(bold.Data, 700);
+        VerifySfnt(regular.Data.ToArray(), 400);
+        VerifySfnt(bold.Data.ToArray(), 700);
         var cff = FontSource.FromCollectionBytes("DotNativeCff", Fixture("DotNativeTest.otc"), 0);
-        Check(cff.Data.AsSpan(0, 4).SequenceEqual("OTTO"u8));
-        VerifySfnt(cff.Data, 400);
+        Check(cff.Data[..4].SequenceEqual("OTTO"u8));
+        VerifySfnt(cff.Data.ToArray(), 400);
         using var stream = new MemoryStream(bytes);
         var streamed = FontSource
             .FromCollectionStreamAsync("DotNativeTest", stream, 1)

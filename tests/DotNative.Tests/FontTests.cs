@@ -45,6 +45,44 @@ internal static class FontTests
         dispatcher.Drain();
         Check(native.Fonts.Count == 1 && native.Nodes[id].FontAsset.Length == 24);
         Check(new Text("x").FontSource(font).FontFamily("Other").FontAsset is null);
+        // Embedded fonts are read once at their exact size and cached per assembly.
+        var assembly = typeof(FontTests).Assembly;
+        using var resource = assembly.GetManifestResourceStream("DotNativeTest.ttc")!;
+        var expected = new byte[resource.Length];
+        resource.ReadExactly(expected);
+        var embedded = FontSource.FromResource(assembly, "Test", "DotNativeTest.ttc");
+        Check(embedded.Data.SequenceEqual(expected));
+        Check(
+            ReferenceEquals(
+                embedded,
+                FontSource.FromResource(assembly, "Test", "DotNativeTest.ttc")
+            )
+        );
+        Check(embedded.CacheKey == FontSource.FromBytes("test", expected).CacheKey);
+        Check(embedded.CacheKey != font.CacheKey);
+        // A length-misreporting or forward-only stream still yields the whole font.
+        var forward = FontSource
+            .FromStreamAsync("Test", new ForwardOnly(expected))
+            .GetAwaiter()
+            .GetResult();
+        Check(forward.Data.SequenceEqual(expected));
+        // A batch that carried a font must not pin its megabytes for later small batches.
+        var buffer = new CommandBuffer();
+        buffer.SetFontSource(1, FontSource.FromBytes("Test", new byte[2 * 1024 * 1024]));
+        Check(buffer.Capacity >= 2 * 1024 * 1024);
+        buffer.Reset();
+        Check(buffer.Capacity >= 2 * 1024 * 1024);
+        buffer.Create(1, NodeKind.Text);
+        var small = buffer.WrittenSpan.ToArray();
+        buffer.Reset();
+        Check(buffer.Capacity <= 256 * 1024);
+        buffer.Create(1, NodeKind.Text);
+        Check(buffer.WrittenSpan.SequenceEqual(small));
+    }
+
+    private sealed class ForwardOnly(byte[] data) : MemoryStream(data)
+    {
+        public override bool CanSeek => false;
     }
 
     private static void Reject(Action action)
