@@ -1213,8 +1213,17 @@ pub struct Engine {
     reported_layouts: HashMap<u32, (u32, f32, f32)>,
     /// Committed imperative requests (dialogs, scripts) awaiting presentation.
     actions: Vec<crate::native_controls::Action>,
+    /// Native text sizes by immutable node state and Taffy's exact query. The two
+    /// layout generations ask identical questions about a node; only the first
+    /// reaches the platform. A changed node is a new `Arc`, so entries never go stale.
+    text_sizes: HashMap<u32, TextSizes>,
     #[cfg(test)]
     pub(crate) layout_passes: usize,
+}
+type TextQuery = (Size<Option<f32>>, Size<AvailableSpace>);
+struct TextSizes {
+    node: Arc<Node>,
+    sizes: Vec<(TextQuery, Size<f32>)>,
 }
 impl Engine {
     pub fn new(measure: Box<dyn Measure>) -> Self {
@@ -1231,6 +1240,7 @@ impl Engine {
             dirty_since_layout: HashSet::new(),
             reported_layouts: HashMap::new(),
             actions: Vec::new(),
+            text_sizes: HashMap::new(),
             #[cfg(test)]
             layout_passes: 0,
         }
@@ -1769,13 +1779,40 @@ impl Engine {
                     let Some(id) = context else {
                         return Size::ZERO;
                     };
-                    match self.measure.measure(&model.nodes[id], known, available) {
+                    let node = &model.nodes[id];
+                    // Text and button sizes depend only on the node and the query.
+                    let pure = matches!(node.kind, Kind::Text | Kind::Button);
+                    if pure {
+                        if let Some(size) = self
+                            .text_sizes
+                            .get(id)
+                            .filter(|entry| Arc::ptr_eq(&entry.node, node))
+                            .and_then(|entry| {
+                                entry.sizes.iter().find(|(q, _)| *q == (known, available))
+                            })
+                        {
+                            return size.1;
+                        }
+                    }
+                    match self.measure.measure(node, known, available) {
                         Ok(size)
                             if size.width.is_finite()
                                 && size.height.is_finite()
                                 && size.width >= 0.
                                 && size.height >= 0. =>
                         {
+                            if pure {
+                                let entry =
+                                    self.text_sizes.entry(*id).or_insert_with(|| TextSizes {
+                                        node: node.clone(),
+                                        sizes: Vec::new(),
+                                    });
+                                if !Arc::ptr_eq(&entry.node, node) || entry.sizes.len() >= 16 {
+                                    entry.node = node.clone();
+                                    entry.sizes.clear();
+                                }
+                                entry.sizes.push(((known, available), size));
+                            }
                             size
                         }
                         Ok(size) => {
@@ -1795,6 +1832,21 @@ impl Engine {
             }
             let check_all = restyle_all || self.context.as_ref() != Some(&context);
             self.verify_finite(&model, &tree, &ids, &since_active, check_all)?;
+        }
+        // Deleted nodes release their sizes; rejected candidates may leave
+        // entries for nodes that never committed, so the map is also bounded.
+        for id in &since_active {
+            if !model.nodes.contains_key(id) {
+                self.text_sizes.remove(id);
+            }
+        }
+        if self.text_sizes.len() > 2 * model.nodes.len() + 1024 {
+            self.text_sizes.retain(|id, entry| {
+                model
+                    .nodes
+                    .get(id)
+                    .is_some_and(|node| Arc::ptr_eq(node, &entry.node))
+            });
         }
         self.dirty_since_layout.clear();
         self.spare = Some(Generation {

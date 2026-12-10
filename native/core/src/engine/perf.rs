@@ -229,3 +229,96 @@ fn incremental_flush_timings() {
         );
     }
 }
+
+fn layout_op(b: &mut Batch, id: u32, width: f32, height: f32, direction: u8) {
+    let mut p = id.to_le_bytes().to_vec();
+    for value in [width, height, 0., 0.] {
+        p.extend(value.to_le_bytes());
+    }
+    p.extend([direction, 0, 0, 0]);
+    b.op(8, &p);
+}
+/// One card: VStack > [HStack > [VStack > [text, text], text], HStack > [text, text, text]].
+const ROW_NODES: u32 = 10;
+fn card(b: &mut Batch, base: u32) {
+    for (i, kind) in [1u8, 1, 1, 2, 2, 2, 1, 2, 2, 2].iter().enumerate() {
+        b.create(base + i as u32, *kind);
+        if *kind == 2 {
+            b.text(base + i as u32, "some card text");
+        }
+    }
+    layout_op(b, base + 1, -1., -1., 1);
+    layout_op(b, base + 6, -1., -1., 1);
+    b.children(base + 2, &[base + 3, base + 4])
+        .children(base + 1, &[base + 2, base + 5])
+        .children(base + 6, &[base + 7, base + 8, base + 9])
+        .children(base, &[base + 1, base + 6]);
+}
+#[test]
+#[ignore = "timing harness; run in release with --ignored --nocapture"]
+fn virtual_window_shift_timings() {
+    const WINDOW: u32 = 40;
+    let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+    let mut e = Engine::new(Box::new(CountingMeasure(calls.clone())));
+    let mut b = Batch::default();
+    b.viewport(390., 844.);
+    // root > [header text, scroll > document > [before, rows.., after]]
+    b.create(1, 1)
+        .create(2, 2)
+        .text(2, "header")
+        .create(3, 4)
+        .create(4, 1);
+    b.create(5, 1).create(6, 1);
+    layout_op(&mut b, 5, -1., 0., 0);
+    layout_op(&mut b, 6, -1., 100_000., 0);
+    let id = |row: u32| 1_000 + row * ROW_NODES;
+    let mut children = vec![5];
+    for row in 0..WINDOW {
+        card(&mut b, id(row));
+        children.push(id(row));
+    }
+    children.push(6);
+    b.children(4, &children)
+        .children(3, &[4])
+        .children(1, &[2, 3])
+        .root(1);
+    b.op(37, &3u32.to_le_bytes());
+    e.flush(&b.bytes()).unwrap();
+    println!(
+        "initial measure calls: {} ({} per row)",
+        calls.get(),
+        calls.get() / WINDOW as usize
+    );
+    let before = calls.get();
+    let mut first = 0;
+    time("window shift by one row", 200, |_| {
+        let mut b = Batch::default();
+        let entering = first + WINDOW;
+        card(&mut b, id(entering));
+        layout_op(&mut b, 5, -1., 100. * (first + 1) as f32, 0);
+        layout_op(&mut b, 6, -1., 100_000. - 100. * (first + 1) as f32, 0);
+        let mut children = vec![5];
+        children.extend((first + 1..=entering).map(id));
+        children.push(6);
+        b.children(4, &children);
+        for n in (0..ROW_NODES).rev() {
+            b.delete(id(first) + n);
+        }
+        e.flush(&b.bytes()).unwrap();
+        first += 1;
+    });
+    println!(
+        "measure calls per shift: {:.1}",
+        (calls.get() - before) as f64 / 203.
+    );
+    let before = calls.get();
+    time("spacer heights only", 200, |i| {
+        let mut b = Batch::default();
+        layout_op(&mut b, 5, -1., 100. * first as f32 + 1. + (i % 7) as f32, 0);
+        e.flush(&b.bytes()).unwrap();
+    });
+    println!(
+        "measure calls per spacer change: {:.1}",
+        (calls.get() - before) as f64 / 203.
+    );
+}

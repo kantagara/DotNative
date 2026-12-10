@@ -274,3 +274,42 @@ fn panic_hook_is_idempotent_and_records_location() {
     assert!(line.contains("incremental_tests.rs"), "{line}");
     assert!(line.contains("node 42"), "{line}");
 }
+
+#[test]
+fn both_layout_generations_share_native_text_sizes() {
+    let calls = Rc::new(Cell::new(0));
+    let mut e = Engine::new(Box::new(CountingMeasure(calls.clone())));
+    let mut b = Batch::default();
+    b.viewport(300., 2000.)
+        .create(1, 1)
+        .create(2, 2)
+        .text(2, "first")
+        .children(1, &[2])
+        .root(1);
+    e.flush(&b.bytes()).unwrap();
+    let per_text = calls.get();
+    assert!(per_text > 0);
+    // Each flush lays out the other generation, which has not seen the
+    // previous flush's node either; only the new node reaches the platform.
+    for (id, children) in [(3, vec![2, 3]), (4, vec![2, 3, 4]), (5, vec![2, 3, 4, 5])] {
+        let before = calls.get();
+        let mut b = Batch::default();
+        b.create(id, 2).text(id, "added").children(1, &children);
+        e.flush(&b.bytes()).unwrap();
+        assert_eq!(calls.get() - before, per_text, "node {id}");
+    }
+    // Changed text is a new node state: measured again, once for both generations.
+    let before = calls.get();
+    e.flush(&Batch::default().text(3, "longer text").bytes())
+        .unwrap();
+    assert_eq!(calls.get() - before, per_text);
+    assert_eq!(e.frame(3).unwrap().height, 20.);
+    let before = calls.get();
+    e.flush(&Batch::default().text(4, "x").bytes()).unwrap();
+    assert_eq!(calls.get() - before, per_text);
+    // Deleted nodes release their entries.
+    let mut b = Batch::default();
+    b.children(1, &[2]).delete(3).delete(4).delete(5);
+    e.flush(&b.bytes()).unwrap();
+    assert_eq!(e.text_sizes.len(), 1);
+}
