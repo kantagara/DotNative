@@ -2,6 +2,7 @@
   <!-- Opt-in integration proof: compile the existing app and Rust renderer with
        the platform SDK's NativeAOT bindings support. Never used by normal builds. -->
   <PropertyGroup>
+    <DotNativeBindingsTargetsImported>true</DotNativeBindingsTargetsImported>
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -39,6 +40,7 @@
   <Target
     Name="CollectDotNativeBindingsJava"
     AfterTargets="Build"
+    DependsOnTargets="_GetMonoPlatformJarPath;_CollectRuntimeJarFilenames"
     Condition="'$(DotNativeBindingsPlatform)' == 'android'"
   >
     <!-- Include runtime Java assets selected by the SDK, including crypto JNI helpers. -->
@@ -80,7 +82,7 @@
     <SupportedOSPlatformVersion Condition="'$(DotNativeBindingsPlatform)' == 'ios'"
       >16.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="'$(DotNativeBindingsPlatform)' == 'macos'"
-      >13.0</SupportedOSPlatformVersion>
+      >14.0</SupportedOSPlatformVersion>
     <_BindingsRustTarget Condition="'$(RuntimeIdentifier)' == 'ios-arm64'"
       >aarch64-apple-ios</_BindingsRustTarget>
     <_BindingsRustTarget Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'"
@@ -122,6 +124,11 @@
     <LinkerArgument Include="QuartzCore" />
     <LinkerArgument Include="-framework" />
     <LinkerArgument Include="CoreGraphics" />
+    <!-- Bundled font registration (CTFontManager) and WebView controls. -->
+    <LinkerArgument Include="-framework" />
+    <LinkerArgument Include="CoreText" />
+    <LinkerArgument Include="-framework" />
+    <LinkerArgument Include="WebKit" />
     <LinkerArgument
       Include="-Wl,-U,_dotnative_register_plugins"
       Condition="'$(DotNativeBindingsPlatform)' == 'ios'"
@@ -163,7 +170,49 @@
       <Compile Include="$(IntermediateOutputPath)DotNative.Entry.g.cs" />
     </ItemGroup>
   </Target>
+  <!-- The Gradle host needs the Java support jars of the Android SDK that built
+       the app. Copy them next to the output instead of guessing pack versions. -->
+  <Target
+    Name="ExportDotNativeBindingsAndroidJars"
+    AfterTargets="Build"
+    DependsOnTargets="_CollectRuntimeJarFilenames"
+    Condition="'$(DotNativeBindingsPlatform)' == 'android'"
+  >
+    <ItemGroup>
+      <_DotNativeAndroidFrameworkDirectory Include="$(_XATargetFrameworkDirectories)" />
+      <_DotNativeAndroidSupportJar
+        Include="%(_DotNativeAndroidFrameworkDirectory.FullPath)/mono.android.jar"
+        Condition="Exists('%(_DotNativeAndroidFrameworkDirectory.FullPath)/mono.android.jar')"
+      />
+      <_DotNativeAndroidSupportJar Include="$(_RuntimeJar)" Condition="Exists('$(_RuntimeJar)')" />
+    </ItemGroup>
+    <Error
+      Condition="@(_DotNativeAndroidSupportJar->Count()) != 2"
+      Text="The Android SDK did not expose mono.android.jar and its Java runtime jar (found: @(_DotNativeAndroidSupportJar))."
+    />
+    <Copy
+      SourceFiles="@(_DotNativeAndroidSupportJar)"
+      DestinationFolder="$(OutDir)dotnative-android-sdk"
+      SkipUnchangedFiles="true"
+    />
+  </Target>
+  <!-- DotNative apps are written against DotNative controls; the Android SDK's
+       implicit usings (Android.Widget.Button, ...) would make them ambiguous. -->
+  <ItemGroup Condition="'$(DotNativeBindingsPlatform)' == 'android'">
+    <Using Remove="Android.App;Android.Widget;Android.OS.Bundle" />
+  </ItemGroup>
   <ItemGroup Condition="'$(DotNativeBindingsPlatform)' == 'ios'">
     <PartialAppManifest Include="$(MSBuildThisFileDirectory)Bindings.iOS.plist" />
+    <!-- The app's Info.plist overlay (permissions, URL schemes, SDK keys), as in preview builds. -->
+    <PartialAppManifest
+      Include="$(DotNativeAppDirectory)/Platform/iOS/Info.plist"
+      Condition="Exists('$(DotNativeAppDirectory)/Platform/iOS/Info.plist')"
+    />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DotNativeBindingsPlatform)' == 'macos'">
+    <PartialAppManifest
+      Include="$(DotNativeAppDirectory)/Platform/Mac/Info.plist"
+      Condition="Exists('$(DotNativeAppDirectory)/Platform/Mac/Info.plist')"
+    />
   </ItemGroup>
 </Project>

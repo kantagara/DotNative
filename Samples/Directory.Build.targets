@@ -5,6 +5,6 @@
   />
   <Import
     Project="../eng/DotNative.Bindings.targets"
-    Condition="'$(DotNativeBindingsPlatform)' != ''"
+    Condition="'$(DotNativeBindingsPlatform)' != '' and '$(DotNativeBindingsTargetsImported)' != 'true'"
   />
 </Project>

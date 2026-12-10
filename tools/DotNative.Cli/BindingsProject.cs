@@ -36,7 +36,14 @@ internal static partial class Preview
         return new(Path.GetDirectoryName(path)!, path, name, startup, id);
     }
 
-    private static string WriteBindingsProject(
+    /// <summary>
+    /// Builds the application's own project instead of a reconstruction, so its
+    /// Directory.Build.props chain, MSBuild properties in paths, analyzers,
+    /// resources and imports all apply. Generated MSBuild hooks add the bindings
+    /// configuration; both are conditioned on the application project, so
+    /// referenced libraries build unchanged.
+    /// </summary>
+    private static (string Project, string[] Arguments) WriteBindingsProject(
         BindingsProject app,
         string platform,
         string tfm,
@@ -50,48 +57,24 @@ internal static partial class Preview
             app.Name
         );
         Directory.CreateDirectory(output);
-        var source = XDocument.Load(app.Project);
-        var references = new XElement("ItemGroup");
-        foreach (var reference in source.Descendants("ProjectReference"))
-        {
-            var include = (string?)reference.Attribute("Include") ?? "";
-            if (include.Contains('$'))
-                throw new NotSupportedException(
-                    "Bindings project references currently require literal paths."
-                );
-            var copy = new XElement(reference);
-            copy.SetAttributeValue("Include", Path.GetFullPath(include, app.Directory));
-            var removed =
-                (string?)copy.Attribute("GlobalPropertiesToRemove")
-                ?? copy.Element("GlobalPropertiesToRemove")?.Value;
-            copy.Element("GlobalPropertiesToRemove")?.Remove();
-            copy.SetAttributeValue(
-                "GlobalPropertiesToRemove",
-                removed + ";RuntimeIdentifier;PublishAot;PublishAotUsingRuntimePack;NativeLib"
-            );
-            references.Add(copy);
-        }
-        foreach (var reference in source.Descendants("PackageReference"))
-        {
-            if ((string?)reference.Attribute("Include") == "DotNative.App")
-                continue;
-            references.Add(new XElement(reference));
-        }
-        var project = new XElement(
+        var isApp = $"'$(MSBuildProjectFullPath)' == '{app.Project}'";
+
+        // Imported right after Directory.Build.props (CustomAfterDirectoryBuildProps):
+        // output redirection for every project, defaults for the application.
+        var props = new XElement(
             "Project",
             new XElement(
                 "Import",
-                new XAttribute("Project", "Sdk.props"),
-                new XAttribute("Sdk", "Microsoft.NET.Sdk")
+                new XAttribute("Project", Path.Combine(Root, "eng/DotNative.Bindings.props"))
             ),
             new XElement(
                 "PropertyGroup",
-                new XElement("TargetFramework", tfm),
-                new XElement("AssemblyName", app.Name),
+                new XAttribute("Condition", isApp),
                 new XElement("OutputType", "Exe"),
-                new XElement("RootNamespace", app.Name),
-                new XElement("EnableDefaultCompileItems", "false"),
                 new XElement("PublishAot", "true"),
+                // Android resources come from Platform/Android (Gradle host); an app
+                // folder named Resources/ must not become AndroidResource items.
+                new XElement("EnableDefaultAndroidItems", "false"),
                 new XElement(
                     "PublishAotUsingRuntimePack",
                     platform == "android" ? "true" : "false"
@@ -99,37 +82,56 @@ internal static partial class Preview
                 new XElement("DotNativeAppDirectory", app.Directory),
                 new XElement("DotNativeStartupType", app.Startup),
                 new XElement("ApplicationId", app.ApplicationId),
-                new XElement("ApplicationTitle", app.Name)
+                new XElement(
+                    "ApplicationTitle",
+                    new XAttribute("Condition", "'$(ApplicationTitle)' == ''"),
+                    app.Name
+                )
+            )
+        );
+
+        // Imported at the end of Microsoft.Common targets (CustomAfterMicrosoftCommonTargets).
+        // Properties here follow the project body, so they win over app defaults
+        // (for example multi-targeting), and are not
+        // global properties, which restore would apply to every library.
+        var targets = new XElement(
+            "Project",
+            new XElement(
+                "PropertyGroup",
+                new XAttribute("Condition", isApp),
+                // Restore reads TargetFrameworks; a multi-targeted app must restore
+                // only the selected platform framework.
+                new XElement("TargetFrameworks", tfm),
+                new XElement("PublishAot", "true")
             ),
             new XElement(
                 "ItemGroup",
+                new XAttribute("Condition", isApp),
+                // The DotNative.App package is the non-bindings host; bindings
+                // builds link the repository runtime directly.
+                new XElement("PackageReference", new XAttribute("Remove", "DotNative.App")),
+                // Libraries build for their own framework, not as AOT executables.
                 new XElement(
-                    "Compile",
-                    new XAttribute("Include", Path.Combine(app.Directory, "**/*.cs")),
+                    "ProjectReference",
+                    new XAttribute("Update", "@(ProjectReference)"),
                     new XAttribute(
-                        "Exclude",
-                        string.Join(
-                            ";",
-                            new[] { "bin", "obj", "artifacts", "Platform" }.Select(folder =>
-                                Path.Combine(app.Directory, folder, "**")
-                            )
-                        )
+                        "GlobalPropertiesToRemove",
+                        "%(GlobalPropertiesToRemove);RuntimeIdentifier;PublishAot;PublishAotUsingRuntimePack;NativeLib;OutputType"
                     )
                 )
             ),
-            references,
             new XElement(
                 "Import",
-                new XAttribute("Project", "Sdk.targets"),
-                new XAttribute("Sdk", "Microsoft.NET.Sdk")
-            ),
-            new XElement(
-                "Import",
-                new XAttribute("Project", Path.Combine(Root, "eng/DotNative.Bindings.targets"))
+                new XAttribute("Project", Path.Combine(Root, "eng/DotNative.Bindings.targets")),
+                // Repository samples already import it from Samples/Directory.Build.targets.
+                new XAttribute(
+                    "Condition",
+                    isApp + " and '$(DotNativeBindingsTargetsImported)' != 'true'"
+                )
             )
         );
         if (applePlugin is not null)
-            project.Add(
+            targets.Add(
                 new XElement(
                     "Import",
                     new XAttribute(
@@ -138,16 +140,44 @@ internal static partial class Preview
                             Path.GetDirectoryName(applePlugin)!,
                             "apple-dependencies.targets"
                         )
-                    )
+                    ),
+                    new XAttribute("Condition", isApp)
                 ),
                 new XElement(
                     "ItemGroup",
+                    new XAttribute("Condition", isApp),
                     new XElement("NativeLibrary", new XAttribute("Include", applePlugin)),
                     new XElement("LinkerArgument", new XAttribute("Include", "-L/usr/lib/swift"))
                 )
             );
-        var path = Path.Combine(output, app.Name + ".csproj");
-        new XDocument(project).Save(path);
-        return path;
+        // Restore evaluates a multi-targeted app without TargetFramework (the
+        // cross-targeting path), so the framework list is narrowed there too.
+        var crossTargeting = new XElement(
+            "Project",
+            new XElement(
+                "PropertyGroup",
+                new XAttribute("Condition", isApp),
+                new XElement("TargetFrameworks", tfm)
+            )
+        );
+        var crossTargetingPath = Path.Combine(
+            output,
+            "DotNative.Bindings.App.CrossTargeting.targets"
+        );
+        new XDocument(crossTargeting).Save(crossTargetingPath);
+        var propsPath = Path.Combine(output, "DotNative.Bindings.App.props");
+        var targetsPath = Path.Combine(output, "DotNative.Bindings.App.targets");
+        new XDocument(props).Save(propsPath);
+        new XDocument(targets).Save(targetsPath);
+        return (
+            app.Project,
+            [
+                $"-p:TargetFramework={tfm}",
+                $"-p:DotNativeBindingsApp={app.Project}",
+                $"-p:CustomAfterDirectoryBuildProps={propsPath}",
+                $"-p:CustomAfterMicrosoftCommonTargets={targetsPath}",
+                $"-p:CustomAfterMicrosoftCommonCrossTargetingTargets={crossTargetingPath}",
+            ]
+        );
     }
 }

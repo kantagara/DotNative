@@ -40,10 +40,15 @@ allowed keys. Private service credentials, passwords and access tokens must neve
 be embedded in that file. Platform manifests, entitlements, service IDs and signing
 must match the environment you configure.
 
+The app uses native plugins (Firebase, Google Mobile Ads, PDF view), so it runs as
+a NativeAOT bindings build rather than a hot-reload preview:
+
 ```sh
-dotnet run --project tools/DotNative.Cli -- run ios --hot-reload --project Samples/FaliNamIgrac
+dotnet run --project tools/DotNative.Cli -- run ios --bindings --project Samples/FaliNamIgrac
 # For a booted ARM64 Android emulator, replace ios with android.
 ```
+
+Without a `.env` the app starts and stops in `Main` with a "Missing FNI_..." error.
 
 This is a mobile showcase; start with Counter for the desktop quickstart. Source
 restoration/building does not require signing into an application account.

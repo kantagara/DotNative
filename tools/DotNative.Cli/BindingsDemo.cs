@@ -152,17 +152,22 @@ internal static partial class Preview
                     false,
                     platform == "macos" ? "mac" : "ios"
                 );
-        var generatedProject = WriteBindingsProject(appProject, platform, tfm, applePlugin);
+        var (bindingsProject, bindingsArguments) = WriteBindingsProject(
+            appProject,
+            platform,
+            tfm,
+            applePlugin
+        );
         var build = new List<string>
         {
             platform == "macos" ? "publish" : "build",
-            generatedProject,
+            bindingsProject,
             "-c",
             "Release",
             $"-p:DotNativeBindingsPlatform={platform}",
             $"-p:RuntimeIdentifier={rid}",
-            $"-p:DirectoryBuildPropsPath={Path.Combine(Root, "eng/DotNative.Bindings.props")}",
         };
+        build.AddRange(bindingsArguments);
         if (platform == "ios")
             build.Add("-p:_IsPublishing=true");
         if (platform != "android")
@@ -191,8 +196,8 @@ internal static partial class Preview
         );
         if (platform == "android")
         {
-            // Use the exact Java support assets used by SDK 36.1.69's NativeAOT
-            // pipeline. Historical mono.* class names do not imply a Mono VM.
+            // Use the Java support assets of the SDK that built the app (NativeAOT
+            // pipeline). Historical mono.* class names do not imply a Mono VM.
             if (dotnet == "dotnet")
                 throw new ArgumentException(
                     "Android staging requires --dotnet with the full SDK executable path."
@@ -234,20 +239,18 @@ internal static partial class Preview
                 )
             )
                 File.Delete(resource);
+            // Exported by eng/DotNative.Bindings.targets from the SDK that built the app.
+            var sdkJars = Path.Combine(output, "dotnative-android-sdk");
             File.Copy(
-                Path.Combine(
-                    sdkRoot,
-                    "packs/Microsoft.Android.Ref.36/36.1.69/ref/net10.0/mono.android.jar"
-                ),
+                Path.Combine(sdkJars, "mono.android.jar"),
                 Path.Combine(stage, "mono.android.jar")
             );
-            File.Copy(
-                Path.Combine(
-                    sdkRoot,
-                    "packs/Microsoft.Android.Sdk.Darwin/36.1.69/tools/java_runtime_net6.jar"
-                ),
-                Path.Combine(stage, "java_runtime_net6.jar")
-            );
+            var runtimeJar =
+                Directory.GetFiles(sdkJars, "java_runtime*.jar").SingleOrDefault()
+                ?? throw new InvalidOperationException(
+                    "The Android build did not export its Java runtime jar."
+                );
+            File.Copy(runtimeJar, Path.Combine(stage, "java_runtime_net6.jar"));
             var javaAssets = Path.Combine(output, "dotnative-java");
             if (Directory.Exists(javaAssets))
                 foreach (var jar in Directory.GetFiles(javaAssets, "*.jar"))
