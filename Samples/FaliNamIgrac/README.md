@@ -48,7 +48,11 @@ dotnet run --project tools/DotNative.Cli -- run ios --bindings --project Samples
 # For a booted ARM64 Android emulator, replace ios with android.
 ```
 
-Without a `.env` the app starts and stops in `Main` with a "Missing FNI_..." error.
+**Demo mode.** Without `FNI_API_URL` (no `.env`), or with `FNI_DEMO=1`, the app runs
+offline on deterministic fake data and never contacts a network. Sign in with
+`demo@fni.app` / `demo1234`. Landing, Login, Home (filters, sort and sheets), game
+details, Chats and Profile work; registration, social sign-in, photo upload, game
+editing and moderation are unavailable. Demo fakes live in `Demo/` and `Core/DemoMode.cs`.
 
 This is a mobile showcase; start with Counter for the desktop quickstart. Source
 restoration/building does not require signing into an application account.

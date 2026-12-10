@@ -19,30 +19,33 @@ public static class Program
     public static void Main()
     {
         DotNetEnv.Env.NoClobber().TraversePath().Load();
+        // Non-null only in demo mode (see Core/DemoMode.cs). Every demo branch below keys off it.
+        var demoStore = DemoMode.IsEnabled ? new DemoStore() : null;
         var builder = DotNativeApplication.CreateBuilder();
         var services = builder.Services;
         services.AddToast();
         services.AddImagePicker();
-        services.AddFirebase(
-            target => new FirebaseAppOptions(
-                ApiKey: target.Platform == NativePlatform.IOS
-                    ? BackendConfiguration.IosFirebaseApiKey
-                    : BackendConfiguration.AndroidFirebaseApiKey,
-                ApplicationId: target.Platform == NativePlatform.IOS
-                    ? BackendConfiguration.IosFirebaseAppId
-                    : BackendConfiguration.AndroidFirebaseAppId,
-                ProjectId: BackendConfiguration.FirebaseProjectId,
-                MessagingSenderId: BackendConfiguration.FirebaseSenderId,
-                StorageBucket: BackendConfiguration.FirebaseStorageBucket,
-                BundleId: target.Platform == NativePlatform.IOS
-                    ? BackendConfiguration.IosBundleId
-                    : ""
-            ),
-            startup: new FirebaseStartupOptions(
-                LogAppOpen: true,
-                RequestNotificationPermission: false
-            )
-        );
+        if (demoStore is null)
+            services.AddFirebase(
+                target => new FirebaseAppOptions(
+                    ApiKey: target.Platform == NativePlatform.IOS
+                        ? BackendConfiguration.IosFirebaseApiKey
+                        : BackendConfiguration.AndroidFirebaseApiKey,
+                    ApplicationId: target.Platform == NativePlatform.IOS
+                        ? BackendConfiguration.IosFirebaseAppId
+                        : BackendConfiguration.AndroidFirebaseAppId,
+                    ProjectId: BackendConfiguration.FirebaseProjectId,
+                    MessagingSenderId: BackendConfiguration.FirebaseSenderId,
+                    StorageBucket: BackendConfiguration.FirebaseStorageBucket,
+                    BundleId: target.Platform == NativePlatform.IOS
+                        ? BackendConfiguration.IosBundleId
+                        : ""
+                ),
+                startup: new FirebaseStartupOptions(
+                    LogAppOpen: true,
+                    RequestNotificationPermission: false
+                )
+            );
         services.AddPlacementMobileAds();
         services.AddMapLauncher();
         services.AddShare();
@@ -73,11 +76,17 @@ public static class Program
                     .ShareTextAsync(uri.AbsoluteUri, cancellationToken: ct)
         ));
         services.AddSingleton<IAppointmentLocationSource, AppointmentLocationSource>();
-        services.AddSingleton<IReportingApi>(p => new ReportingApi(
-            p.GetRequiredKeyedService<HttpClient>("features")
-        ));
+        if (demoStore is null)
+            services.AddSingleton<IReportingApi>(p => new ReportingApi(
+                p.GetRequiredKeyedService<HttpClient>("features")
+            ));
+        else
+            services.AddSingleton<IReportingApi, DemoReportingApi>();
         services.AddWheelTimePicker();
-        services.AddSingleton<INotificationDevice, FirebaseNotificationDevice>();
+        if (demoStore is null)
+            services.AddSingleton<INotificationDevice, FirebaseNotificationDevice>();
+        else
+            services.AddSingleton<INotificationDevice, DemoNotificationDevice>();
         services.AddSingleton<IOnboardingDraftStore>(p => new OnboardingDraftStore(
             DotNative.SecureStorage.SecureStorage.Create(
                 p.GetRequiredService<IPlatformChannels>(),
@@ -95,26 +104,35 @@ public static class Program
             (_, _) =>
                 new HttpClient
                 {
-                    BaseAddress = new Uri(BackendConfiguration.ApiUrl.TrimEnd('/') + "/"),
+                    BaseAddress = demoStore is null
+                        ? new Uri(BackendConfiguration.ApiUrl.TrimEnd('/') + "/")
+                        : DemoMode.Origin,
                     Timeout = Timeout.InfiniteTimeSpan,
                 }
         );
+        // In demo mode CatalogSearchApi reads through DemoApiClient, so filters and sorting run unchanged.
         services.AddSingleton<CatalogSearchApi>();
-        services.AddSingleton<IMyAppointmentsService>(p => new MyAppointmentsService(
-            p.GetRequiredKeyedService<HttpClient>("features"),
-            p.GetRequiredService<ISessionService>()
-        ));
-        services.AddSingleton<IGameEditorApi>(p => new GameEditorApi(
-            p.GetRequiredKeyedService<HttpClient>("features"),
-            p.GetRequiredService<ISessionService>(),
-            new CognitoExecuteApiSigner(
-                new Uri(BackendConfiguration.ApiUrl),
-                BackendConfiguration.Region,
-                BackendConfiguration.IdentityPoolId,
-                $"cognito-idp.{BackendConfiguration.Region}.amazonaws.com/{BackendConfiguration.PoolId}",
-                p.GetRequiredService<ISessionService>().IdTokenAsync
-            ).SignAsync
-        ));
+        if (demoStore is null)
+            services.AddSingleton<IMyAppointmentsService>(p => new MyAppointmentsService(
+                p.GetRequiredKeyedService<HttpClient>("features"),
+                p.GetRequiredService<ISessionService>()
+            ));
+        else
+            services.AddSingleton<IMyAppointmentsService>(new DemoAppointmentsService(demoStore));
+        if (demoStore is null)
+            services.AddSingleton<IGameEditorApi>(p => new GameEditorApi(
+                p.GetRequiredKeyedService<HttpClient>("features"),
+                p.GetRequiredService<ISessionService>(),
+                new CognitoExecuteApiSigner(
+                    new Uri(BackendConfiguration.ApiUrl),
+                    BackendConfiguration.Region,
+                    BackendConfiguration.IdentityPoolId,
+                    $"cognito-idp.{BackendConfiguration.Region}.amazonaws.com/{BackendConfiguration.PoolId}",
+                    p.GetRequiredService<ISessionService>().IdTokenAsync
+                ).SignAsync
+            ));
+        else
+            services.AddSingleton<IGameEditorApi, DemoGameEditorApi>();
         services.AddSingleton<AccountPhotoUpload>(p => new AccountPhotoUpload(
             p.GetRequiredKeyedService<HttpClient>("features"),
             p.GetRequiredService<ISessionService>(),
@@ -123,13 +141,24 @@ public static class Program
         services.AddCognitoHostedUi(
             new CognitoHostedUiConfiguration(
                 "falinamigracauth-dev.auth.us-east-1.amazoncognito.com",
-                BackendConfiguration.ClientId,
+                demoStore is null ? BackendConfiguration.ClientId : "demo",
                 "falinamigrac://oauth/"
             )
         );
-        services.AddSingleton<IApiClient, ApiClient>();
-        services.AddSingleton<IAccountService, AccountService>();
-        services.AddSingleton<IChatService, ChatService>();
+        if (demoStore is not null)
+            services.AddSingleton<ICognitoHostedUi, DemoHostedUi>();
+        if (demoStore is null)
+            services.AddSingleton<IApiClient, ApiClient>();
+        else
+            services.AddSingleton<IApiClient>(new DemoApiClient(demoStore));
+        if (demoStore is null)
+            services.AddSingleton<IAccountService, AccountService>();
+        else
+            services.AddSingleton<IAccountService>(new DemoAccountService(demoStore));
+        if (demoStore is null)
+            services.AddSingleton<IChatService, ChatService>();
+        else
+            services.AddSingleton<IChatService>(new DemoChatService(demoStore));
         services.AddHive(
             Path.Combine(FniStoragePaths.DataDirectory, "hive"),
             recoverCorruptBoxes: true
@@ -141,11 +170,29 @@ public static class Program
         services.AddSingleton(_ => new ImageRepository(
             Path.Combine(FniStoragePaths.DataDirectory, "images-v1")
         ));
-        services.AddSingleton<IPlacesService, PlacesService>();
-        services.AddSingleton<IProfileService, ProfileService>();
-        services.AddSingleton<ISessionService, SessionService>();
-        services.AddSingleton<IGamesApi, GamesApi>();
-        services.AddSingleton<IRegistrationService, RegistrationService>();
+        if (demoStore is null)
+            services.AddSingleton<IPlacesService, PlacesService>();
+        else
+            services.AddSingleton<IPlacesService, DemoPlacesService>();
+        if (demoStore is null)
+            services.AddSingleton<IProfileService, ProfileService>();
+        else
+            services.AddSingleton<IProfileService, DemoProfileService>();
+        if (demoStore is null)
+            services.AddSingleton<ISessionService, SessionService>();
+        else
+        {
+            services.AddSingleton<DemoSessionService>();
+            services.AddSingleton<ISessionService>(p => p.GetRequiredService<DemoSessionService>());
+        }
+        if (demoStore is null)
+            services.AddSingleton<IGamesApi, GamesApi>();
+        else
+            services.AddSingleton<IGamesApi>(new DemoGamesApi(demoStore));
+        if (demoStore is null)
+            services.AddSingleton<IRegistrationService, RegistrationService>();
+        else
+            services.AddSingleton<IRegistrationService, DemoRegistrationService>();
         builder.Build().Run<App>();
     }
 }
