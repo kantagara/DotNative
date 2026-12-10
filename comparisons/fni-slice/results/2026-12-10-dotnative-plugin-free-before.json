@@ -1,0 +1,60 @@
+{
+  "date": "2026-12-10T20:28:56",
+  "machine": "Apple M1 Pro",
+  "dotnet": "10.0.405",
+  "xcode": "Xcode 27.1",
+  "frameworks": {
+    "dotnative": {
+      "lines": {
+        "code": 3926,
+        "markup": 0,
+        "platform": 0,
+        "files": 15
+      },
+      "ios_app_mb": 63.6,
+      "apk_mb": 70.4,
+      "apk_download_mb": 39.5,
+      "ios_start_ms": {
+        "median": 907.2,
+        "min": 886.0,
+        "max": 914.4,
+        "n": 5
+      },
+      "ios_footprint_mb": {
+        "median": 119.0,
+        "min": 119.0,
+        "max": 121.0,
+        "n": 5
+      },
+      "android_start_ms": {
+        "median": 337,
+        "min": 301,
+        "max": 365,
+        "n": 5
+      },
+      "android_pss_mb": {
+        "median": 183.5,
+        "min": 177.5,
+        "max": 193.8,
+        "n": 5
+      },
+      "ios_scroll": {
+        "fps": 62.2,
+        "p50_ms": 16.7,
+        "p95_ms": 28.3,
+        "max_ms": 288.3,
+        "slow_frames": 63,
+        "seconds": 10.3,
+        "n": 3
+      },
+      "android_scroll": {
+        "frames": 552.0,
+        "janky_pct": 10.33,
+        "p50_ms": 17.0,
+        "p95_ms": 21.0,
+        "p99_ms": 24.0,
+        "n": 3
+      }
+    }
+  }
+}
