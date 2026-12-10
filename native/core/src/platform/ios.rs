@@ -1326,8 +1326,8 @@ impl NativeRegistry {
                 }
             }
             modal::sync(&mut self.modals, engine, &self.views, &self.host, self.mtm);
-            if let Some(root) = engine.node(engine.root()) {
-                let background = color(root.style.background);
+            if engine.node(engine.root()).is_some() {
+                let background = color(engine.window_background());
                 self.host.setBackgroundColor(Some(&background));
                 if let Some(parent) = self.host.superview() {
                     parent.setBackgroundColor(Some(&background));

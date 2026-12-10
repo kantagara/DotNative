@@ -1492,9 +1492,9 @@ impl Registry {
             }
             entry.applied = Some(node.clone());
         }
-        if let Some(root) = nodes.get(&engine.root()) {
+        if nodes.contains_key(&engine.root()) {
             if let Some(settings) = gtk::Settings::default() {
-                let c = root.style.background;
+                let c = engine.window_background();
                 if c[3] == 255 {
                     settings.set_gtk_application_prefer_dark_theme(
                         c[0] as u32 + c[1] as u32 + (c[2] as u32) < 384,

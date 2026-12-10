@@ -209,6 +209,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Maven Central rate-limits shared runner IPs (HTTP 429); cached
+          # Gradle dependencies avoid most downloads.
+          cache: gradle
+          cache-dependency-path: |
+            templates/DotNative.App/Platform/Android/**/*.gradle*
+            Samples/Counter/Platform/Android/**/*.gradle*
+            **/gradle-wrapper.properties
       # Hosted runners need the NDK installed; a self-hosted Mac uses its own
       # Android SDK, which eng/android-ndk.sh discovers.
       - name: Install Android NDK

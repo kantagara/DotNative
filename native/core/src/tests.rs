@@ -59,6 +59,15 @@ impl Batch {
         p.extend(17f32.to_le_bytes());
         self.op(3, &p)
     }
+    fn background(&mut self, id: u32, background: [u8; 4]) -> &mut Self {
+        let mut p = id.to_le_bytes().to_vec();
+        p.extend(0f32.to_le_bytes());
+        p.extend(background);
+        p.extend(0f32.to_le_bytes());
+        p.extend([0, 0, 0, 255]);
+        p.extend(17f32.to_le_bytes());
+        self.op(3, &p)
+    }
     fn bytes(&self) -> Vec<u8> {
         self.bytes_with_version(crate::protocol::PROTOCOL_VERSION)
     }
@@ -347,6 +356,29 @@ fn navigation_page_bounds_scroll_without_clipping_content_extent() {
     assert_eq!(e.frame(4).unwrap().height, 2000.);
 }
 
+#[test]
+fn window_background_looks_through_transparent_wrappers() {
+    let mut batch = Batch::default();
+    batch
+        .viewport(320., 600.)
+        .create(1, 1)
+        .create(2, 1)
+        .create(3, 1)
+        .children(2, &[3])
+        .children(1, &[2])
+        .background(2, [255, 255, 255, 255])
+        .background(3, [10, 20, 30, 255])
+        .root(1);
+    let mut e = engine();
+    e.flush(&batch.bytes()).unwrap();
+    assert_eq!(e.window_background(), [255, 255, 255, 255]);
+
+    let mut transparent = Batch::default();
+    transparent.viewport(320., 600.).create(1, 1).root(1);
+    let mut e = engine();
+    e.flush(&transparent.bytes()).unwrap();
+    assert_eq!(e.window_background()[3], 0);
+}
 #[test]
 fn overlay_host_may_wrap_window_navigation() {
     fn navigation_control(id: u32) -> Vec<u8> {

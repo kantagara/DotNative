@@ -2,7 +2,7 @@
   <PropertyGroup>
     <DotNativeRenderer>DOTNATIVE_RENDERER_CHOICE</DotNativeRenderer>
     <DotNativeRuntime Condition="'$(DotNativeRenderer)' == 'skia'">managed</DotNativeRuntime>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <PublishAot>true</PublishAot>
     <PublishAotUsingRuntimePack Condition="'$(RuntimeIdentifier)' != 'osx-arm64'"
       >true</PublishAotUsingRuntimePack>

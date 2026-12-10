@@ -58,7 +58,14 @@ args += [str(sysroot / 'libc++_static.a'), str(sysroot / 'libc++abi.a'),
          '-ldl', '-lm', '-llog', '-lz', '-latomic', '-o', str(dest)]
 subprocess.run(args, check=True)
 PY
-    (cd "$runner" && bash ./gradlew --console=plain --no-daemon assembleDebug)
+    # Maven Central answers shared CI IPs with HTTP 429 under load; retry
+    # with backoff (Gradle keeps what it already resolved).
+    for attempt in 1 2 3; do
+      (cd "$runner" && bash ./gradlew --console=plain --no-daemon assembleDebug) && break
+      [ "$attempt" = 3 ] && exit 1
+      echo "Gradle build failed (attempt $attempt); retrying in $((attempt * 30))s" >&2
+      sleep $((attempt * 30))
+    done
     apk="$runner/app/build/outputs/apk/debug/app-debug.apk"
     test -f "$apk"
     echo "Built $apk"

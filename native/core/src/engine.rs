@@ -1260,6 +1260,21 @@ impl Engine {
             .and_then(|id| self.node(*id))
             .filter(|node| node.kind == Kind::Navigation)
     }
+    /// Background the platform paints behind the root (window, safe areas).
+    /// Framework wrappers such as OverlayHost are transparent, so this is the
+    /// first opaque background along the root's first-child chain.
+    pub fn window_background(&self) -> [u8; 4] {
+        let mut node = self.node(self.root());
+        for _ in 0..8 {
+            let Some(current) = node else { break };
+            if current.style.background[3] == 255 {
+                return current.style.background;
+            }
+            node = current.children.first().and_then(|id| self.node(*id));
+        }
+        self.node(self.root())
+            .map_or([0; 4], |root| root.style.background)
+    }
     /// Parent of an attached node; `None` for the root and unknown IDs.
     pub fn parent(&self, id: u32) -> Option<u32> {
         self.model.parents.get(&id).copied()

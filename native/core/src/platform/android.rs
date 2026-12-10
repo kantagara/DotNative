@@ -516,6 +516,7 @@ struct Registry {
     views: HashMap<u32, GlobalRef>,
     mounted: HashMap<u32, String>,
     applied: im::HashMap<u32, std::sync::Arc<Node>>,
+    window_background: [u8; 4],
     frames: HashMap<u32, crate::engine::Frame>,
     root: u32,
 }
@@ -1316,23 +1317,20 @@ impl Registry {
                 }
             }
         }
-        if let Some(root) = e.node(e.root()) {
-            if self.root != e.root()
-                || self
-                    .applied
-                    .get(&e.root())
-                    .is_none_or(|old| old.style.background != root.style.background)
-            {
-                // Transparent roots leave the runner's initial OS surface intact.
+        if e.node(e.root()).is_some() {
+            let background = e.window_background();
+            if self.root != e.root() || self.window_background != background {
+                // Transparent content leaves the runner's initial OS surface intact.
                 // NavigationHost provides the effective application's opaque palette.
-                if root.style.background[3] == 255 {
+                if background[3] == 255 {
                     b.host(
                         &mut env,
                         M::Chrome,
                         e.root(),
-                        &[JValue::Int(color(root.style.background))],
+                        &[JValue::Int(color(background))],
                     )?;
                 }
+                self.window_background = background;
             }
         }
         if self.root != e.root() {
@@ -1583,6 +1581,7 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_start(
                 views: HashMap::new(),
                 mounted: HashMap::new(),
                 applied: im::HashMap::new(),
+                window_background: [0; 4],
                 frames: HashMap::new(),
                 root: 0,
             })
