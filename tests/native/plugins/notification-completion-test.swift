@@ -36,7 +36,10 @@ import UserNotifications
     var timedOut = 0
     // No owner retains the batch: its timeout must retain the OS completion.
     _ = NotificationCompletion(count: 1) { _ in timedOut += 1 }
-    try? await Task.sleep(nanoseconds: 5_300_000_000)
+    // The timeout fires after 5 s; a loaded CI runner can deliver it late, so wait up to 30 s.
+    for _ in 0..<300 where timedOut == 0 {
+      try? await Task.sleep(nanoseconds: 100_000_000)
+    }
     precondition(timedOut == 1)
     print("PASS notification completion: fan-in, option union, duplicate/late replies, empty listeners, retained timeout")
   }

@@ -402,9 +402,8 @@ impl Measure for NativeMeasurer {
                 // face). Registrations are never removed, and the returned reference
                 // is stored with this one, so the memory outlives the typeface.
                 let bytes = asset.data.clone();
-                let data = unsafe {
-                    env.new_direct_byte_buffer(bytes.as_ptr().cast_mut(), bytes.len())
-                }?;
+                let data =
+                    unsafe { env.new_direct_byte_buffer(bytes.as_ptr().cast_mut(), bytes.len()) }?;
                 self.bridge.host(
                     env,
                     M::RegisterFont,
