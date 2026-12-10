@@ -327,16 +327,36 @@ internal static partial class Preview
                 // Optimized, non-debuggable variant for local measurement and device
                 // testing. It is signed with the debug key unless the app's Gradle
                 // project configures release signing; it is not a store package.
+                // R8 shrinks the Java side (AndroidX, Material, Kotlin) and unused resources.
+                var rules = Path.Combine(stage, "release-keep.pro");
+                File.WriteAllText(
+                    rules,
+                    ReleaseKeepRules(
+                        [
+                            Path.Combine(stage, "java"),
+                            Path.Combine(runner, "app/src/main/java"),
+                            Path.Combine(runner, "app/src/main/kotlin"),
+                            Path.Combine(runner, "obj/DotNative/native/plugin-java"),
+                        ],
+                        Directory.GetFiles(stage, "*.jar")
+                    )
+                );
                 var signing = Path.Combine(stage, "release-signing.init.gradle");
                 File.WriteAllText(
                     signing,
-                    """
+                    $$"""
                     allprojects {
                         afterEvaluate { project ->
                             if (project.plugins.hasPlugin('com.android.application')) {
                                 def release = project.android.buildTypes.release
                                 if (release.signingConfig == null)
                                     release.signingConfig = project.android.signingConfigs.debug
+                                release.minifyEnabled = true
+                                release.shrinkResources = true
+                                release.proguardFiles(
+                                    project.android.getDefaultProguardFile('proguard-android-optimize.txt'),
+                                    '{{rules.Replace("\\", "/")}}'
+                                )
                             }
                         }
                     }
@@ -409,6 +429,48 @@ internal static partial class Preview
         else
             await Exec(Path.Combine(app, "Contents/MacOS", appProject.Name), []);
         return 0;
+    }
+
+    // The Rust core, NativeAOT code and plugins reach Java by name through JNI, which R8
+    // cannot see. Everything that is host, plugin or .NET runtime Java is kept whole; what
+    // remains to shrink is what those classes pull from Maven (AndroidX, Material, Kotlin).
+    private static string ReleaseKeepRules(
+        IEnumerable<string> sourceRoots,
+        IEnumerable<string> jars
+    )
+    {
+        var packages = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var root in sourceRoots.Where(Directory.Exists))
+        foreach (
+            var file in Directory
+                .EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                .Where(file => Path.GetExtension(file) is ".java" or ".kt")
+        )
+            packages.Add(
+                Path.GetRelativePath(root, Path.GetDirectoryName(file)!)
+                    .Replace(Path.DirectorySeparatorChar, '.')
+            );
+        foreach (var jar in jars)
+        {
+            using var archive = System.IO.Compression.ZipFile.OpenRead(jar);
+            foreach (var entry in archive.Entries)
+                if (
+                    entry.FullName.EndsWith(".class", StringComparison.Ordinal)
+                    && entry.FullName.LastIndexOf('/') is > 0 and var slash
+                )
+                    packages.Add(entry.FullName[..slash].Replace('/', '.'));
+        }
+        packages.Remove(".");
+        return string.Join(
+                '\n',
+                packages
+                    .Select(package => $"-keep class {package}.* {{ *; }}")
+                    .Append(
+                        "-keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }"
+                    )
+                    // Generated only for the Mono runtime; NativeAOT never loads it.
+                    .Append("-dontwarn mono.MonoPackageManager_Resources")
+            ) + "\n";
     }
 
     private static void CopyJarWithoutClasses(
