@@ -35,7 +35,7 @@ published to NuGet.org.
 ```sh
 # Build the tool package from this checkout:
 dotnet pack tools/DotNative.Cli -c Release -o artifacts/cli-feed
-dotnet tool install --global DotNative.Cli --version 0.1.0-beta.2 \
+dotnet tool install --global DotNative.Cli --version 0.1.0-beta.3 \
   --add-source artifacts/cli-feed
 # These commands also work outside the framework checkout:
 dotnative devices
