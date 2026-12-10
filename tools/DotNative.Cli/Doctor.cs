@@ -373,7 +373,7 @@ internal static partial class Doctor
     }
 
     internal static string AppleTargetFramework(string platform) =>
-        platform == "mac" ? "net10.0-macos26.5" : "net10.0-ios";
+        platform == "mac" ? "net10.0-macos" : "net10.0-ios";
 
     private static IEnumerable<DoctorCheck> AppleWorkloadChecks(
         IToolchainProbe probe,

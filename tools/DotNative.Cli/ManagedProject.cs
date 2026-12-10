@@ -6,7 +6,7 @@ internal static partial class Preview
     private static string ManagedTargetFramework(string platform) =>
         platform == "ios" ? "net10.0-ios"
         : platform == "android" ? "net10.0-android"
-        : $"net10.0-{platform}26.5";
+        : $"net10.0-{platform}";
 
     private static async Task<string> WriteManagedProject(
         BindingsProject app,

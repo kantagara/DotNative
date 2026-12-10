@@ -67,7 +67,7 @@ internal static partial class Preview
             platform,
             runtime == ApplicationRuntime.Managed
                 ? ManagedTargetFramework(platform)
-                : $"net10.0-{platform}26.5",
+                : $"net10.0-{platform}",
             dotnet,
             appProject.Project,
             request.Xcode,
@@ -134,7 +134,7 @@ internal static partial class Preview
                 ]
             );
 
-        var tfm = platform == "android" ? "net10.0-android" : $"net10.0-{platform}26.5";
+        var tfm = platform == "android" ? "net10.0-android" : $"net10.0-{platform}";
         var pluginOutput = Path.Combine(
             Root,
             "artifacts/bindings-integration/plugins",

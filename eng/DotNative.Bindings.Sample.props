@@ -4,7 +4,7 @@
     <TargetFramework>net10.0-$(DotNativeBindingsPlatform)</TargetFramework>
     <TargetFramework
       Condition="'$(DotNativeBindingsPlatform)' == 'ios' or '$(DotNativeBindingsPlatform)' == 'macos'"
-      >net10.0-$(DotNativeBindingsPlatform)26.5</TargetFramework>
+      >net10.0-$(DotNativeBindingsPlatform)</TargetFramework>
     <OutputType>Exe</OutputType>
     <PublishAotUsingRuntimePack>false</PublishAotUsingRuntimePack>
     <PublishAotUsingRuntimePack Condition="'$(DotNativeBindingsPlatform)' == 'android'"
