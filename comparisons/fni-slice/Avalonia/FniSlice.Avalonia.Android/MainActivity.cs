@@ -24,11 +24,4 @@ public class MainActivity : AvaloniaMainActivity<App>
         AppServices.RunScrollBench = ScrollBench.Run;
         return base.CustomizeAppBuilder(builder);
     }
-
-    /// <summary>Back goes to the previous in-app screen first; the activity closes only from Home or Landing.</summary>
-    public override void OnBackPressed()
-    {
-        if (global::Avalonia.Application.Current is not App app || !app.HandleBack())
-            base.OnBackPressed();
-    }
 }

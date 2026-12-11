@@ -22,7 +22,4 @@ public partial class App : Application
         }
         base.OnFrameworkInitializationCompleted();
     }
-
-    /// <summary>Hardware back button (Android): navigate inside the app first.</summary>
-    public bool HandleBack() => shell?.Back() ?? false;
 }

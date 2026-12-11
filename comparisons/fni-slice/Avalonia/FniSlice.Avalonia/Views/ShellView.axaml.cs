@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
@@ -23,6 +24,9 @@ public partial class ShellView : UserControl
         AttachedToVisualTree += (_, _) =>
         {
             top = TopLevel.GetTopLevel(this);
+            if (top is not null)
+                top.BackRequested += (_, e) =>
+                    e.Handled = (DataContext as ShellViewModel)?.Back() ?? false;
             if (top?.InsetsManager is { } insets)
             {
                 // The pages draw under the status and navigation bars and pad themselves, like the real app.
@@ -62,7 +66,9 @@ public partial class ShellView : UserControl
                 new ScaleTransform(Scale.R, Scale.R);
         }
         var safe = top.InsetsManager?.SafeAreaPadding ?? default;
-        var keyboard = top.InputPane?.OccludedRect.Height ?? 0;
+        var keyboard = top.InputPane is { State: InputPaneState.Open } pane
+            ? pane.OccludedRect.Height
+            : 0;
         // Some platforms count the keyboard into the bottom safe area: keep the value from before it opened.
         if (keyboard <= 0)
             bottom = safe.Bottom;

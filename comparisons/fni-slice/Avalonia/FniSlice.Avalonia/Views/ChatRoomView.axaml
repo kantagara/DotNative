@@ -44,7 +44,7 @@
         <Grid ColumnDefinitions="*,Auto">
           <TextBox Text="{Binding Draft}" Watermark="{s:T chatMessageHint}" FontSize="{s:W 16}" Padding="12,0" Height="52"
                    CornerRadius="16" AcceptsReturn="True" TextWrapping="Wrap" />
-          <Button Grid.Column="1" Command="{Binding Send}" Width="48" Height="52" Margin="8,0,0,0">
+          <Button Grid.Column="1" Command="{Binding Send}" Focusable="False" Width="48" Height="52" Margin="8,0,0,0">
             <TextBlock Classes="icon" Text="&#xe571;" FontSize="24" />
           </Button>
         </Grid>
