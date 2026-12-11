@@ -46,6 +46,17 @@ public sealed partial class App : Application
 
     public App()
     {
+        // A stored theme choice wins over the system; without one the system theme stays in charge.
+        // Setting it here lets Uno style the status and navigation bars for it from the start.
+        switch (Preferences.Get("selected_theme"))
+        {
+            case "dark":
+                RequestedTheme = ApplicationTheme.Dark;
+                break;
+            case "light":
+                RequestedTheme = ApplicationTheme.Light;
+                break;
+        }
         InitializeComponent();
         UnhandledException += (_, e) => Console.WriteLine("FNI_UNHANDLED " + e.Exception);
     }
@@ -174,6 +185,7 @@ public sealed partial class App : Application
         Dark = dark;
         host.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
         ApplyWindowColor();
+        Native.SetSystemBars(dark);
         ThemeChanged?.Invoke();
     }
 

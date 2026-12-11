@@ -18,4 +18,21 @@ internal static class Native
         stream.CopyTo(memory);
         return memory.ToArray();
     }
+
+    /// <summary>Status and navigation bar icons dark on a light page, light on a dark one.</summary>
+    public static void SetSystemBars(bool dark)
+    {
+        if (global::Uno.UI.ContextHelper.Current is not global::Android.App.Activity activity)
+            return;
+        activity.RunOnUiThread(() =>
+        {
+            var light =
+                global::Android.Views.WindowInsetsControllerAppearance.LightStatusBars
+                | global::Android.Views.WindowInsetsControllerAppearance.LightNavigationBars;
+            activity.Window?.InsetsController?.SetSystemBarsAppearance(
+                dark ? 0 : (int)light,
+                (int)light
+            );
+        });
+    }
 }

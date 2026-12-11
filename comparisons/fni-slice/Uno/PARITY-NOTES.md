@@ -1,32 +1,60 @@
-# Uno: differences from the reference (PARITY.md)
+# Uno: parity notes
 
-Status: code rewritten for all seven screens. Not yet verified on the simulator (see the build section at the end). Each line is one difference and its reason.
+Checked against `shared-update-3` at runtime. iOS: Release simulator build (AOT), simulator
+599E7E9A. Android: Release APK (R8, JIT), emulator-5554, dark system theme.
+x = exercised at runtime on that platform, - = not exercised.
 
-## Screens
+| Item | iOS | Android |
+|---|---|---|
+| Language card on first launch; flag tap stores language and switches UI at once | x | x |
+| Apply without a flag: card returns on next launch | x | - |
+| Wrong password: requestFailed toast; right password: Home | x | x |
+| Session in session.json; relaunch opens Home; sign out returns to Landing | x | x |
+| Out-of-scope controls show the "Not part of this demo" toast (login: Forgot, Google, Apple; Landing Register; Home +; Chats +; details share, organizer, Players overview, See on map; Profile pencil, sport, info, Terms, Privacy, Ad privacy; group room header icon) | x (not: Google, Apple, group header icon) | x |
+| Home card button opens details | x | x |
+| Sign up only in details; button then disappears; DP avatar, missing -1, list card updates | x | x |
+| My games Upcoming (shows the game, button "Details") / Finished (empty text) | x | x |
+| Sport dropdown, sort panel, filter panel apply | x | x |
+| Chats search, room opens at newest, send clears field | x | x |
+| Theme follows system until the Dark mode switch is used (relaunch with light system gives light) | x | - |
+| Dark mode switch stored; light and dark both look right | x | x |
+| Inline language flags on Profile | x | x |
+| Login form stays above the keyboard | - | x |
+| R8 on, all screens run | n/a | x |
 
-1. Language card (`Controls/LanguageCard`): flags, selection ring and Apply are in place. Russian stores "ru" but the Shared `Strings` table only has English and Serbian, so the UI text stays English.
-2. Landing (`Pages/LandingPage`): orbit (two dashed rings, six images, logo), title, subtitle, Sign in with arrow, Register toast. The orbit runs on a 16 ms DispatcherTimer. The exact ring radii are estimates from the screenshot.
-3. Login (`Pages/LoginPage`): avatar strip, fields, eye toggle, errors, disabled button, Forgot toast, social buttons. Google and Apple logos are text ("G" and "Apple") because brand glyphs are not in Shared/Assets.
-4. Home games (`Pages/HomePage`): sport flyout, sort and filter panels, game cards, Sign up, tab bar. The sort and filter panels push the list down instead of overlaying it. The tab bar has no concave notch; the "+" button floats above its centre. The "All sports" icon is blank; the reference uses a mixed-ball image that is not in Shared/Assets. Distance is measured from central Belgrade (a constant in code, not in Shared data). The reference's "4 (-1 missing)" on details is a real-app quirk. Details show "(0 missing)" because the count is clamped.
-5. Game details (`Pages/GameDetailsPage`): map image, summary chip, details rows, Sign up, See on map (Launcher), Share (DataTransferManager). The top bar is drawn over the map image. The "Field type" row has no value, as in the reference. The overlapping player avatars use initials from `SliceData`.
-6. Chats (`HomePage` chats tab) and chat room (`Pages/ChatRoomPage`): search filter, virtualized list, bubbles, composer. The "+" button and the room's back arrow use the MaterialIcons glyphs.
-7. Profile (`HomePage` profile tab): photo picker (FileOpenPicker), dark mode switch (changes RequestedTheme and persists), language row (reopens the card), Terms and Privacy (Launcher), Ad privacy (toast), Sign out.
+## Deviations
 
-## Assumptions to check
+- A sent message does not move its room to the top of Chats. Shared fixtures use a fixed "now" of
+  2027-01-03 and `SliceStore.Send` stamps `DateTime.Now`, so the sent message sorts below the
+  fixtures. This needs a Shared change (use max(now, newest fixture time)); not changed here.
+- Sign-ups are in memory (Shared store), so Upcoming is empty after a relaunch.
+- Android Release uses JIT (no AOT); cold start is a few seconds on an idle host and much longer
+  when the host is overloaded.
+- iOS system-bar style is set through `OverrideUserInterfaceStyle`; Android through
+  `InsetsController`, and the saved theme is applied in the `App` constructor.
+- The theme is read at launch; a system theme change while the app runs is not followed.
 
-- Terms and Privacy URLs (`https://fni.app/terms`, `https://fni.app/privacy`) are not in Shared. They are placeholders chosen in code, so the real URLs must be set before relying on those rows.
-- The Light theme colours in `App.xaml` are not in FniSlice's spec; they are chosen to match the dark palette.
-- Icon codepoints come from the FNI sources where they appear there (back arrow `E092`, send `E571`, search `E567`, edit `E3C9`, visibility `E6BD`/`E6BE`, check `E83A`). Others are standard MaterialIcons values (for example `E5C8` arrow, `E5C4` back, `E8B5` schedule, `E7FB` people, `E0C8` place, `E80B` public, `E8D5` swap_vert, `E429` tune, `E878` event, `E7EF` groups, `E0CB` chat_bubble, `E80D` share, `E8F4`/`E8F5` visibility). They were NOT checked against the font file (no font tooling was run), so each icon needs a look on the simulator.
+## SDK-added packages
 
-## Not done
+Uno.Sdk adds a fixed list (`_UnoProjectSystemPackageReference`); no `UnoFeatures` value or
+property removes most of them. Tried and used:
 
-- The shared `Native.ios.cs` and `Native.android.cs` still contain `ShareText`. It is no longer called, since share now uses DataTransferManager.
-- Android: not built in this pass (see below).
+- `UnoDefaultFont=none` removes Uno.Fonts.OpenSans.
+- Target `FniDropUnneededImplicitPackages` (BeforeTargets `UnoImplicitPackages`) removes these items from
+  the list: Uno.Settings.DevServer, Uno.UI.Adapter.Microsoft.Extensions.Logging,
+  Microsoft.Extensions.Logging.Console, Uno.Extensions.Logging.OSLog, Xamarin.AndroidX.Browser,
+  SwipeRefreshLayout, RecyclerView, Activity, Xamarin.Google.Android.Material, Uno.WinUI.Graphics2DSK.
+- `UnoDisableMEDITrimmingWorkaround=true`: without the logging packages the iOS linker failed
+  (IL1032, root assembly Microsoft.Extensions.DependencyInjection not found).
+- `UnoDisableHotDesign` / `UnoDisableMCPSupport` only affect Debug packages.
 
-## Verification so far
+Unavoidable (the runtime or build needs them): Uno.WinUI, Uno.WinUI.Composition.Skia (renderer),
+Uno.WinUI.Runtime.AppleUIKit / .Android, SkiaSharp and HarfBuzzSharp native assets, Uno.Resizetizer and
+Uno.Sdk.Extras (build time: icon and splash), Microsoft.NET.ILLink.Tasks (.NET SDK),
+Xamarin.AndroidX.AppCompat (dependency of the Android runtime), Xamarin.AndroidX.Core.SplashScreen
+(MainActivity and the starting theme).
 
-- iOS Release build (iossimulator-arm64): 0 errors, 2433 warnings (trimming and Uno-generated, not reviewed one by one).
-- Installed and launched on 599E7E9A-B5F7-4D0A-98D0-AFCEE5732A92. Landing screenshot with the language card: `screens/02-landing.png`. The card matches the reference: flags, ring on English, Apply.
-- Simulator tap access was NOT granted to this session (the iOS Simulator control tool returned "not granted"). So the walk-through (login, home, sort, filter, details, chats, profile) and the screenshots 03 to 11 were NOT taken. Nothing after the language card has been checked on screen.
-- Known defect: the arrow glyph `&#xE5C8;` renders as an unrelated icon on the Landing "Sign in" button. The codepoints in this file were not checked against the font file, so the other glyphs need checking too (or replace the arrows with a Path).
-- Scroll benchmark (`FNI_BENCH=scroll`, launched with `xcrun simctl launch --console-pty`): `FNI_SCROLL frames=600 expected_ms=16.67 p50_ms=16.67 p95_ms=16.67 p99_ms=16.67 max_ms=16.67 hitches=0 hitch_ms_per_s=0.0`. The bench skips the language card and login and opens Home on the games tab.
+## Android shrinking
+
+`AndroidLinkTool=r8` is set for Release. `AndroidEnableResourceShrinking` does not exist in
+Microsoft.Android.Sdk, so resources are not shrunk. Release APK: see the audit line in the report.

@@ -8,7 +8,7 @@ Uno.Sdk single project, targets `net10.0-ios` and `net10.0-android`.
 |---|---|
 | Uno.Sdk | 7.0.22 (`<Project Sdk="Uno.Sdk/7.0.22">`), which brings Uno 7.0.65 and its Skia renderer |
 | .NET SDK | 10.0.405 (repo-root `global.json`) |
-| Packages | none besides the SDK; `ProjectReference` to `../Shared` |
+| Packages | none referenced; the SDK adds its own (see PARITY-NOTES.md); `ProjectReference` to `../Shared` |
 | iOS / Android min | iOS 16.0, Android API 30 (target SDK 36) |
 | Bundle / package id | `com.fnislice.uno` |
 
@@ -20,7 +20,7 @@ dotnet build comparisons/fni-slice/Uno -c Release -f net10.0-ios -p:RuntimeIdent
 dotnet build comparisons/fni-slice/Uno -c Release -f net10.0-android -p:RuntimeIdentifier=android-arm64
 ```
 
-Non-default MSBuild properties: `AndroidLinkTool=r8` (Android Release), `SupportedOSPlatformVersion` (16.0 / 30.0), `UnoSingleProject`, `ApplicationTitle`, `ApplicationId`, `ApplicationDisplayVersion`, `ApplicationVersion`, `Nullable`, `ImplicitUsings`, `RootNamespace`. `AndroidEnableResourceShrinking` does not exist in the .NET Android SDK, so it is not set. Trimming and AOT are the SDK defaults.
+Non-default MSBuild properties: `AndroidLinkTool=r8` (Android Release), `UnoDefaultFont=none`, `UnoDisableMEDITrimmingWorkaround=true`, target `FniDropUnneededImplicitPackages`, `SupportedOSPlatformVersion` (16.0 / 30.0), `UnoSingleProject`, `ApplicationTitle`, `ApplicationId`, `ApplicationDisplayVersion`, `ApplicationVersion`, `Nullable`, `ImplicitUsings`, `RootNamespace`. `AndroidEnableResourceShrinking` does not exist in the .NET Android SDK, so it is not set. Trimming and AOT are the SDK defaults.
 
 ## Structure
 
@@ -31,11 +31,11 @@ Controls/LanguageCard    first-launch language panel
 Pages/LandingPage        orbit animation, Sign in, Register
 Pages/LoginPage          header animation, fields, validation, sign-in
 Pages/HomePage           Games, My games, Chats, Profile and the tab bar
-Pages/GameDetailsPage    details, share, map, sign up
+Pages/GameDetailsPage    details (share, map toast), sign up
 Pages/ChatRoomPage       messages and composer
 Models/ViewItems         L (texts, culture, images), GameItem, ChatRow, MessageItem, SportChoice
-Services/                Art (recoloured PNG icons), Toast, Launchers, Lengths ({ui:V}, {ui:Px})
-Platforms/*/Native.*.cs  image bytes for Art and the share sheet
+Services/                Art (recoloured PNG icons), Toast, Lengths ({ui:V}, {ui:Px})
+Platforms/*/Native.*.cs  image bytes for Art, system bar style
 ```
 
 ## How it is built

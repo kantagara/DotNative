@@ -40,6 +40,9 @@
       <_UnoProjectSystemPackageReference Remove="Xamarin.AndroidX.Browser" />
       <_UnoProjectSystemPackageReference Remove="Xamarin.AndroidX.SwipeRefreshLayout" />
       <_UnoProjectSystemPackageReference Remove="Xamarin.AndroidX.RecyclerView" />
+      <_UnoProjectSystemPackageReference Remove="Xamarin.AndroidX.Activity" />
+      <_UnoProjectSystemPackageReference Remove="Xamarin.Google.Android.Material" />
+      <_UnoProjectSystemPackageReference Remove="Uno.WinUI.Graphics2DSK" />
     </ItemGroup>
   </Target>
 
