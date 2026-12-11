@@ -3,6 +3,8 @@
 //! Semantics (opcode 50) and actions (opcode 51) are retained node state.
 //! Announcements (52) and accessibility-focus moves (53) are one-shot requests
 //! queued only after a batch commits; adapters drain them after presentation.
+// The engine queues announcements on every target, but the WinUI adapter does not
+// present accessibility yet, so most of this module is unused there.
 #![cfg_attr(
     not(any(
         test,
@@ -24,6 +26,7 @@ use std::{
     sync::Arc,
 };
 
+// Wire value table shared with the managed side; each adapter uses a subset.
 #[allow(dead_code)]
 pub(crate) mod role {
     pub const AUTO: u8 = 0;

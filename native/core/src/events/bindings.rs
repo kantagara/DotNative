@@ -9,7 +9,7 @@ pub(super) struct Bindings {
     pub(super) interacting: HashMap<u32, u8>,
 }
 thread_local! { pub(super) static BINDINGS: RefCell<Bindings> = RefCell::new(Bindings::default()); }
-#[allow(dead_code)]
+#[cfg(not(target_os = "windows"))]
 pub(crate) fn rebind(old: u32, new: u32) {
     BINDINGS.with(|b| {
         let mut b = b.borrow_mut();
@@ -19,11 +19,10 @@ pub(crate) fn rebind(old: u32, new: u32) {
         b.interacting.remove(&old);
     });
 }
-#[allow(dead_code)]
+#[cfg(not(target_os = "windows"))]
 pub(crate) fn is_interacting(id: u32) -> bool {
     BINDINGS.with(|b| b.borrow().interacting.get(&id).copied().unwrap_or(0) != 0)
 }
-#[allow(dead_code)]
 pub(crate) fn retain_bindings(live: impl Fn(u32) -> bool) {
     BINDINGS.with(|b| {
         let mut b = b.borrow_mut();

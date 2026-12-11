@@ -62,7 +62,6 @@ pub struct Node {
     pub accessibility_actions: protocol::AccessibilityActions,
 }
 impl Node {
-    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub fn run_style(&self, run: &protocol::TextRun) -> Self {
         let mut node = self.clone();
         node.text_runs = Arc::from([]);

@@ -100,7 +100,7 @@ fn encode<'a>(locale: &str, preferred: impl IntoIterator<Item = &'a str>) -> Opt
 
 /// Forgets the last report so the next platform report is always delivered
 /// (for example after the managed application restarted on Android).
-#[allow(dead_code)]
+#[cfg(any(test, target_os = "android"))]
 pub(crate) fn reset() {
     LAST.with(|last| *last.borrow_mut() = None);
 }
@@ -164,7 +164,7 @@ pub unsafe extern "C" fn dotnative_current_locale(buffer: *mut u8, capacity: usi
 
 /// POSIX environment locale (`LC_ALL`, `LC_MESSAGES`, `LANG`) plus GNU
 /// `LANGUAGE` priorities, used by desktop Linux and tests.
-#[allow(dead_code)]
+#[cfg(any(test, all(feature = "desktop", target_os = "linux")))]
 pub(crate) fn publish_from_environment(get: impl Fn(&str) -> Option<String>) -> bool {
     let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()

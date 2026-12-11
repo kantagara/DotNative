@@ -4,12 +4,17 @@
 //! `detach` and `rebind` may be null. Registration and invocation stay on the
 //! runner thread that owns the engine. An unknown type leaves the slot empty.
 
-use std::{cell::RefCell, collections::HashMap, ffi::c_void, ptr::NonNull};
+#[cfg(not(any(target_os = "android", target_os = "windows")))]
+use std::ptr::NonNull;
+use std::{cell::RefCell, collections::HashMap, ffi::c_void};
 
 type Create = unsafe extern "C" fn(u32, *mut c_void) -> *mut c_void;
 type Detach = unsafe extern "C" fn(u32, *mut c_void, *mut c_void);
 type Rebind = unsafe extern "C" fn(u32, u32, *mut c_void, *mut c_void);
 
+// The Android and Windows adapters never host plugin views; only the registration
+// export builds a `Factory` there.
+#[cfg_attr(any(target_os = "android", target_os = "windows"), allow(dead_code))]
 #[derive(Clone, Copy)]
 struct Factory {
     create: Create,
@@ -29,18 +34,18 @@ pub(crate) fn valid_type(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
-#[cfg_attr(any(target_os = "android", target_os = "windows"), allow(dead_code))]
+#[cfg(not(any(target_os = "android", target_os = "windows")))]
 fn factory(type_name: &str) -> Option<Factory> {
     REGISTRY.with(|registry| registry.borrow().get(type_name).copied())
 }
 
-#[cfg_attr(any(target_os = "android", target_os = "windows"), allow(dead_code))]
+#[cfg(not(any(target_os = "android", target_os = "windows")))]
 pub(crate) fn create(node_id: u32, type_name: &str) -> Option<NonNull<c_void>> {
     let factory = factory(type_name)?;
     NonNull::new(unsafe { (factory.create)(node_id, factory.context) })
 }
 
-#[cfg_attr(any(target_os = "android", target_os = "windows"), allow(dead_code))]
+#[cfg(not(any(target_os = "android", target_os = "windows")))]
 pub(crate) fn detach(node_id: u32, type_name: &str, view: *const c_void) {
     if view.is_null() {
         return;
@@ -51,7 +56,7 @@ pub(crate) fn detach(node_id: u32, type_name: &str, view: *const c_void) {
     }
 }
 
-#[cfg_attr(any(target_os = "android", target_os = "windows"), allow(dead_code))]
+#[cfg(not(any(target_os = "android", target_os = "windows")))]
 pub(crate) fn rebind(old_id: u32, new_id: u32, type_name: &str, view: *const c_void) {
     if old_id == new_id || view.is_null() {
         return;

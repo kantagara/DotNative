@@ -301,7 +301,6 @@ pub fn emit_dialog(request: u32, index: f32, text: &str) {
 
 /// Layout size of a Picker/DatePicker/WebView on adapters that present them as
 /// empty slots: explicit sizes win; fields get a typical control box.
-#[allow(dead_code)]
 pub fn placeholder_size(
     node: &crate::Node,
     known: crate::Size<Option<f32>>,
@@ -320,7 +319,6 @@ pub fn placeholder_size(
 /// Answers imperative requests on platforms without dialogs or web views, so
 /// managed callers resolve immediately instead of waiting for their timeouts:
 /// dialogs report a dismissal (cancel) and scripts fail.
-#[allow(dead_code)]
 pub fn decline(actions: Vec<Action>) {
     for action in actions {
         match action {

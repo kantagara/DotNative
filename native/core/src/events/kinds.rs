@@ -1,6 +1,7 @@
 //! Event kind numbers of the native event envelope (`dotnative_poll_event`).
 //! Values are wire constants shared with `NativeEventKind` in managed code,
 //! `include/dotnative_core.h` and `docs/protocol.md`; never renumber.
+// Wire value table: each adapter and the tests use a subset of the kinds.
 #![allow(dead_code)]
 
 pub const EVENT_CLICK: u32 = 1;

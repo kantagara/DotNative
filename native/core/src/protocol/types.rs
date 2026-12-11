@@ -87,11 +87,9 @@ impl ModalOptions {
     pub const ANIMATED: u8 = 8;
     pub const PRESENTED: u8 = 16;
     pub(crate) const FLAG_MASK: u8 = 31;
-    #[allow(dead_code)]
     pub fn presented(&self) -> bool {
         self.flags & Self::PRESENTED != 0
     }
-    #[allow(dead_code)]
     pub fn has(&self, flag: u8) -> bool {
         self.flags & flag != 0
     }

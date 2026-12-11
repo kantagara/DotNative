@@ -1,8 +1,4 @@
 //! Centered object-fit geometry; keeps intrinsic measurement separate from painting.
-#[cfg_attr(
-    any(target_os = "android", target_os = "ios", target_os = "windows"),
-    allow(dead_code)
-)]
 pub(crate) fn rect(fit: u8, source: [f32; 2], bounds: [f32; 2]) -> [f32; 4] {
     let [sw, sh] = source;
     let [bw, bh] = bounds;

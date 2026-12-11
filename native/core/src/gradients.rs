@@ -1,7 +1,6 @@
 //! Shared premultiplied sRGB interpolation for raster fallbacks and wire tests.
 use crate::protocol::Gradient;
 impl Gradient {
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn sample(&self, x: f32, y: f32, width: f32, height: f32) -> [u8; 4] {
         let dx = x - self.start[0] * width;
         let dy = y - self.start[1] * height;

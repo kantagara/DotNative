@@ -8,11 +8,12 @@ mod recycling_tests;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use bindings::retain_bindings;
 #[cfg(test)]
 use bindings::Bindings;
 use bindings::BINDINGS;
-#[allow(unused_imports)]
-pub(crate) use bindings::{is_interacting, rebind, retain_bindings};
+#[cfg(not(target_os = "windows"))]
+pub(crate) use bindings::{is_interacting, rebind};
 use kinds::*;
 use std::{cell::RefCell, collections::VecDeque};
 struct Event {
@@ -22,7 +23,7 @@ struct Event {
     text: String,
 }
 thread_local! {static EVENTS:RefCell<VecDeque<Event>>=const{RefCell::new(VecDeque::new())};}
-#[cfg_attr(target_os = "windows", allow(dead_code))]
+#[cfg(not(target_os = "windows"))]
 pub(crate) fn enqueue(id: u32) {
     emit(id, EVENT_CLICK, 0., String::new());
 }

@@ -16,7 +16,13 @@ mod error;
 mod events;
 mod ffi;
 mod gestures;
+#[cfg(test)]
 mod gradients;
+#[cfg(any(
+    test,
+    target_os = "macos",
+    all(feature = "desktop", target_os = "linux")
+))]
 mod image_fit;
 mod locale;
 #[cfg(feature = "managed-host")]

@@ -30,12 +30,12 @@ impl TextEcho {
         self.pending.push_back(text.to_owned());
     }
 
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg(any(test, all(feature = "desktop", target_os = "linux")))]
     pub(crate) fn set_composing(&mut self, composing: bool) {
         self.composing = composing;
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub(crate) fn composing(&self) -> bool {
         self.composing
     }
@@ -89,7 +89,7 @@ pub(crate) fn should_apply_for(id: u32, current: &str, incoming: &str) -> bool {
 }
 
 /// Clamp a caret/selection (in characters) to a replacement text.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg(any(test, all(feature = "desktop", target_os = "linux")))]
 pub(crate) fn clamp_selection(start: i32, end: i32, length: i32) -> (i32, i32) {
     let length = length.max(0);
     let (start, end) = (start.min(end), start.max(end));

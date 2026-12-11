@@ -1,5 +1,7 @@
 //! Shared geometry for corner clipping and inside borders. Physical edge order: L,T,R,B.
-use crate::{protocol::BorderSide, Node};
+use crate::protocol::BorderSide;
+#[cfg(not(target_os = "linux"))]
+use crate::Node;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Segment {
     Move(f32, f32),
@@ -9,9 +11,11 @@ pub enum Segment {
 }
 pub type Path = Vec<Segment>;
 pub struct BoxGeometry {
+    // Read by the GTK adapter only.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub radii: [f32; 4],
     pub borders: [BorderSide; 4],
+    // Read by the Apple and Android adapters only.
     #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(dead_code))]
     pub outer: Path,
     pub ring: Path,
@@ -19,7 +23,7 @@ pub struct BoxGeometry {
     pub wedges: [Path; 4],
 }
 impl BoxGeometry {
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    #[cfg(not(target_os = "linux"))]
     pub fn new(node: &Node, width: f32, height: f32) -> Self {
         Self::styles(
             node.decoration,

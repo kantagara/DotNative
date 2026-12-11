@@ -3,6 +3,7 @@ use super::{SwipeActions, TRAILING};
 
 /// Swipe classification shared by adapters without a native swipe recognizer:
 /// returns the direction bit for a released drag, or 0.
+#[cfg(any(test, target_os = "macos"))]
 pub(crate) fn swipe_direction(dx: f64, dy: f64, vx: f64, vy: f64, allowed: u8) -> u8 {
     const MIN_DISTANCE: f64 = 24.;
     const MIN_VELOCITY: f64 = 300.;
@@ -92,6 +93,7 @@ pub(crate) fn clamp_swipe(
 }
 
 /// Logical width of one swipe action button for a title of `chars` characters.
+#[cfg(target_vendor = "apple")]
 pub(crate) fn action_width(chars: usize) -> f64 {
     (chars as f64 * 8. + 32.).clamp(72., 160.)
 }
