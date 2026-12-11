@@ -75,12 +75,12 @@ found, no code changes needed.
 | First launch language card (visual match with 01-language.png) | ✓ | |
 | Flag tap switches at once and stores `selected_local`; Apply only closes | ✓ | Srpski tapped, relaunch opened sr landing |
 | Card returns while no language stored | ✓ | Apply without flag, relaunch: card again |
-| Theme follows system, switch stores choice, both themes | ✓ | followed dark system; switch to light and back to dark, both stored across relaunch. Light system appearance not tried |
+| Theme follows system, switch stores choice, both themes | ✓ | followed dark system; switch to light and back to dark, both stored across relaunch. Fresh install with light system appearance: language card and landing came up light (follow-up check); simulator set back to dark |
 | Landing orbit, Sign in | ✓ | |
 | Login back chevron | ✓ | |
 | Login wrong password -> `requestFailed` toast | ✓ | with the keyboard up the pill (120 pt above the bottom) sits behind the keyboard; visible after dismissing it |
 | Login right password -> Home, session stored | ✓ | relaunch opened Home |
-| Eye toggle, Sign in disabled until both fields | ✓ | eye seen; disabled state not separately screenshotted |
+| Eye toggle, Sign in disabled until both fields | ✓ | eye seen; screenshots: empty (tap does nothing), email only (button dimmed), email + password (button enabled) |
 | Keyboard does not cover the form, Sign in reachable | ✓ | form scrolls, Sign in above keyboard |
 | Home list scroll (virtualized), sport dropdown | ✓ | Tennis picked |
 | Sort: Closest, Price asc, Price desc, Earliest, Latest | ✓ | each option reordered |
