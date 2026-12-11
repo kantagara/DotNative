@@ -21,6 +21,9 @@ step "Apple dependency integrity and staging"
 dotnet run --project tests/AppleDependencies.Tests -c Release
 python3 tests/native/test-apple-staging-contract.py
 step "Notification dispatch and APNs";         python3 tests/native/test-notification-channels.py
+step "Lint native AppKit runtime"
+cargo clippy --locked --manifest-path native/core/Cargo.toml --all-targets -- -D warnings
+cargo clippy --locked --manifest-path native/core/Cargo.toml --all-targets --features dev-host -- -D warnings
 step "Build native AppKit runtime";            cargo build --locked --manifest-path native/core/Cargo.toml
 step "AppKit virtual list recycling"
 cargo run --locked --manifest-path native/core/Cargo.toml --features dev-host --example desktop_virtual_list_smoke

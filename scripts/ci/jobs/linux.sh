@@ -11,6 +11,8 @@ publish() {
   dotnet publish tools/DotNative.DevHost/DotNative.DevHost.csproj -c Release -r "$rid" --self-contained true \
     -p:DotNativeApp="$PWD/tests/native/$1" -p:DotNativeStartupType=InteractionApp.Program -p:DotNativePlatform=LINUX -o "$2"
 }
+step "Lint GTK renderer"
+cargo clippy --locked --manifest-path native/core/Cargo.toml --features desktop,dev-host --all-targets -- -D warnings
 step "Build GTK renderer and managed fixtures"
 cargo build --locked --release --manifest-path native/core/Cargo.toml --features desktop,dev-host --bin dotnative-desktop
 publish InteractionApp "$ci_temp/interaction-managed"
