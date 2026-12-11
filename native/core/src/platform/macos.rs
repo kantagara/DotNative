@@ -114,26 +114,17 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
     super::apple_locale::observe(mtm);
     0
 }
+/// The registry is the AppKit half of the shared flush: after the engine
+/// commits a batch and reports layouts, the views are brought in line.
+impl crate::session::Presenter for Registry {
+    fn present(&mut self, engine: &mut Engine) -> Result<()> {
+        let plan = accessibility::plan(self, engine);
+        self.sync(engine)?;
+        accessibility::apply(self, engine, plan);
+        controls::perform(engine.take_actions(), &self.host);
+        Ok(())
+    }
+}
 pub(crate) fn flush(bytes: &[u8]) -> Result<()> {
-    REGISTRY.with(|r| {
-        let mut r = r
-            .try_borrow_mut()
-            .map_err(|_| Error::Tree("reentrant AppKit sync"))?;
-        let r = r
-            .as_mut()
-            .ok_or(Error::Tree("initialize AppKit before flush"))?;
-        crate::ENGINE.with(|e| {
-            let mut e = e
-                .try_borrow_mut()
-                .map_err(|_| Error::Tree("reentrant engine"))?;
-            let e = e.as_mut().ok_or(Error::Tree("missing engine"))?;
-            e.flush(bytes)?;
-            e.report_layouts()?;
-            let plan = accessibility::plan(r, e);
-            r.sync(e)?;
-            accessibility::apply(r, e, plan);
-            controls::perform(e.take_actions(), &r.host);
-            Ok(())
-        })
-    })
+    crate::session::flush_with(&REGISTRY, bytes)
 }
