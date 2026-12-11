@@ -446,6 +446,7 @@ public sealed class GameCard : ContentView
         _sport,
         _place,
         _players,
+        _duration,
         _field,
         _total,
         _price;
@@ -493,9 +494,6 @@ public sealed class GameCard : ContentView
             WidthRequest = 24 * r,
             HeightRequest = 24 * r,
         };
-        var duration = Detail(Ui.Img("icon/clock.png", 15 * r, 15 * r, tint: Colors.White));
-        duration.Text = FniFormat.Duration(state.Lang);
-
         var price = Ui.Box(
             Ui.Row(
                 4 * r,
@@ -512,24 +510,21 @@ public sealed class GameCard : ContentView
         price.HeightRequest = 32 * r;
 
         var info = new VerticalStackLayout { Spacing = 8 * r };
-        info.Add((_sport = Detail(_sportIcon)).Parent as View);
+        info.Add(Detail(_sportIcon, out _sport));
         info.Add(
-            (
-                _place = Detail(Ui.Img("icon/location.png", 15 * r, 15 * r, tint: Colors.White))
-            ).Parent as View
+            Detail(Ui.Img("icon/location.png", 15 * r, 15 * r, tint: Colors.White), out _place)
         );
         info.Add(
-            (
-                _players = Detail(Ui.Img("icon/players.png", 15 * r, 15 * r, tint: Colors.White))
-            ).Parent as View
+            Detail(Ui.Img("icon/players.png", 15 * r, 15 * r, tint: Colors.White), out _players)
         );
-        info.Add(duration.Parent as View);
         info.Add(
-            (
-                _field = Detail(
-                    Ui.Img("icon/football_field.png", 15 * r, 15 * r, tint: Colors.White)
-                )
-            ).Parent as View
+            Detail(Ui.Img("icon/clock.png", 15 * r, 15 * r, tint: Colors.White), out _duration)
+        );
+        info.Add(
+            Detail(
+                Ui.Img("icon/football_field.png", 15 * r, 15 * r, tint: Colors.White),
+                out _field
+            )
         );
         info.Add(price);
 
@@ -583,14 +578,14 @@ public sealed class GameCard : ContentView
         );
     }
 
-    /// <summary>Icon in a 24 pt box (a black disc on the light theme) and a wrapping text; returns the text.</summary>
-    private static Label Detail(Image icon)
+    /// <summary>Icon in a 24 pt box (a black disc on the light theme) and a wrapping text; returns the row (the text is its second child).</summary>
+    private static Grid Detail(Image icon, out Label label)
     {
         var r = Ui.R;
         var mark = Ui.Box(icon, Theme.Dark ? Colors.Transparent : Colors.Black, 12 * r);
         mark.WidthRequest = mark.HeightRequest = 24 * r;
         mark.VerticalOptions = LayoutOptions.Center;
-        var label = Ui.Text("", 14 * r, "Medium");
+        label = Ui.Text("", 14 * r, "Medium");
         label.LineBreakMode = LineBreakMode.WordWrap;
         var row = new Grid
         {
@@ -599,7 +594,7 @@ public sealed class GameCard : ContentView
         };
         row.Add(mark);
         row.Add(label, 1);
-        return label;
+        return row;
     }
 
     protected override void OnBindingContextChanged()
@@ -619,6 +614,7 @@ public sealed class GameCard : ContentView
         _sport.Text = FniFormat.SportName(game.SportId, lang);
         _place.Text = game.Place;
         _players.Text = FniFormat.PlayersText(game, lang);
+        _duration.Text = FniFormat.Duration(lang);
         _field.Text = FniFormat.TerrainVenue(game, lang);
         _total.Text = FniFormat.Money(SliceData.TotalPrice(game));
         _price.Text = FniFormat.Money(SliceData.PerPlayerPrice(game));

@@ -169,7 +169,16 @@ public sealed class LoginPage : ContentPage
 
         var page = new Grid { RowDefinitions = { new(56), new(GridLength.Star) } };
         page.Add(back);
-        page.Add(new ScrollView { Content = form }, 0, 1);
+        var scroll = new ScrollView { Content = form };
+        page.Add(scroll, 0, 1);
+        // Keeps the focused field (and the Sign in button below it) above the keyboard.
+        void Reveal(View field) =>
+            Dispatcher.DispatchDelayed(
+                TimeSpan.FromMilliseconds(350),
+                () => _ = scroll.ScrollToAsync(field, ScrollToPosition.Center, true)
+            );
+        _email.Focused += (_, _) => Reveal(_emailBox);
+        _password.Focused += (_, _) => Reveal(passwordRow);
         Ui.Root(this, Theme.Background, page);
 
         _email.TextChanged += (_, _) => Validate();

@@ -65,6 +65,7 @@ public sealed class ChatsView : Grid
         _search.TextChanged += (_, _) => Refresh();
         // Coming back from a room shows its new last message and order.
         Loaded += (_, _) => Refresh();
+        SliceStore.Changed += () => Dispatcher.Dispatch(Refresh);
         Refresh();
     }
 
