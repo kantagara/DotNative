@@ -1,0 +1,453 @@
+//! One presentation pass: reconcile the registry's GTK entries with the engine's
+//! committed model, in the order rebind, create, rows, reparent, delete,
+//! paint order, per-node configuration and layout, window theme, finish.
+use super::bars::desktop_sidebar;
+use super::configure::{configure_control, line_limited};
+use super::widgets::{image, native_control};
+use super::{Entry, Registry};
+use crate::{Engine, Error, Frame, Kind, Node, Result};
+use gtk::{prelude::*, subclass::prelude::*};
+use std::{collections::HashMap, sync::Arc};
+
+type Nodes = im::HashMap<u32, Arc<Node>>;
+type Hierarchy = [(u32, u32, Frame)];
+
+impl Registry {
+    pub(super) fn sync(&mut self, engine: &Engine) -> Result<()> {
+        let hierarchy = crate::platform::desktop::hierarchy(engine)?;
+        let nodes = engine.presentation_nodes();
+        self.suppress_events();
+        self.rebind_rows(engine);
+        self.create_entries(&hierarchy, &nodes)?;
+        let row_hosts = self.sync_virtual_rows(engine, &nodes)?;
+        self.reparent(&hierarchy, &row_hosts);
+        self.remove_obsolete(&nodes);
+        self.order_children(engine, &row_hosts);
+        self.sync_nodes(engine, &hierarchy, &nodes, &row_hosts)?;
+        apply_window_theme(engine, &nodes);
+        self.resume_events();
+        self.sync_navigation(engine);
+        Ok(())
+    }
+    fn suppress_events(&self) {
+        for entry in self.entries.values() {
+            entry.suppress.set(true);
+        }
+    }
+    /// Moves surviving entries to their new ids (virtual-list row recycling).
+    fn rebind_rows(&mut self, engine: &Engine) {
+        let previous = self
+            .entries
+            .iter()
+            .filter_map(|(id, e)| e.applied.as_ref().map(|n| (*id, n.clone())))
+            .collect();
+        for (old, new) in crate::platform::row_recycling::plan(&previous, engine) {
+            if let Some(mut entry) = self.entries.remove(&old) {
+                if !entry.hosted_type.is_empty() {
+                    if let Some(control) = &entry.control {
+                        crate::platform_view::rebind(
+                            old,
+                            new,
+                            &entry.hosted_type,
+                            control.as_ptr().cast(),
+                        );
+                    }
+                }
+                entry.applied = None;
+                entry.frame = None;
+                self.entries.insert(new, entry);
+                crate::events::rebind(old, new);
+            }
+        }
+        crate::events::retain_bindings(|id| engine.node(id).is_some());
+    }
+    fn create_entries(&mut self, hierarchy: &Hierarchy, nodes: &Nodes) -> Result<()> {
+        for (id, _, _) in hierarchy {
+            if !self.entries.contains_key(id) {
+                self.entries.insert(*id, Entry::new(&nodes[id], *id)?);
+            }
+        }
+        Ok(())
+    }
+    /// Syncs the cell pools of virtual lists and returns the host of every row.
+    fn sync_virtual_rows(
+        &mut self,
+        engine: &Engine,
+        nodes: &Nodes,
+    ) -> Result<HashMap<u32, gtk::Fixed>> {
+        let mut row_hosts = HashMap::new();
+        for (_, list) in engine.nodes().filter(|(_, n)| n.virtual_list) {
+            let document = list.children[0];
+            let rows = &nodes[&document].children;
+            let entry = self.entries.get_mut(&document).unwrap();
+            entry.cells.sync(
+                rows,
+                || Ok(gtk::Fixed::new()),
+                |cell| {
+                    while let Some(child) = cell.first_child() {
+                        cell.remove(&child);
+                    }
+                    if let Some(parent) = cell.parent().and_downcast::<gtk::Fixed>() {
+                        parent.remove(cell);
+                    }
+                },
+            )?;
+            for id in rows {
+                let cell = entry.cells.get(*id);
+                let f = engine.frame(*id)?;
+                if cell.parent().is_none() {
+                    entry.content.put(cell, 0., 0.);
+                }
+                entry.content.move_(cell, f.x as f64, f.y as f64);
+                cell.set_size_request(f.width.ceil() as i32, f.height.ceil() as i32);
+                row_hosts.insert(*id, cell.clone());
+            }
+        }
+        Ok(row_hosts)
+    }
+    fn reparent(&mut self, hierarchy: &Hierarchy, row_hosts: &HashMap<u32, gtk::Fixed>) {
+        // Reparent survivors before removing obsolete ancestors. Keyed controls
+        // keep their GTK object, focus, selection and scroll adjustments.
+        for (id, parent, _) in hierarchy {
+            let destination = if let Some(cell) = row_hosts.get(id) {
+                cell.clone()
+            } else if *parent == 0 {
+                self.host.clone()
+            } else {
+                self.entries[parent].content.clone()
+            };
+            let entry = self.entries.get_mut(id).unwrap();
+            if entry.surface.parent().as_ref() != Some(destination.upcast_ref()) {
+                if let Some(old) = entry.surface.parent().and_downcast::<gtk::Fixed>() {
+                    old.remove(&entry.surface);
+                }
+                destination.put(&entry.surface, 0., 0.);
+                entry.frame = None;
+            }
+            entry.parent = *parent;
+        }
+    }
+    fn remove_obsolete(&mut self, nodes: &Nodes) {
+        self.entries.retain(|id, entry| {
+            if nodes.contains_key(id) {
+                true
+            } else {
+                if let Some(parent) = entry.surface.parent().and_downcast::<gtk::Fixed>() {
+                    parent.remove(&entry.surface);
+                }
+                false
+            }
+        });
+    }
+    /// Restores paint order and radio groups among each container's children.
+    fn order_children(&mut self, engine: &Engine, row_hosts: &HashMap<u32, gtk::Fixed>) {
+        for (id, node) in engine.nodes() {
+            if node.kind.is_container() {
+                let mut previous: Option<gtk::Widget> = None;
+                for child in &node.paint_children {
+                    let view: gtk::Widget = row_hosts
+                        .get(child)
+                        .map(|v| v.clone().upcast())
+                        .unwrap_or_else(|| self.entries[child].surface.clone().upcast());
+                    view.insert_after(&self.entries[&id].content, previous.as_ref());
+                    previous = Some(view);
+                }
+                let anchor = node
+                    .children
+                    .iter()
+                    .find_map(|child| self.entries[child].radio_anchor.clone());
+                for child in &node.children {
+                    let entry = self.entries.get_mut(child).unwrap();
+                    if entry.radio_anchor.is_some() {
+                        entry.set_radio_group(anchor.as_ref().unwrap());
+                    }
+                }
+            }
+        }
+    }
+    fn sync_nodes(
+        &mut self,
+        engine: &Engine,
+        hierarchy: &Hierarchy,
+        nodes: &Nodes,
+        row_hosts: &HashMap<u32, gtk::Fixed>,
+    ) -> Result<()> {
+        for (id, parent, logical_frame) in hierarchy {
+            let mut local_frame = *logical_frame;
+            if row_hosts.contains_key(id) {
+                local_frame.x = 0.;
+                local_frame.y = 0.;
+            }
+            let frame = &local_frame;
+            let node = &nodes[id];
+            let destination = if let Some(cell) = row_hosts.get(id) {
+                cell.clone()
+            } else if *parent == 0 {
+                self.host.clone()
+            } else {
+                self.entries[parent].content.clone()
+            };
+            let entry = self.entries.get_mut(id).unwrap();
+            let changed = entry
+                .applied
+                .as_ref()
+                .is_none_or(|old| !Arc::ptr_eq(old, node));
+            configure_node(entry, id, node, changed)?;
+            place_node(entry, &destination, node, frame, changed);
+            layout_scroll(entry, engine, node, frame)?;
+            request_focus(entry, node);
+            entry.applied = Some(node.clone());
+        }
+        Ok(())
+    }
+    fn resume_events(&self) {
+        for entry in self.entries.values() {
+            entry.suppress.set(false);
+            if let Some(binding) = &entry.scroll_binding {
+                binding.report();
+            }
+        }
+    }
+}
+/// Applies the changed node's style, content and control to its entry.
+fn configure_node(entry: &mut Entry, id: &u32, node: &Arc<Node>, changed: bool) -> Result<()> {
+    if changed {
+        entry.surface.imp().style.set(node.style);
+        entry.surface.imp().decoration.set(node.decoration);
+        entry.surface.imp().visual.set(node.visual);
+        *entry.surface.imp().gradient.borrow_mut() = node.gradient.clone();
+        if node.kind != Kind::NavigationPage {
+            entry.surface.set_opacity(node.visual.opacity as f64);
+        }
+        entry.surface.set_visible(node.behavior.visibility == 0);
+        entry
+            .surface
+            .set_overflow(if node.visual.clip || line_limited(node) {
+                gtk::Overflow::Hidden
+            } else {
+                gtk::Overflow::Visible
+            });
+        if entry
+            .applied
+            .as_ref()
+            .is_none_or(|old| old.background_image != node.background_image)
+        {
+            *entry.surface.imp().background_image.borrow_mut() = if node.background_image.is_empty()
+            {
+                None
+            } else {
+                image(&node.background_asset())?
+                    .paintable()
+                    .and_downcast::<gtk::gdk::Texture>()
+            };
+        }
+        entry.surface.imp().background_fit.set(node.background_fit);
+        entry.surface.queue_draw();
+        if node.kind == Kind::PlatformView
+            && entry.hosted_type.as_str() != node.platform_view.as_ref()
+        {
+            if let Some(control) = entry.control.take() {
+                crate::platform_view::detach(*id, &entry.hosted_type, control.as_ptr().cast());
+                entry.surface.remove(&control);
+            }
+            entry.hosted_type = node.platform_view.to_string();
+            entry.control = crate::platform_view::create(*id, node.platform_view.as_ref()).map(
+                |pointer| unsafe {
+                    use gtk::glib::translate::FromGlibPtrFull;
+                    gtk::Widget::from_glib_full(pointer.as_ptr().cast())
+                },
+            );
+            if let Some(control) = &entry.control {
+                entry.surface.put(control, 0., 0.);
+            }
+        }
+        if let Some(sidebar) = &entry.sidebar {
+            if entry.applied.as_ref().is_none_or(|old| {
+                old.desktop_navigation != node.desktop_navigation || old.enabled != node.enabled
+            }) {
+                desktop_sidebar(sidebar, node, *id, &entry.suppress);
+            }
+        }
+        if node.kind == Kind::NavigationHeader
+            || (node.kind == Kind::BottomNavigationBar
+                && entry
+                    .applied
+                    .as_ref()
+                    .is_none_or(|old| old.bottom_navigation != node.bottom_navigation))
+            || (node.kind == Kind::Image
+                && entry
+                    .applied
+                    .as_ref()
+                    .is_none_or(|old| old.image != node.image))
+        {
+            if let Some(control) = entry.control.take() {
+                entry.surface.remove(&control);
+            }
+            entry.control = native_control(node, *id, entry.suppress.clone())?;
+            if let Some(control) = &entry.control {
+                entry.surface.put(control, 0., 0.);
+            }
+            entry.frame = None;
+        }
+        if let Some(control) = &entry.control {
+            // Entries, switches, scales and label wrapping follow the
+            // node's resolved direction (GTK ignores unchanged values).
+            control.set_direction(if node.is_rtl() {
+                gtk::TextDirection::Rtl
+            } else {
+                gtk::TextDirection::Ltr
+            });
+            configure_control(control, node);
+            if node.kind == Kind::Image {
+                let image = control.downcast_ref::<gtk::Image>().unwrap();
+                *entry.surface.imp().image.borrow_mut() =
+                    image.paintable().and_downcast::<gtk::gdk::Texture>();
+                entry.surface.imp().image_fit.set(node.image_fit);
+                entry.surface.imp().image_tint.set(node.image_tint);
+                control.set_visible(false);
+            }
+        }
+    }
+    Ok(())
+}
+/// Places the entry's surface, control and sidebar for its frame.
+fn place_node(
+    entry: &mut Entry,
+    destination: &gtk::Fixed,
+    node: &Arc<Node>,
+    frame: &Frame,
+    changed: bool,
+) {
+    if changed || entry.frame != Some(*frame) {
+        let v = node.visual;
+        let mut transform = gtk::gsk::Transform::new()
+            .translate(&gtk::graphene::Point::new(
+                frame.x + v.translate_x + frame.width / 2.,
+                frame.y + v.translate_y + frame.height / 2.,
+            ))
+            .rotate(v.rotation)
+            .scale(
+                if node.mirrored() {
+                    -v.scale_x
+                } else {
+                    v.scale_x
+                },
+                v.scale_y,
+            );
+        // A matrix step is classified as an unknown (3D) transform, which
+        // the cairo renderer cannot draw and fills with its pink fallback.
+        // Only real projections pay for it.
+        if node.projection != IDENTITY_PROJECTION {
+            transform = transform.matrix(&gtk::graphene::Matrix::from_float(node.projection));
+        }
+        let transform = transform.translate(&gtk::graphene::Point::new(
+            -frame.width / 2.,
+            -frame.height / 2.,
+        ));
+        if node.kind != Kind::NavigationPage || entry.frame.is_none() {
+            destination.set_child_transform(&entry.surface, Some(&transform));
+        }
+        entry
+            .surface
+            .set_size_request(frame.width.ceil() as i32, frame.height.ceil() as i32);
+        if let Some(control) = &entry.control {
+            let p = node.padding();
+            entry.surface.move_(control, p[0] as f64, p[1] as f64);
+            control.set_size_request(
+                (frame.width - p[0] - p[2]).max(0.).ceil() as i32,
+                (frame.height - p[1] - p[3]).max(0.).ceil() as i32,
+            );
+        }
+        if let Some(sidebar) = &entry.sidebar {
+            // The shared layout reserves the pane as leading padding.
+            let pane = node.padding()[0];
+            sidebar.set_size_request(
+                (pane - 12.).max(0.).floor() as i32,
+                (frame.height - 16.).max(0.).floor() as i32,
+            );
+        }
+        entry.frame = Some(*frame);
+    }
+}
+/// Sizes a scroll view's content and reports its extent to the scroll binding.
+fn layout_scroll(entry: &Entry, engine: &Engine, node: &Arc<Node>, frame: &Frame) -> Result<()> {
+    if let Some(scroll) = &entry.scroll {
+        let horizontal = node.scroll_axis == 1;
+        scroll.set_policy(
+            if horizontal {
+                gtk::PolicyType::Automatic
+            } else {
+                gtk::PolicyType::Never
+            },
+            if horizontal {
+                gtk::PolicyType::Never
+            } else {
+                gtk::PolicyType::Automatic
+            },
+        );
+        scroll.set_size_request(frame.width.ceil() as i32, frame.height.ceil() as i32);
+        let extent =
+            node.children
+                .iter()
+                .try_fold((frame.width, frame.height), |(w, h), child| {
+                    let f = engine.frame(*child)?;
+                    Ok::<_, Error>((w.max(f.x + f.width), h.max(f.y + f.height)))
+                })?;
+        entry.content.set_size_request(
+            (if horizontal { extent.0 } else { frame.width }).ceil() as i32,
+            (if horizontal { frame.height } else { extent.1 }).ceil() as i32,
+        );
+    }
+    if let Some(binding) = &entry.scroll_binding {
+        let extent = node.children.iter().try_fold(0f32, |max, child| {
+            let f = engine.frame(*child)?;
+            Ok::<_, Error>(max.max(if node.scroll_axis == 1 {
+                f.x + f.width
+            } else {
+                f.y + f.height
+            }))
+        })?;
+        binding.configure(
+            node,
+            extent as f64,
+            if node.scroll_axis == 1 {
+                frame.width
+            } else {
+                frame.height
+            } as f64,
+        );
+    }
+    Ok(())
+}
+/// Grants or drops keyboard focus when the managed side changed the focus request.
+fn request_focus(entry: &Entry, node: &Arc<Node>) {
+    if node.kind == Kind::TextField
+        && node.control.focus_revision > 0
+        && entry
+            .applied
+            .as_ref()
+            .is_none_or(|old| old.control.focus_revision != node.control.focus_revision)
+    {
+        if node.control.focus_requested {
+            entry.control.as_ref().unwrap().grab_focus();
+        } else if let Some(window) = entry.surface.root().and_downcast::<gtk::Window>() {
+            gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
+        }
+    }
+}
+fn apply_window_theme(engine: &Engine, nodes: &Nodes) {
+    if nodes.contains_key(&engine.root()) {
+        if let Some(settings) = gtk::Settings::default() {
+            let c = engine.window_background();
+            if c[3] == 255 {
+                settings.set_gtk_application_prefer_dark_theme(
+                    c[0] as u32 + c[1] as u32 + (c[2] as u32) < 384,
+                );
+            }
+        }
+    }
+}
+
+const IDENTITY_PROJECTION: [f32; 16] = [
+    1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.,
+];
