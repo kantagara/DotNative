@@ -45,6 +45,7 @@
     <EmbeddedResource
       Include="../Shared/Assets/**/*.png;../Shared/Assets/**/*.jpg;../Shared/Assets/**/*.jpeg;../Shared/Assets/**/*.ttf;../Shared/Assets/**/*.otf"
       LogicalName="fni/%(RecursiveDir)%(Filename)%(Extension)"
+      DotNativeAsset="true"
     />
   </ItemGroup>
 </Project>

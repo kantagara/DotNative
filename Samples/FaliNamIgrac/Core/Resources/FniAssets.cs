@@ -29,14 +29,16 @@ public static class FniAssets
 
     public static byte[] FontData(string face = "Regular") => Font(face).ToArray();
 
+    // Android serves these from the APK's assets, other platforms from embedded resources.
     internal static byte[] Read(string name)
     {
-        using var stream =
-            typeof(FniAssets).Assembly.GetManifestResourceStream("fni/" + name)
-            ?? throw new FileNotFoundException("Missing original application asset: " + name);
-        // Embedded resources know their length: read once instead of growing a MemoryStream.
-        var bytes = new byte[stream.Length];
-        stream.ReadExactly(bytes);
-        return bytes;
+        try
+        {
+            return AppAssets.ReadAllBytes(typeof(FniAssets).Assembly, "fni/" + name);
+        }
+        catch (FileNotFoundException)
+        {
+            throw new FileNotFoundException("Missing original application asset: " + name);
+        }
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DotNative;
 
 namespace FaliNamIgrac;
 
@@ -13,7 +14,8 @@ internal static class PublicConfiguration
 
     private static IReadOnlyDictionary<string, string> Read()
     {
-        using var stream = typeof(PublicConfiguration).Assembly.GetManifestResourceStream(
+        using var stream = AppAssets.TryOpen(
+            typeof(PublicConfiguration).Assembly,
             "fni/public-configuration.json"
         );
         if (stream is null)

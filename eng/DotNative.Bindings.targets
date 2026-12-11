@@ -50,6 +50,34 @@
       SkipUnchangedFiles="true"
     />
   </Target>
+  <!-- EmbeddedResource items marked DotNativeAsset="true" ship as APK assets instead of
+       living in the NativeAOT library (see DotNative.AppAssets). They are left out of the
+       assembly here and copied, by LogicalName, to dotnative-assets for the Gradle project. -->
+  <ItemGroup Condition="'$(DotNativeBindingsPlatform)' == 'android'">
+    <DotNativeAndroidAsset Include="@(EmbeddedResource->WithMetadataValue('DotNativeAsset', 'true'))" />
+    <EmbeddedResource Remove="@(DotNativeAndroidAsset)" />
+    <!-- AAssetManager (the core reads APK assets natively). -->
+    <LinkerArg Include="-landroid" />
+  </ItemGroup>
+  <Target
+    Name="CollectDotNativeAndroidAssets"
+    AfterTargets="Build"
+    Condition="'$(DotNativeBindingsPlatform)' == 'android'"
+  >
+    <RemoveDir Directories="$(OutputPath)dotnative-assets" />
+    <ItemGroup>
+      <_DotNativeAssetFile Include="@(DotNativeAndroidAsset)">
+        <AssetPath>%(LogicalName)</AssetPath>
+      </_DotNativeAssetFile>
+      <_DotNativeAssetFile Update="@(_DotNativeAssetFile)" Condition="'%(AssetPath)' == ''">
+        <AssetPath>%(Filename)%(Extension)</AssetPath>
+      </_DotNativeAssetFile>
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(_DotNativeAssetFile)"
+      DestinationFiles="@(_DotNativeAssetFile->'$(OutputPath)dotnative-assets/%(AssetPath)')"
+    />
+  </Target>
   <Target
     Name="ExportDotNativeBindingsJni"
     AfterTargets="IlcCompile"

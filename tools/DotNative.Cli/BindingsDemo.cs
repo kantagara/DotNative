@@ -280,6 +280,20 @@ internal static partial class Preview
                     File.Copy(jar, Path.Combine(stage, Path.GetFileName(jar)), overwrite: true);
             var runner = Path.Combine(pluginOutput, "Android");
             CopyTree(Path.Combine(appProject.Directory, "Platform/Android"), runner);
+            // Resources marked DotNativeAsset ship as APK assets (see DotNative.AppAssets);
+            // Gradle compresses what is worth it and stores images as they are.
+            var assets = Path.Combine(output, "dotnative-assets");
+            var packagedAssets = Path.Combine(runner, "app/src/main/assets");
+            // Drop assets of an earlier build unless the app's own runner project has some.
+            if (
+                Directory.Exists(packagedAssets)
+                && !Directory.Exists(
+                    Path.Combine(appProject.Directory, "Platform/Android/app/src/main/assets")
+                )
+            )
+                Directory.Delete(packagedAssets, recursive: true);
+            if (Directory.Exists(assets))
+                CopyTree(assets, packagedAssets);
             StageAndroidPlugins(
                 plugins,
                 runner,
