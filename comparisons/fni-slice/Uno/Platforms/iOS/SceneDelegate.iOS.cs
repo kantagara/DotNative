@@ -4,6 +4,4 @@ using Uno.UI.Runtime.AppleUIKit;
 namespace FniSlice.Uno.iOS;
 
 [Register("SceneDelegate")]
-public class SceneDelegate : UnoUISceneDelegate
-{
-}
+public class SceneDelegate : UnoUISceneDelegate { }

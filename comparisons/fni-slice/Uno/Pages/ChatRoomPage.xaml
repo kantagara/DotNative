@@ -2,142 +2,177 @@
     x:Class="FniSlice.Uno.Pages.ChatRoomPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:models="using:FniSlice.Uno.Models"
-    Background="{ThemeResource PageBrush}">
+    xmlns:ui="using:FniSlice.Uno.Services"
+    Background="{ThemeResource PageBrush}"
+    Loaded="OnLoaded"
+    Unloaded="OnUnloaded">
     <Page.Resources>
-        <DataTemplate x:Key="MessageTemplate" x:DataType="models:MessageItem">
-            <StackPanel
-                Margin="0,6,0,6"
-                HorizontalAlignment="{x:Bind Align}"
-                Orientation="Horizontal"
-                Spacing="10">
-                <Grid
-                    Width="40"
-                    Height="40"
-                    VerticalAlignment="Bottom"
-                    Visibility="{x:Bind AvatarVisibility}">
-                    <Ellipse Fill="{StaticResource AvatarBrush}" />
-                    <TextBlock
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        FontFamily="{StaticResource BoldFont}"
-                        FontSize="14"
-                        Foreground="#FFFFFF"
-                        Text="{x:Bind Initials}" />
+        <!-- HomeChats: incoming on the left with the sender's avatar, mine on the right. -->
+        <DataTemplate x:Key="MessageTemplate">
+            <StackPanel>
+                <Border Height="{ui:V H=4}" />
+                <Grid>
+                    <StackPanel
+                        HorizontalAlignment="Left"
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        Visibility="{Binding IncomingVisibility}">
+                        <Grid
+                            Width="32"
+                            Height="32"
+                            VerticalAlignment="Center">
+                            <Ellipse Fill="{ThemeResource TextBrush}" />
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontFamily="{StaticResource BoldFont}"
+                                FontSize="11.52"
+                                Foreground="White"
+                                Text="{Binding Initials}" />
+                        </Grid>
+                        <Border
+                            MaxWidth="264"
+                            Padding="18,0,24,0"
+                            Background="{ThemeResource SurfaceBrush}"
+                            CornerRadius="24">
+                            <StackPanel>
+                                <Border Height="{ui:V H=12}" />
+                                <TextBlock
+                                    FontFamily="{StaticResource RegularFont}"
+                                    FontSize="16"
+                                    Foreground="{ThemeResource TextBrush}"
+                                    Text="{Binding Text}"
+                                    TextWrapping="Wrap" />
+                                <Border Height="{ui:V H=12}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border
+                        MaxWidth="264"
+                        Padding="24,0,18,0"
+                        HorizontalAlignment="Right"
+                        Background="{StaticResource PrimaryBrush}"
+                        CornerRadius="24"
+                        Visibility="{Binding MineVisibility}">
+                        <StackPanel>
+                            <Border Height="{ui:V H=12}" />
+                            <TextBlock
+                                FontFamily="{StaticResource RegularFont}"
+                                FontSize="16"
+                                Foreground="White"
+                                Text="{Binding Text}"
+                                TextWrapping="Wrap" />
+                            <Border Height="{ui:V H=12}" />
+                        </StackPanel>
+                    </Border>
                 </Grid>
-                <Border
-                    Padding="18,14,18,14"
-                    Background="{ThemeResource SurfaceBrush}"
-                    CornerRadius="24"
-                    MaxWidth="280"
-                    Visibility="{x:Bind IncomingVisibility}">
-                    <TextBlock
-                        FontFamily="{StaticResource RegularFont}"
-                        FontSize="18"
-                        Foreground="{ThemeResource TextBrush}"
-                        Text="{x:Bind Text}"
-                        TextWrapping="Wrap" />
-                </Border>
-                <Border
-                    Padding="18,14,18,14"
-                    Background="{StaticResource PrimaryBrush}"
-                    CornerRadius="24"
-                    MaxWidth="280"
-                    Visibility="{x:Bind OutgoingVisibility}">
-                    <TextBlock
-                        FontFamily="{StaticResource RegularFont}"
-                        FontSize="18"
-                        Foreground="{StaticResource OnPrimaryBrush}"
-                        Text="{x:Bind Text}"
-                        TextWrapping="Wrap" />
-                </Border>
+                <Border Height="{ui:V H=4}" />
             </StackPanel>
         </DataTemplate>
     </Page.Resources>
 
-    <Grid Padding="8,52,8,16">
+    <Grid x:Name="Safe" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Margin="8,0,8,16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <StackPanel Height="{ui:V H=56}" Orientation="Horizontal" Spacing="12" x:Name="Header">
             <Button
-                Padding="8"
-                Background="Transparent"
-                BorderThickness="0"
-                Click="OnBack">
+                Width="48"
+                Height="48"
+                Click="OnBack"
+                Style="{StaticResource Tap}">
                 <TextBlock
                     FontFamily="{StaticResource IconFont}"
-                    FontSize="28"
+                    FontSize="24"
                     Foreground="{ThemeResource TextBrush}"
                     Text="&#xE092;" />
             </Button>
-            <Grid Grid.Column="1" Width="52" Height="52" Margin="8,0,16,0">
-                <Ellipse Fill="{StaticResource AvatarBrush}" />
+            <Grid
+                x:Name="HeaderAvatar"
+                Width="40"
+                Height="40">
+                <Ellipse Fill="{ThemeResource TextBrush}" />
                 <TextBlock
                     x:Name="HeaderInitials"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     FontFamily="{StaticResource BoldFont}"
-                    FontSize="17"
-                    Foreground="#FFFFFF" />
+                    FontSize="14.4"
+                    Foreground="White" />
             </Grid>
             <TextBlock
                 x:Name="HeaderName"
-                Grid.Column="2"
                 VerticalAlignment="Center"
-                FontFamily="{StaticResource RegularFont}"
-                FontSize="24"
+                FontFamily="{StaticResource MediumFont}"
+                FontSize="22"
                 Foreground="{ThemeResource TextBrush}"
                 TextTrimming="CharacterEllipsis" />
-        </Grid>
+        </StackPanel>
+        <Button
+            x:Name="GroupButton"
+            Width="48"
+            Height="48"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Center"
+            Click="OnGroup"
+            Style="{StaticResource Tap}">
+            <TextBlock
+                FontFamily="{StaticResource IconFont}"
+                FontSize="24"
+                Foreground="{ThemeResource TextBrush}"
+                Text="&#xF00D;" />
+        </Button>
 
         <ListView
             x:Name="MessagesList"
             Grid.Row="1"
+            IsItemClickEnabled="False"
+            ItemContainerStyle="{StaticResource PlainRow}"
             ItemTemplate="{StaticResource MessageTemplate}"
+            ScrollViewer.VerticalScrollBarVisibility="Hidden"
             SelectionMode="None" />
 
         <Border
             Grid.Row="2"
-            Margin="8,12,8,0"
-            Padding="20,6,8,6"
-            Background="{ThemeResource SurfaceBrush}"
+            Padding="12,0,12,0"
+            Background="{ThemeResource ToolBrush}"
             CornerRadius="24">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBox
-                    x:Name="ComposerBox"
-                    VerticalAlignment="Center"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    FontFamily="{StaticResource RegularFont}"
-                    FontSize="18"
-                    Foreground="{ThemeResource TextBrush}"
-                    PlaceholderText="Write a message…" />
-                <Button
-                    Grid.Column="1"
-                    Padding="12"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Click="OnSend">
-                    <TextBlock
-                        FontFamily="{StaticResource IconFont}"
-                        FontSize="28"
-                        Foreground="{ThemeResource TextBrush}"
-                        Text="&#xE571;" />
-                </Button>
-            </Grid>
+            <StackPanel>
+                <Border Height="{ui:V H=8}" />
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="48" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox
+                        x:Name="MessageBox"
+                        Height="52"
+                        Padding="12"
+                        AcceptsReturn="True"
+                        CornerRadius="16"
+                        Style="{StaticResource Field}"
+                        TextChanged="OnTextChanged"
+                        TextWrapping="Wrap" />
+                    <Button
+                        x:Name="SendButton"
+                        Grid.Column="1"
+                        Height="52"
+                        Click="OnSend"
+                        IsEnabled="False"
+                        Opacity="0.4"
+                        Style="{StaticResource Tap}">
+                        <TextBlock
+                            FontFamily="{StaticResource IconFont}"
+                            FontSize="24"
+                            Foreground="{ThemeResource TextBrush}"
+                            Text="&#xE571;" />
+                    </Button>
+                </Grid>
+                <Border Height="{ui:V H=8}" />
+            </StackPanel>
         </Border>
     </Grid>
 </Page>

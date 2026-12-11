@@ -4,38 +4,206 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
         <ResourceDictionary>
+            <!-- Colours from Samples/FaliNamIgrac/Core/Ui/FniTheme.cs and the screens' own dark/light pairs. -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
                     <SolidColorBrush x:Key="PageBrush" Color="#0D0D0D" />
                     <SolidColorBrush x:Key="SecondaryBrush" Color="#161616" />
-                    <SolidColorBrush x:Key="CardBrush" Color="#0D0D0D" />
                     <SolidColorBrush x:Key="SurfaceBrush" Color="#252525" />
                     <SolidColorBrush x:Key="TextBrush" Color="#D9D9D9" />
                     <SolidColorBrush x:Key="MutedBrush" Color="#A0A0A0" />
+                    <SolidColorBrush x:Key="ErrorBrush" Color="#EE6D6D" />
+                    <SolidColorBrush x:Key="HintBrush" Color="#C5C0CC" />
+                    <SolidColorBrush x:Key="OuterCardBrush" Color="#0D0D0D" />
+                    <SolidColorBrush x:Key="InnerCardBrush" Color="#161616" />
+                    <SolidColorBrush x:Key="ToolBrush" Color="#161616" />
+                    <SolidColorBrush x:Key="JoinBrush" Color="#252525" />
+                    <SolidColorBrush x:Key="IconDiscBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="SearchBrush" Color="#252525" />
+                    <SolidColorBrush x:Key="DetailsCardBrush" Color="#161616" />
+                    <SolidColorBrush x:Key="ChipBrush" Color="#252525" />
+                    <SolidColorBrush x:Key="PlayerBrush" Color="#3E4579" />
+                    <SolidColorBrush x:Key="PeriodBrush" Color="#808080" />
+                    <SolidColorBrush x:Key="EditBadgeBrush" Color="#D9D9D9" />
+                    <SolidColorBrush x:Key="BarFillBrush" Color="#262626" />
+                    <SolidColorBrush x:Key="BarStrokeBrush" Color="#4A4A4A" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="PageBrush" Color="#F4F4F4" />
-                    <SolidColorBrush x:Key="SecondaryBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="SurfaceBrush" Color="#E6E6E6" />
-                    <SolidColorBrush x:Key="TextBrush" Color="#1A1A1A" />
-                    <SolidColorBrush x:Key="MutedBrush" Color="#6B6B6B" />
+                    <SolidColorBrush x:Key="PageBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="SecondaryBrush" Color="#F5F6F7" />
+                    <SolidColorBrush x:Key="SurfaceBrush" Color="#F6F6F6" />
+                    <SolidColorBrush x:Key="TextBrush" Color="#262626" />
+                    <SolidColorBrush x:Key="MutedBrush" Color="#6E6E6E" />
+                    <SolidColorBrush x:Key="ErrorBrush" Color="#B83737" />
+                    <SolidColorBrush x:Key="HintBrush" Color="#49454F" />
+                    <SolidColorBrush x:Key="OuterCardBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="InnerCardBrush" Color="#F6F6F6" />
+                    <SolidColorBrush x:Key="ToolBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="JoinBrush" Color="#000000" />
+                    <SolidColorBrush x:Key="IconDiscBrush" Color="#000000" />
+                    <SolidColorBrush x:Key="SearchBrush" Color="#E9E9E9" />
+                    <SolidColorBrush x:Key="DetailsCardBrush" Color="#F6F6F6" />
+                    <SolidColorBrush x:Key="ChipBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="PlayerBrush" Color="#E0E0FF" />
+                    <SolidColorBrush x:Key="PeriodBrush" Color="#000000" />
+                    <SolidColorBrush x:Key="EditBadgeBrush" Color="#262626" />
+                    <SolidColorBrush x:Key="BarFillBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="BarStrokeBrush" Color="#E6E8EA" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
             <SolidColorBrush x:Key="PrimaryBrush" Color="#3C5EF5" />
-            <SolidColorBrush x:Key="OnPrimaryBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="DisabledPrimaryBrush" Color="#1B2140" />
-            <SolidColorBrush x:Key="ErrorBrush" Color="#EE6D6D" />
-            <SolidColorBrush x:Key="PricePillBrush" Color="#D4F5D0" />
-            <SolidColorBrush x:Key="PriceTextBrush" Color="#2EAA3A" />
-            <SolidColorBrush x:Key="AvatarBrush" Color="#D9D9D9" />
-            <SolidColorBrush x:Key="PlayerAvatarBrush" Color="#803C5EF5" />
+            <SolidColorBrush x:Key="DisabledPrimaryBrush" Color="#333C5EF5" />
+            <SolidColorBrush x:Key="SelectedFlagBrush" Color="#263C5EF5" />
+            <SolidColorBrush x:Key="SelectedLanguageBrush" Color="#183C5EF5" />
+            <SolidColorBrush x:Key="WarningBrush" Color="#EE6D6D" />
+            <SolidColorBrush x:Key="PricePillBrush" Color="#D2F4CE" />
+            <SolidColorBrush x:Key="PriceTextBrush" Color="#30AC45" />
+            <SolidColorBrush x:Key="SearchButtonBrush" Color="#262626" />
+            <SolidColorBrush x:Key="RowLineBrush" Color="#898989" />
+            <SolidColorBrush x:Key="TransparentBrush" Color="Transparent" />
 
             <FontFamily x:Key="RegularFont">ms-appx:///Assets/fonts/MPLUSRounded1c-Regular.ttf#M PLUS Rounded 1c</FontFamily>
             <FontFamily x:Key="MediumFont">ms-appx:///Assets/fonts/MPLUSRounded1c-Medium.ttf#M PLUS Rounded 1c</FontFamily>
             <FontFamily x:Key="BoldFont">ms-appx:///Assets/fonts/MPLUSRounded1c-Bold.ttf#M PLUS Rounded 1c</FontFamily>
+            <FontFamily x:Key="ExtraBoldFont">ms-appx:///Assets/fonts/MPLUSRounded1c-ExtraBold.ttf#M PLUS Rounded 1c</FontFamily>
             <FontFamily x:Key="IconFont">ms-appx:///Assets/fonts/MaterialIcons-Regular.otf#Material Icons</FontFamily>
+
+            <!-- A button that is only its content: the real screens draw their own shapes under a clear hit area. -->
+            <Style x:Key="Tap" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border
+                                Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                                <ContentPresenter
+                                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    Content="{TemplateBinding Content}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- A text field that is only a filled, bordered box: no header, clear button or focus underline. -->
+            <Style x:Key="Field" TargetType="TextBox">
+                <Setter Property="FontFamily" Value="{StaticResource RegularFont}" />
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="Foreground" Value="{ThemeResource TextBrush}" />
+                <Setter Property="PlaceholderForeground" Value="{ThemeResource HintBrush}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Grid>
+                                <Border
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}" />
+                                <TextBlock
+                                    x:Name="PlaceholderTextContentPresenter"
+                                    Margin="{TemplateBinding Padding}"
+                                    VerticalAlignment="Center"
+                                    Foreground="{TemplateBinding PlaceholderForeground}"
+                                    IsHitTestVisible="False"
+                                    Text="{TemplateBinding PlaceholderText}" />
+                                <ScrollViewer
+                                    x:Name="ContentElement"
+                                    Margin="{TemplateBinding Padding}"
+                                    VerticalAlignment="Center"
+                                    HorizontalScrollBarVisibility="Hidden"
+                                    HorizontalScrollMode="Auto"
+                                    IsTabStop="False"
+                                    VerticalScrollBarVisibility="Hidden"
+                                    VerticalScrollMode="Disabled"
+                                    ZoomMode="Disabled" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="PasswordField" TargetType="PasswordBox">
+                <Setter Property="FontFamily" Value="{StaticResource RegularFont}" />
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="Foreground" Value="{ThemeResource TextBrush}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="PasswordBox">
+                            <Grid>
+                                <Border
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}" />
+                                <TextBlock
+                                    x:Name="PlaceholderTextContentPresenter"
+                                    Margin="{TemplateBinding Padding}"
+                                    VerticalAlignment="Center"
+                                    Foreground="{ThemeResource HintBrush}"
+                                    IsHitTestVisible="False"
+                                    Text="{TemplateBinding PlaceholderText}" />
+                                <ScrollViewer
+                                    x:Name="ContentElement"
+                                    Margin="{TemplateBinding Padding}"
+                                    VerticalAlignment="Center"
+                                    HorizontalScrollBarVisibility="Hidden"
+                                    HorizontalScrollMode="Auto"
+                                    IsTabStop="False"
+                                    VerticalScrollBarVisibility="Hidden"
+                                    VerticalScrollMode="Disabled"
+                                    ZoomMode="Disabled" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- A list row that is only its content: no selection, hover or press chrome, no padding. -->
+            <Style x:Key="PlainRow" TargetType="ListViewItem">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="UseSystemFocusVisuals" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListViewItem">
+                            <ContentPresenter
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                Background="Transparent"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

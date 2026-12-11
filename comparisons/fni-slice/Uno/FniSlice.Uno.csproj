@@ -15,6 +15,10 @@
     <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-android'))">30.0</SupportedOSPlatformVersion>
   </PropertyGroup>
 
+  <PropertyGroup Condition="$(TargetFramework.Contains('-android')) And '$(Configuration)' == 'Release'">
+    <AndroidLinkTool>r8</AndroidLinkTool>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Shared\FniSlice.Shared.csproj" />
   </ItemGroup>
@@ -23,17 +27,22 @@
     <Compile Include="..\Shared\Bench\ScrollBench.cs" Link="Bench\ScrollBench.cs" />
   </ItemGroup>
 
-  <!-- Shared assets are linked, never copied. -->
+  <!-- The launcher icon and splash are FNI's own, from Shared. -->
   <ItemGroup>
-    <Content Include="..\Shared\Assets\fonts\*.ttf;..\Shared\Assets\fonts\*.otf" Link="Assets\fonts\%(Filename)%(Extension)" />
-    <Content Include="..\Shared\Assets\images\*.png;..\Shared\Assets\images\*.jpg" Link="Assets\images\%(Filename)%(Extension)" />
-    <Content Include="..\Shared\Assets\flags\*.png" Link="Assets\flags\%(Filename)%(Extension)" />
-    <Content Include="..\Shared\Assets\sports\*.png" Link="Assets\sports\%(Filename)%(Extension)" />
-    <Content Include="..\Shared\Assets\thumbnails\*.jpeg" Link="Assets\thumbnails\%(Filename)%(Extension)" />
+    <UnoIcon Include="..\Shared\Assets\icon\icon.png" />
+    <UnoSplashScreen Include="..\Shared\Assets\splash.png" Color="#0D0D0D" BaseSize="200,200" />
   </ItemGroup>
 
-  <ItemGroup Condition="$(TargetFramework.Contains('-android'))">
-    <PackageReference Include="Xamarin.AndroidX.Security.SecurityCrypto" Version="1.1.0.3" />
+  <!-- Shared assets are linked, never copied: every image and font, nothing else. -->
+  <ItemGroup>
+    <Content Include="..\Shared\Assets\splash.png" Link="Assets\splash.png" />
+    <Content Include="..\Shared\Assets\fonts\*.ttf;..\Shared\Assets\fonts\*.otf" Link="Assets\fonts\%(Filename)%(Extension)" />
+    <Content Include="..\Shared\Assets\flags\*" Link="Assets\flags\%(Filename)%(Extension)" />
+    <Content Include="..\Shared\Assets\icon\*" Link="Assets\icon\%(Filename)%(Extension)" />
+    <Content Include="..\Shared\Assets\icons\*" Link="Assets\icons\%(Filename)%(Extension)" />
+    <Content Include="..\Shared\Assets\images\*" Link="Assets\images\%(Filename)%(Extension)" />
+    <Content Include="..\Shared\Assets\sports\*" Link="Assets\sports\%(Filename)%(Extension)" />
+    <Content Include="..\Shared\Assets\thumbnails\*" Link="Assets\thumbnails\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

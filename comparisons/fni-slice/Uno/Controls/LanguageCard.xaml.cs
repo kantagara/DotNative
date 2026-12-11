@@ -1,34 +1,47 @@
-using Microsoft.UI;
+using FniSlice.Uno.Models;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 
 namespace FniSlice.Uno.Controls;
 
-/// <summary>Language picker card: Srpski, English, Русский. Raises Applied with "sr", "en" or "ru".</summary>
+/// <summary>
+/// First-launch language panel. Tapping a flag switches the whole app at once and stores the
+/// choice; Apply closes the panel.
+/// </summary>
 public sealed partial class LanguageCard : UserControl
 {
-    private string selected = "en";
-
-    public event EventHandler<string>? Applied;
+    public event EventHandler? Applied;
 
     public LanguageCard()
     {
         InitializeComponent();
-        Select(App.Lang);
+        var side = App.Px(24) + 16;
+        Card.Padding = new Thickness(side, App.Px(16) + 16, side, side);
+        Card.CornerRadius = new CornerRadius(App.Px(28));
+        Refresh();
     }
 
-    private void OnPick(object sender, RoutedEventArgs e) => Select((string)((Button)sender).Tag);
-
-    private void Select(string code)
+    public void Refresh()
     {
-        selected = code;
-        var primary = (Brush)Application.Current.Resources["PrimaryBrush"];
-        var none = new SolidColorBrush(Colors.Transparent);
-        SrRing.Stroke = code == "sr" ? primary : none;
-        EnRing.Stroke = code == "en" ? primary : none;
-        RuRing.Stroke = code == "ru" ? primary : none;
+        Scroll.MaxHeight = Math.Max(
+            App.Px(200),
+            App.Px(RootHeight) - App.Top - App.Bottom - App.Px(32)
+        );
+        Title.Text = L.Get("chooseLanguage");
+        ApplyText.Text = L.Get("apply");
+        SrRing.Opacity = App.Lang == "sr" ? 1 : 0;
+        EnRing.Opacity = App.Lang == "en" ? 1 : 0;
+        RuRing.Opacity = App.Lang == "ru" ? 1 : 0;
     }
 
-    private void OnApply(object sender, RoutedEventArgs e) => Applied?.Invoke(this, selected);
+    private static double RootHeight => Window.Current?.Bounds.Height ?? 812;
+
+    private void OnPick(object sender, RoutedEventArgs e)
+    {
+        App.SetLanguage((string)((Button)sender).Tag);
+        Refresh();
+    }
+
+    private void OnApply(object sender, RoutedEventArgs e) =>
+        Applied?.Invoke(this, EventArgs.Empty);
 }

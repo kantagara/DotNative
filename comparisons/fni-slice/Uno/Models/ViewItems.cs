@@ -5,128 +5,123 @@ using FniSlice.Uno.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.UI;
 
 namespace FniSlice.Uno.Models;
 
-/// <summary>Thumbnail file for each sport, as in the real app's HomeGameCard.Thumbnail().</summary>
-public static class SportAssets
+/// <summary>The real app's texts and formats in the current language.</summary>
+public static class L
 {
-    public static string Thumbnail(string sportId) =>
-        sportId switch
-        {
-            "football" => "football_one.jpeg",
-            "basketball" => "basketball_parquete_one.jpeg",
-            "tennis" => "tennis_outdoor_grass_one.jpeg",
-            "padel" => "padelOutdoor.jpeg",
-            "volleyball" => "volleyball_concrete_one.jpeg",
-            "handball" => "handballOutdoorOne.jpeg",
-            "badminton" => "badmintonOutdoorOne.jpeg",
-            "table_tennis" => "table_tennis.jpeg",
-            "running" => "running_1.jpeg",
-            "cycling" => "cycling_1.jpeg",
-            "swimming" => "swimming_1.jpeg",
-            "hiking" => "hiking_1.jpeg",
-            _ => "football_one.jpeg",
-        };
+    private static readonly Color White = Color.FromArgb(255, 255, 255, 255);
+    private static readonly Color Green = Color.FromArgb(255, 48, 172, 69);
+
+    public static string Get(string key) => Texts.Get(key, App.Lang);
+
+    public static CultureInfo Culture =>
+        CultureInfo.GetCultureInfo(
+            App.Lang switch
+            {
+                "en" => "en-GB",
+                "ru" => "ru-RU",
+                _ => "sr-Latn-RS",
+            }
+        );
+
+    public static string Clock(DateTime time) =>
+        Texts.Format(
+            "time_format",
+            App.Lang,
+            ("hour", time.ToString("HH", CultureInfo.InvariantCulture)),
+            ("minute", time.ToString("mm", CultureInfo.InvariantCulture))
+        );
+
+    public static string Sport(string sportId) => Get(SliceData.SportTextKey(sportId));
+
+    /// <summary>"Parquet - Indoor", as TerrainVenue() in the real card and details screen.</summary>
+    public static string TerrainVenue(Game game) =>
+        $"{Get(SliceData.Terrain(game))} - {Get(SliceData.Venue(game))}";
+
+    public static ImageSource Image(string asset) =>
+        new BitmapImage(new Uri("ms-appx:///Assets/" + asset));
+
+    public static ImageSource InkTint(string asset) => Art.Tint(asset, App.Ink);
+
+    public static ImageSource WhiteTint(string asset) => Art.Tint(asset, White);
+
+    public static ImageSource GreenTint(string asset) => Art.Tint(asset, Green);
 }
 
-/// <summary>One game row. Players and sign-up change at runtime, so it raises PropertyChanged.</summary>
+/// <summary>One game card. A sign-up changes the missing count, so it raises PropertyChanged.</summary>
 public sealed class GameItem(Game game) : INotifyPropertyChanged
 {
-    private int players = game.Players;
-    private bool signedUp;
-
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public Game Game { get; } = game;
-    public string Title => Game.Title;
-    public string SportId => Game.SportId;
+
+    public bool SignedUp => SliceStore.IsSignedUp(Game);
+
+    /// <summary>Signs the user up and refreshes the card that shows this game.</summary>
+    public void SignUp()
+    {
+        SliceStore.SignUp(Game);
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PlayersText)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(JoinText)));
+    }
+
+    public string Weekday => Game.StartsAt.ToString("dddd", L.Culture).ToUpper(L.Culture);
+    public string DateText => Game.StartsAt.ToString("d.MM", L.Culture).ToUpper(L.Culture) + ".";
+    public string TimeText => L.Clock(Game.StartsAt);
+    public string SportName => L.Sport(Game.SportId);
     public string Place => Game.Place;
-    public DateTime StartsAt => Game.StartsAt;
-    public int Capacity => Game.Capacity;
-    public decimal PricePerPlayer => Game.Price;
+    public string PlayersText => $"{Game.Capacity} ({SliceStore.Missing(Game)} {L.Get("missing")})";
+    public string DurationText => SliceData.DurationMinutes / 60 + L.Get("hour");
+    public string TerrainText => L.TerrainVenue(Game);
+    public string TotalPriceText => $"{SliceData.TotalPrice(Game):0.##} RSD";
+    public string PerPlayerText => $"{Game.Price} RSD";
+    public string JoinText => L.Get(SignedUp ? "details" : "signInAppointment");
 
-    public int Players
-    {
-        get => players;
-        set
-        {
-            if (players == value)
-                return;
-            players = value;
-            Notify(nameof(Players));
-            Notify(nameof(PlayersText));
-            Notify(nameof(TotalPriceText));
-        }
-    }
-
-    public bool SignedUp
-    {
-        get => signedUp;
-        set
-        {
-            signedUp = value;
-            Notify(nameof(SignedUp));
-            Notify(nameof(SignUpEnabled));
-        }
-    }
-
-    public int Missing => Math.Max(0, Capacity - players);
-    public bool SignUpEnabled => !signedUp;
-
-    public string Weekday => StartsAt.ToString("dddd", CultureInfo.GetCultureInfo("en-US")).ToUpperInvariant();
-    public string DateText => StartsAt.ToString("d.MM.", CultureInfo.InvariantCulture);
-    public string TimeText => StartsAt.ToString("HH:mm", CultureInfo.InvariantCulture);
-    public string SportName => Strings.SportName(SportId, App.Lang);
-    public string DurationText => "1hr";
-    public string PlayersText => $"{players} ({Missing} missing)";
-    public string TotalPriceText => Game.Price == 0 ? Strings.Get("free", App.Lang) : Strings.Format("price", App.Lang, (int)(Game.Price * Capacity));
-    public string PerPlayerText => Game.Price == 0 ? Strings.Get("free", App.Lang) : Strings.Format("price", App.Lang, (int)Game.Price);
-
-    private ImageSource? sportIcon;
-    public ImageSource SportIcon => sportIcon ??= new BitmapImage(SportIconUri.For(SportId));
-
-    private ImageBrush? thumbnail;
-    public ImageBrush Thumbnail => thumbnail ??= new ImageBrush
-    {
-        ImageSource = new BitmapImage(new Uri($"ms-appx:///Assets/thumbnails/{SportAssets.Thumbnail(SportId)}")),
-        Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill,
-    };
-
-    private void Notify(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    public ImageSource SportIcon => L.Image("sports/" + Fixtures.SportOf(Game).Icon);
+    public ImageSource Thumbnail => L.Image(SliceData.Thumbnail(Game));
+    public ImageSource ClockInk => L.InkTint("icon/clock.png");
+    public ImageSource Location => L.WhiteTint("icon/location.png");
+    public ImageSource Players => L.WhiteTint("icon/players.png");
+    public ImageSource Field => L.WhiteTint("icon/football_field.png");
+    public ImageSource Clock => L.WhiteTint("icon/clock.png");
+    public ImageSource PlayersGreen => L.GreenTint("icon/players.png");
+    public ImageSource PlayerGreen => L.GreenTint("icon/player.png");
+    public ImageSource Arrow => L.WhiteTint("icons/arrow_right.png");
 }
 
 /// <summary>One row of the Chats list.</summary>
 public sealed class ChatRow(Chat chat)
 {
     public Chat Chat { get; } = chat;
-    public string Name => chat.Name;
-    public string Initials => chat.Initials;
-    public string Last => chat.LastMessage.Text;
-    public string Time => chat.LastMessage.SentAt.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
+    public string Name => Chat.Name;
+    public string Initials => SliceData.Initials(Chat.Name);
+    public string Last => Chat.LastMessage.Text;
+    public string Time =>
+        Chat.LastMessage.SentAt.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
 }
 
-/// <summary>One chat bubble. Incoming bubbles are on the left with the sender's initials.</summary>
+/// <summary>One chat bubble: incoming on the left with the sender's initials, mine on the right.</summary>
 public sealed class MessageItem(ChatMessage message)
 {
     public string Text => message.Text;
-    public bool IsIncoming => message.Author != SliceData.Me;
+    public bool Mine => message.Author == SliceData.Me;
     public string Initials => SliceData.Initials(message.Author);
-    public HorizontalAlignment Align => IsIncoming ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-    public Visibility AvatarVisibility => IsIncoming ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility IncomingVisibility => IsIncoming ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility OutgoingVisibility => IsIncoming ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility IncomingVisibility => Mine ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility MineVisibility => Mine ? Visibility.Visible : Visibility.Collapsed;
 }
 
-public sealed class SportChoice(string? id, string name)
+/// <summary>One row of the sport menu; a null id is "All sports".</summary>
+public sealed class SportChoice(string? id)
 {
     public string? Id { get; } = id;
-    public string Name { get; } = name;
-    public ImageSource? Icon { get; } = id is null ? null : new BitmapImage(SportIconUri.For(id));
-    public bool HasIcon => Icon is not null;
-}
-
-public static class SportIconUri
-{
-    public static Uri For(string sportId) => new($"ms-appx:///Assets/sports/{sportId}.png");
+    public string Name => Id is null ? L.Get("allSports") : L.Sport(Id);
+    public ImageSource Icon =>
+        L.Image(
+            Id is null
+                ? "icons/all_sports.png"
+                : "sports/" + Fixtures.Sports.First(sport => sport.Id == Id).Icon
+        );
 }

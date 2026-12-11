@@ -12,13 +12,8 @@ namespace FniSlice.Uno.Droid;
 public class Application : global::Uno.UI.Runtime.Android.NativeApplication
 {
     public Application(IntPtr javaReference, global::Android.Runtime.JniHandleOwnership transfer)
-        : base(javaReference, transfer)
-    {
-    }
+        : base(javaReference, transfer) { }
 
     protected override UnoPlatformHost CreateHost() =>
-        UnoPlatformHostBuilder.Create()
-            .App(() => new App())
-            .UseAndroid()
-            .Build();
+        UnoPlatformHostBuilder.Create().App(() => new App()).UseAndroid().Build();
 }

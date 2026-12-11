@@ -2,135 +2,97 @@
     x:Class="FniSlice.Uno.Pages.LoginPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Background="{ThemeResource PageBrush}">
-    <Grid x:Name="Root">
+    xmlns:ui="using:FniSlice.Uno.Services"
+    Background="{ThemeResource PageBrush}"
+    Loaded="OnLoaded"
+    Unloaded="OnUnloaded">
+    <Grid x:Name="Safe">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!-- FniChrome.AppBar: sizes in device points. -->
         <Button
-            Grid.Row="0"
-            Margin="8,52,0,0"
-            Padding="12"
-            Background="Transparent"
-            BorderThickness="0"
+            Width="{ui:Px P=56}"
+            Height="{ui:Px P=56}"
+            HorizontalAlignment="Left"
             Click="OnBack"
-            HorizontalAlignment="Left">
+            Style="{StaticResource Tap}">
             <TextBlock
+                x:Name="BackIcon"
                 FontFamily="{StaticResource IconFont}"
-                FontSize="28"
-                Foreground="{ThemeResource TextBrush}"
-                Text="&#xE092;" />
+                FontSize="{ui:Px P=24}"
+                Foreground="{ThemeResource TextBrush}" />
         </Button>
 
-        <ScrollViewer Grid.Row="1" Padding="16,0,16,24">
-            <StackPanel Spacing="0">
-                <StackPanel
-                    Height="120"
-                    HorizontalAlignment="Center"
-                    Orientation="Horizontal">
-                    <Ellipse Width="70" Height="70" Margin="0,25,-30,0">
-                        <Ellipse.Fill>
-                            <ImageBrush ImageSource="ms-appx:///Assets/images/landing_circle_4.png" Stretch="UniformToFill" />
-                        </Ellipse.Fill>
-                    </Ellipse>
-                    <Ellipse Width="110" Height="110" Margin="0,5,-30,0">
-                        <Ellipse.Fill>
-                            <ImageBrush ImageSource="ms-appx:///Assets/images/landing_circle_2.png" Stretch="UniformToFill" />
-                        </Ellipse.Fill>
-                    </Ellipse>
-                    <Image Width="125" Height="125" Margin="0,0,-30,0" Stretch="Uniform" Source="ms-appx:///Assets/images/logo.png" />
-                    <Ellipse Width="110" Height="110" Margin="0,5,-30,0">
-                        <Ellipse.Fill>
-                            <ImageBrush ImageSource="ms-appx:///Assets/images/landing_circle_5.png" Stretch="UniformToFill" />
-                        </Ellipse.Fill>
-                    </Ellipse>
-                    <Ellipse Width="70" Height="70" Margin="0,25,0,0">
-                        <Ellipse.Fill>
-                            <ImageBrush ImageSource="ms-appx:///Assets/images/landing_circle_6.png" Stretch="UniformToFill" />
-                        </Ellipse.Fill>
-                    </Ellipse>
-                </StackPanel>
-
+        <ScrollViewer x:Name="Scroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden">
+            <StackPanel Margin="16,0,16,0">
+                <!-- LoginMotion.Header -->
+                <Grid x:Name="Header" Height="{ui:V H=122}">
+                    <Image x:Name="Circle4" Width="53" Height="{ui:V H=53}" RenderTransformOrigin="0.5,0.5" Source="ms-appx:///Assets/images/landing_circle_4.png" />
+                    <Image x:Name="Circle2" Width="53" Height="{ui:V H=53}" RenderTransformOrigin="0.5,0.5" Source="ms-appx:///Assets/images/landing_circle_2.png" />
+                    <Image x:Name="Circle1" Width="106" Height="{ui:V H=106}" RenderTransformOrigin="0.5,0.5" Source="ms-appx:///Assets/images/landing_circle_1.png" />
+                    <Image x:Name="Circle5" Width="106" Height="{ui:V H=106}" RenderTransformOrigin="0.5,0.5" Source="ms-appx:///Assets/images/landing_circle_5.png" />
+                    <Image x:Name="Logo" Width="122" Height="{ui:V H=122}" RenderTransformOrigin="0.5,0.5" Source="ms-appx:///Assets/images/logo.png" />
+                </Grid>
+                <Border Height="{ui:V H=24}" />
                 <TextBlock
-                    Margin="0,28,0,0"
-                    HorizontalAlignment="Center"
+                    x:Name="TitleText"
                     FontFamily="{StaticResource BoldFont}"
-                    FontSize="34"
+                    FontSize="32"
                     Foreground="{ThemeResource TextBrush}"
-                    Text="Sign in" />
+                    TextAlignment="Center" />
+                <Border Height="{ui:V H=8}" />
                 <TextBlock
-                    Margin="0,6,0,24"
-                    HorizontalAlignment="Center"
+                    x:Name="BodyText"
                     FontFamily="{StaticResource RegularFont}"
-                    FontSize="16"
-                    Foreground="{ThemeResource MutedBrush}"
-                    Text="Welcome back! Sign in to your account."
+                    FontSize="14"
+                    Foreground="#808080"
                     TextAlignment="Center"
                     TextWrapping="Wrap" />
+                <Border Height="{ui:V H=24}" />
 
                 <TextBox
                     x:Name="EmailBox"
-                    Height="56"
-                    Padding="22,16,22,0"
+                    Height="{ui:V H=56}"
+                    Padding="16,0,16,0"
                     Background="{ThemeResource SurfaceBrush}"
-                    BorderBrush="Transparent"
-                    BorderThickness="1"
-                    CornerRadius="24"
-                    FontFamily="{StaticResource RegularFont}"
-                    FontSize="18"
-                    Foreground="{ThemeResource TextBrush}"
-                    PlaceholderText="Email"
-                    TextChanged="OnTextChanged"
-                    GotFocus="OnFieldFocus"
-                    LostFocus="OnFieldBlur"
+                    BorderBrush="{ThemeResource SurfaceBrush}"
+                    CornerRadius="16"
+                    GotFocus="OnFocusChanged"
                     InputScope="EmailSmtpAddress"
                     IsSpellCheckEnabled="False"
                     IsTextPredictionEnabled="False"
-                    KeyDown="OnEmailKeyDown" />
+                    KeyDown="OnEmailKeyDown"
+                    LostFocus="OnFocusChanged"
+                    Style="{StaticResource Field}"
+                    TextChanged="OnEmailChanged" />
+                <TextBlock
+                    x:Name="EmailError"
+                    FontFamily="{StaticResource RegularFont}"
+                    FontSize="12"
+                    Foreground="{StaticResource WarningBrush}"
+                    Visibility="Collapsed" />
+                <Border Height="{ui:V H=32}" />
 
-                <Grid Margin="0,20,0,0">
+                <Grid Height="{ui:V H=56}">
                     <PasswordBox
                         x:Name="PasswordBox"
-                        Height="56"
-                        Padding="22,16,60,0"
+                        Padding="16,0,56,0"
                         Background="{ThemeResource SurfaceBrush}"
-                        BorderBrush="Transparent"
-                        BorderThickness="1"
-                        CornerRadius="24"
-                        FontFamily="{StaticResource RegularFont}"
-                        FontSize="18"
-                        Foreground="{ThemeResource TextBrush}"
-                        PlaceholderText="Password"
+                        BorderBrush="#F6F6F6"
+                        CornerRadius="16"
+                        GotFocus="OnFocusChanged"
+                        KeyDown="OnPasswordKeyDown"
+                        LostFocus="OnFocusChanged"
                         PasswordChanged="OnPasswordChanged"
-                        KeyDown="OnPasswordKeyDown"
-                        GotFocus="OnFieldFocus"
-                        LostFocus="OnFieldBlur" />
-                    <TextBox
-                        x:Name="PasswordPlain"
-                        Height="56"
-                        Padding="22,16,60,0"
-                        Background="{ThemeResource SurfaceBrush}"
-                        BorderBrush="Transparent"
-                        BorderThickness="1"
-                        CornerRadius="24"
-                        FontFamily="{StaticResource RegularFont}"
-                        FontSize="18"
-                        Foreground="{ThemeResource TextBrush}"
-                        PlaceholderText="Password"
-                        TextChanged="OnTextChanged"
-                        KeyDown="OnPasswordKeyDown"
-                        GotFocus="OnFieldFocus"
-                        LostFocus="OnFieldBlur"
-                        Visibility="Collapsed" />
+                        Style="{StaticResource PasswordField}" />
                     <Button
+                        Width="48"
                         HorizontalAlignment="Right"
-                        Margin="0,0,10,0"
-                        Padding="10"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Click="OnTogglePassword">
+                        Click="OnTogglePassword"
+                        Style="{StaticResource Tap}">
                         <TextBlock
                             x:Name="EyeIcon"
                             FontFamily="{StaticResource IconFont}"
@@ -139,97 +101,98 @@
                             Text="&#xE6BE;" />
                     </Button>
                 </Grid>
-
-                <TextBlock
-                    x:Name="ErrorText"
-                    Margin="6,12,0,0"
-                    FontFamily="{StaticResource RegularFont}"
-                    FontSize="15"
-                    Foreground="{StaticResource ErrorBrush}"
-                    TextWrapping="Wrap"
-                    Visibility="Collapsed" />
+                <Border Height="{ui:V H=16}" />
 
                 <Button
-                    Margin="0,12,0,0"
+                    Height="{ui:Px P=48}"
                     HorizontalAlignment="Center"
-                    Padding="8"
-                    Background="Transparent"
-                    BorderThickness="0"
-                    Click="OnForgot">
+                    Click="OnForgot"
+                    Style="{StaticResource Tap}">
                     <TextBlock
+                        x:Name="ForgotText"
                         FontFamily="{StaticResource RegularFont}"
-                        FontSize="19"
-                        Foreground="{StaticResource PrimaryBrush}"
-                        Text="Forgot your password?" />
+                        FontSize="16"
+                        Foreground="{StaticResource PrimaryBrush}" />
                 </Button>
+                <Border Height="{ui:V H=16}" />
 
                 <Button
                     x:Name="SubmitButton"
-                    Height="60"
-                    Margin="0,12,0,0"
-                    HorizontalAlignment="Stretch"
+                    Height="{ui:V H=56}"
                     Background="{StaticResource DisabledPrimaryBrush}"
-                    BorderThickness="0"
                     Click="OnSubmit"
-                    CornerRadius="24"
-                    IsEnabled="False">
-                    <StackPanel Orientation="Horizontal" Spacing="14">
-                        <ProgressRing
-                            x:Name="Busy"
-                            Width="22"
-                            Height="22"
-                            Foreground="{StaticResource OnPrimaryBrush}"
-                            IsActive="False"
-                            Visibility="Collapsed" />
+                    CornerRadius="16"
+                    IsEnabled="False"
+                    Style="{StaticResource Tap}">
+                    <StackPanel Orientation="Horizontal" Spacing="20">
                         <TextBlock
+                            x:Name="SubmitText"
+                            VerticalAlignment="Center"
                             FontFamily="{StaticResource MediumFont}"
-                            FontSize="20"
-                            Foreground="{StaticResource OnPrimaryBrush}"
-                            Text="Sign in" />
-                        <TextBlock
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="24"
-                            Foreground="{StaticResource OnPrimaryBrush}"
-                            Text="&#xE09B;" />
+                            FontSize="14"
+                            Foreground="White" />
+                        <Image
+                            x:Name="SubmitArrow"
+                            Width="24"
+                            Height="{ui:V H=24}"
+                            Stretch="Fill" />
+                        <!-- FniChrome.Busy: a ring with one quarter open, turning. -->
+                        <Ellipse
+                            x:Name="Busy"
+                            Width="24"
+                            Height="24"
+                            RenderTransformOrigin="0.5,0.5"
+                            Stroke="White"
+                            StrokeDashArray="20.3,100"
+                            StrokeThickness="2.5"
+                            Visibility="Collapsed">
+                            <Ellipse.RenderTransform>
+                                <RotateTransform x:Name="BusyTurn" />
+                            </Ellipse.RenderTransform>
+                        </Ellipse>
                     </StackPanel>
                 </Button>
-
+                <Border Height="{ui:V H=16}" />
                 <TextBlock
-                    Margin="0,28,0,16"
-                    HorizontalAlignment="Center"
+                    x:Name="OrText"
                     FontFamily="{StaticResource MediumFont}"
-                    FontSize="18"
-                    Foreground="{ThemeResource MutedBrush}"
-                    Text="or sign in with" />
-                <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="24">
-                    <Button
-                        Width="84"
-                        Height="84"
-                        Background="{ThemeResource SurfaceBrush}"
-                        BorderThickness="0"
-                        Click="OnOtherSignIn"
-                        CornerRadius="24"
-                        Tag="google">
-                        <TextBlock
-                            FontFamily="{StaticResource BoldFont}"
-                            FontSize="34"
-                            Foreground="#4285F4"
-                            Text="G" />
-                    </Button>
-                    <Button
-                        Width="84"
-                        Height="84"
-                        Background="{ThemeResource SurfaceBrush}"
-                        BorderThickness="0"
-                        Click="OnOtherSignIn"
-                        CornerRadius="24"
-                        Tag="apple">
-                        <TextBlock
-                            FontFamily="{StaticResource IconFont}"
-                            FontSize="34"
-                            Foreground="{ThemeResource TextBrush}"
-                            Text="&#xF04BE;" />
-                    </Button>
+                    FontSize="16"
+                    Foreground="{ThemeResource TextBrush}"
+                    TextAlignment="Center" />
+                <Border Height="{ui:V H=16}" />
+
+                <!-- FniChrome.SocialButtons -->
+                <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="16">
+                    <Border x:Name="GoogleBox">
+                        <Button
+                            Width="56"
+                            Height="{ui:V H=56}"
+                            Background="{ThemeResource SurfaceBrush}"
+                            Click="OnSocial"
+                            CornerRadius="16"
+                            Style="{StaticResource Tap}">
+                            <Image
+                                Width="24"
+                                Height="{ui:V H=24}"
+                                Source="ms-appx:///Assets/icons/google.png"
+                                Stretch="Fill" />
+                        </Button>
+                    </Border>
+                    <Border x:Name="AppleBox">
+                        <Button
+                            Width="56"
+                            Height="{ui:V H=56}"
+                            Background="{ThemeResource SurfaceBrush}"
+                            Click="OnSocial"
+                            CornerRadius="16"
+                            Style="{StaticResource Tap}">
+                            <Image
+                                x:Name="AppleIcon"
+                                Width="24"
+                                Height="{ui:V H=20}"
+                                Stretch="Fill" />
+                        </Button>
+                    </Border>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
