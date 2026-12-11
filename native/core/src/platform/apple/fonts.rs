@@ -6,7 +6,7 @@ use objc2_foundation::{NSDictionary, NSNumber, NSString};
 extern "C" {
     static kCTFontVariationAttribute: &'static NSString;
 }
-pub(super) fn variation_attributes(node: &Node) -> Retained<NSDictionary<NSString, AnyObject>> {
+pub(crate) fn variation_attributes(node: &Node) -> Retained<NSDictionary<NSString, AnyObject>> {
     let keys: Vec<_> = node
         .font_axes
         .iter()
@@ -53,7 +53,7 @@ unsafe extern "C-unwind" fn release_font_data(
 ) {
     drop(unsafe { Box::from_raw(info.cast::<std::sync::Arc<[u8]>>()) });
 }
-pub(super) fn register(node: &Node) -> crate::Result<()> {
+pub(crate) fn register(node: &Node) -> crate::Result<()> {
     crate::font_assets::ensure(node, |asset| {
         // Core Graphics reads the shared bytes in place (CFData::from_bytes would hold
         // a second copy of every face). The provider owns one reference and drops it

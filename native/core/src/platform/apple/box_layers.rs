@@ -6,7 +6,7 @@ use crate::{
 /// Gradient, box, background and transform layers follow the view bounds.
 /// After setFrame we reset CATransform3D, so a geometry change must re-apply
 /// visual even when opacity/shadow/clip records are unchanged.
-pub(super) fn layer_needs_sync(old: Option<&Node>, node: &Node, geometry_changed: bool) -> bool {
+pub(crate) fn layer_needs_sync(old: Option<&Node>, node: &Node, geometry_changed: bool) -> bool {
     geometry_changed
         || old.is_none_or(|old| {
             old.kind != node.kind
@@ -84,7 +84,7 @@ fn mask(commands: &Path) -> Retained<CAShapeLayer> {
     layer.setFillColor(Some(&color([0, 0, 0, 255])));
     layer
 }
-pub(super) fn clip(layer: &CALayer, node: &Node, enabled: bool) {
+pub(crate) fn clip(layer: &CALayer, node: &Node, enabled: bool) {
     if node.decoration.corners.is_some() {
         layer.setCornerRadius(0.);
         let bounds = layer.bounds();
@@ -101,7 +101,7 @@ pub(super) fn clip(layer: &CALayer, node: &Node, enabled: bool) {
         layer.setCornerRadius(node.style.radius as _);
     }
 }
-pub(super) fn apply(parent: &CALayer, node: &Node) {
+pub(crate) fn apply(parent: &CALayer, node: &Node) {
     let custom = node.decoration != Default::default();
     if !custom {
         remove(parent, "DotNativeBorders");

@@ -115,7 +115,7 @@ pub(super) fn styled_font(node: &Node) -> Retained<NSFont> {
     if !node.font_axes.is_empty() {
         descriptor = unsafe {
             descriptor.fontDescriptorByAddingAttributes(
-                &crate::platform::apple_fonts::variation_attributes(node),
+                &crate::platform::apple::fonts::variation_attributes(node),
             )
         };
     }
@@ -175,7 +175,7 @@ mod font_tests {
             )
             .unwrap(),
         );
-        crate::platform::apple_fonts::register(&node).unwrap();
+        crate::platform::apple::fonts::register(&node).unwrap();
         let regular_asset = node.font_asset.clone();
         let font = super::styled_font(&node);
         assert_eq!(font.familyName().unwrap().to_string(), "DotNativeTest");
@@ -201,7 +201,7 @@ mod font_tests {
             )
             .unwrap(),
         );
-        crate::platform::apple_fonts::register(&node).unwrap();
+        crate::platform::apple::fonts::register(&node).unwrap();
         node.typography.weight = 700;
         let bold = super::styled_font(&node);
         assert_eq!(bold.familyName().unwrap().to_string(), "DotNativeTest");
@@ -224,7 +224,7 @@ mod font_tests {
             node.typography.family = "DotNativeCff".into();
             node.font_asset =
                 Some(crate::font_assets::FontAsset::new("DotNativeCff", &cff).unwrap());
-            crate::platform::apple_fonts::register(&node).unwrap();
+            crate::platform::apple::fonts::register(&node).unwrap();
             let font = super::styled_font(&node);
             assert_eq!(font.familyName().unwrap().to_string(), "DotNativeCff");
             assert!(

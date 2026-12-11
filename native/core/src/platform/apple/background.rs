@@ -5,7 +5,7 @@ use objc2_quartz_core::{
     kCAGravityCenter, kCAGravityResize, kCAGravityResizeAspect, kCAGravityResizeAspectFill, CALayer,
 };
 
-pub(super) struct Background {
+pub(crate) struct Background {
     layer: Retained<CALayer>,
     size: CGSize,
 }
@@ -15,7 +15,7 @@ impl Drop for Background {
     }
 }
 
-pub(super) fn sync(parent: &CALayer, node: &Node, entry: &mut Option<Background>, changed: bool) {
+pub(crate) fn sync(parent: &CALayer, node: &Node, entry: &mut Option<Background>, changed: bool) {
     if node.background_image.is_empty() {
         *entry = None;
         return;
@@ -23,9 +23,11 @@ pub(super) fn sync(parent: &CALayer, node: &Node, entry: &mut Option<Background>
     if changed || entry.is_none() {
         let asset = node.background_asset();
         #[cfg(target_os = "ios")]
-        let image = super::ios::decoded_image(&asset).expect("preflighted background image");
+        let image =
+            crate::platform::ios::decoded_image(&asset).expect("preflighted background image");
         #[cfg(target_os = "macos")]
-        let image = super::macos::decoded_image(&asset).expect("preflighted background image");
+        let image =
+            crate::platform::macos::decoded_image(&asset).expect("preflighted background image");
         #[cfg(target_os = "ios")]
         let (cg, size) = unsafe { (image.CGImage(), image.size()) };
         #[cfg(target_os = "macos")]
@@ -58,7 +60,7 @@ pub(super) fn sync(parent: &CALayer, node: &Node, entry: &mut Option<Background>
     background.layer.setFrame(bounds);
     background.layer.setCornerRadius(node.style.radius as _);
     background.layer.setMasksToBounds(true);
-    super::apple_box::clip(&background.layer, node, true);
+    super::box_layers::clip(&background.layer, node, true);
     let fits =
         background.size.width <= bounds.size.width && background.size.height <= bounds.size.height;
     unsafe {

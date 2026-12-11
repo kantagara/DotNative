@@ -20,7 +20,7 @@ impl Measure for NativeMeasurer {
                     .into()
             });
         }
-        crate::platform::apple_fonts::register(node)
+        crate::platform::apple::fonts::register(node)
     }
     fn measure(
         &mut self,

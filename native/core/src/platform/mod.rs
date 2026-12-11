@@ -17,17 +17,8 @@ pub mod desktop;
 ))]
 pub(crate) mod text_echo;
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-mod apple_background;
-
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-mod apple_box;
-
 #[cfg(any(target_os = "ios", target_os = "macos"))]
-mod apple_fonts;
-
-#[cfg(any(target_os = "ios", target_os = "macos"))]
-pub(crate) mod apple_locale;
+pub(crate) mod apple;
 
 #[cfg(any(
     test,

@@ -6,7 +6,7 @@ impl Registry {
     /// Enabled state, visibility and alpha of the views whose node changed.
     pub(super) fn sync_enabled_and_visibility(&self, engine: &Engine, moved: &HashSet<u32>) {
         for (id, node) in engine.nodes() {
-            if !crate::platform::apple_box::layer_needs_sync(
+            if !crate::platform::apple::box_layers::layer_needs_sync(
                 self.applied.get(&id).map(|old| &**old),
                 node,
                 moved.contains(&id),
@@ -46,7 +46,7 @@ impl Registry {
         // Complete AppKit view updates before applying layer transforms.
         // A parent's visibility/alpha update can reset its descendants' layers.
         for (id, node) in engine.nodes() {
-            if !crate::platform::apple_box::layer_needs_sync(
+            if !crate::platform::apple::box_layers::layer_needs_sync(
                 self.applied.get(&id).map(|old| &**old),
                 node,
                 moved.contains(&id),
@@ -63,7 +63,7 @@ impl Registry {
                         .set_visual_transform(transform);
                 }
                 apply_gradient(&layer, node);
-                crate::platform::apple_background::sync(
+                crate::platform::apple::background::sync(
                     &layer,
                     node,
                     &mut self.entries.get_mut(&id).unwrap().background,
@@ -72,7 +72,7 @@ impl Registry {
                             && (old.background_image != node.background_image)
                     }),
                 );
-                crate::platform::apple_box::apply(&layer, node);
+                crate::platform::apple::box_layers::apply(&layer, node);
             }
         }
     }

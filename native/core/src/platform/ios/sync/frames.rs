@@ -32,7 +32,7 @@ impl NativeRegistry {
             if geometry_changed {
                 self.frames.insert(id, frame);
             }
-            if !crate::platform::apple_box::layer_needs_sync(
+            if !crate::platform::apple::box_layers::layer_needs_sync(
                 self.applied.get(&id).map(|old| &**old),
                 node,
                 geometry_changed,
@@ -55,7 +55,7 @@ impl NativeRegistry {
 
             apply_visual(&self.views[&id].layer(), node);
             apply_gradient(&self.views[&id].layer(), node);
-            crate::platform::apple_background::sync(
+            crate::platform::apple::background::sync(
                 &self.views[&id].layer(),
                 node,
                 self.backgrounds.entry(id).or_default(),
@@ -63,7 +63,7 @@ impl NativeRegistry {
                     !std::ptr::eq(&**old, node) && (old.background_image != node.background_image)
                 }),
             );
-            crate::platform::apple_box::apply(&self.views[&id].layer(), node);
+            crate::platform::apple::box_layers::apply(&self.views[&id].layer(), node);
             if node.kind == Kind::Image {
                 let image = self.views[&id].downcast_ref::<UIImageView>().unwrap();
                 let fits = image.image().is_some_and(|value| unsafe {

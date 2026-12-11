@@ -15,7 +15,6 @@ mod measure;
 mod modal;
 mod navigation;
 mod scroll;
-mod sf_symbols;
 mod style;
 mod sync;
 mod text;
@@ -30,6 +29,7 @@ use self::{
         configure_field, configure_radio, create_view, NativeRadio, NativeTextField, PaddedLabel,
     },
 };
+use crate::platform::apple::sf_symbols;
 use crate::{
     session::{self, Presenter},
     AvailableSpace, Engine, Error, Kind, Measure, Node, Result, Size, Style,
@@ -60,7 +60,7 @@ use std::{
 pub struct NativeRegistry {
     views: HashMap<u32, Retained<UIView>>,
     hosted: HashMap<u32, (String, Retained<UIView>)>,
-    backgrounds: HashMap<u32, Option<super::apple_background::Background>>,
+    backgrounds: HashMap<u32, Option<crate::platform::apple::background::Background>>,
     applied: im::HashMap<u32, std::sync::Arc<Node>>,
     frames: HashMap<u32, crate::engine::Frame>,
     modals: HashMap<u32, Retained<modal::ModalController>>,
@@ -112,7 +112,7 @@ thread_local! {
 pub fn initialize(host: Retained<UIView>, mtm: MainThreadMarker) -> Result<()> {
     crate::initialize(Box::new(NativeMeasurer::new(mtm, host.clone())))?;
     REGISTRY.with(|slot| *slot.borrow_mut() = Some(NativeRegistry::new(host, mtm)));
-    super::apple_locale::observe(mtm);
+    crate::platform::apple::locale::observe(mtm);
     Ok(())
 }
 

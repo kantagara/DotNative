@@ -30,7 +30,7 @@ pub(super) fn apply_gradient(parent: &objc2_quartz_core::CALayer, node: &Node) {
     layer.setFrame(bounds);
     layer.setCornerRadius(node.style.radius as _);
     layer.setMasksToBounds(true);
-    crate::platform::apple_box::clip(&layer, node, true);
+    crate::platform::apple::box_layers::clip(&layer, node, true);
     let colors: Vec<_> = g.stops.iter().map(|(_, c)| color(*c).CGColor()).collect();
     let objects: Vec<&objc2::runtime::AnyObject> = colors
         .iter()

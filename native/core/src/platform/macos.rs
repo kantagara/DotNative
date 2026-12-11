@@ -18,8 +18,6 @@ mod accessibility;
 mod entry;
 mod image;
 mod measure;
-#[path = "ios/sf_symbols.rs"]
-mod sf_symbols;
 mod sidebar;
 mod style;
 mod sync;
@@ -28,6 +26,7 @@ mod text;
 mod text_view;
 mod toolbar;
 mod views;
+use crate::platform::apple::sf_symbols;
 use crate::{AvailableSpace, Engine, Error, Kind, Measure, Node, Result, Size};
 use objc2::{
     define_class, msg_send,
@@ -115,7 +114,7 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
     if status != 0 {
         return status;
     }
-    super::apple_locale::observe(mtm);
+    crate::platform::apple::locale::observe(mtm);
     0
 }
 /// The registry is the AppKit half of the shared flush: after the engine

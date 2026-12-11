@@ -1,6 +1,6 @@
 //! Icon-name resolution and one-time degradation warnings shared by the UIKit
-//! and AppKit renderers (macOS includes this file with `#[path]`). Pure Rust:
-//! the callers own the SF Symbol lookup itself.
+//! and AppKit renderers. Pure Rust: the callers
+//! own the SF Symbol lookup itself.
 
 use std::{collections::HashSet, sync::Mutex};
 

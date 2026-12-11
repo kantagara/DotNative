@@ -3,7 +3,7 @@ use super::*;
 pub(super) struct Entry {
     pub(super) cells: crate::platform::cell_pool::CellPool<Retained<NSView>>,
     pub(super) sidebar: Option<sidebar::Sidebar>,
-    pub(super) background: Option<crate::platform::apple_background::Background>,
+    pub(super) background: Option<crate::platform::apple::background::Background>,
     pub(super) view: Retained<NSView>,
     pub(super) label: Option<Retained<NSTextField>>,
     pub(super) button: Option<Retained<NSButton>>,

@@ -39,7 +39,7 @@ impl Measure for NativeMeasurer {
                 "DesktopNavigation has no UIKit sidebar; rendering only its content".into()
             });
         }
-        crate::platform::apple_fonts::register(node)
+        crate::platform::apple::fonts::register(node)
     }
     fn navigation_bar_height(&mut self, width: f32) -> f32 {
         navigation::bar_height(width, self.label.mtm())

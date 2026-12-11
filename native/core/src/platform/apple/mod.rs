@@ -1,0 +1,8 @@
+//! Code shared by the UIKit (iOS) and AppKit (macOS) renderers. Nothing in here
+//! imports from `platform::ios` or `platform::macos` except the decoded-image
+//! hook used by the background layer.
+pub(crate) mod background;
+pub(crate) mod box_layers;
+pub(crate) mod fonts;
+pub(crate) mod locale;
+pub(crate) mod sf_symbols;

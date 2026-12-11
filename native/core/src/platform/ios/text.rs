@@ -121,7 +121,7 @@ pub(super) fn styled_font(node: &Node) -> Retained<UIFont> {
     if !node.font_axes.is_empty() {
         descriptor = unsafe {
             descriptor.fontDescriptorByAddingAttributes(
-                &crate::platform::apple_fonts::variation_attributes(node),
+                &crate::platform::apple::fonts::variation_attributes(node),
             )
         };
     }
