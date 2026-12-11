@@ -9,34 +9,9 @@ use objc2_ui_kit::{
 pub(super) fn traits(field: &AnyObject, node: &Node) {
     let input = node.text_input;
     unsafe {
-        // UIKit forwards optional UITextInputTraits accessors. objc2's debug
-        // verifier requires a concrete Method and rejects legitimate forwarded
-        // messages. Keep the exact UIKit ABI here; all other view calls stay typed.
-        let set_bool: unsafe extern "C-unwind" fn(
-            *const AnyObject,
-            objc2::runtime::Sel,
-            objc2::runtime::Bool,
-        ) = std::mem::transmute(objc2::ffi::objc_msgSend as *const ());
-        let set_integer: unsafe extern "C-unwind" fn(
-            *const AnyObject,
-            objc2::runtime::Sel,
-            NSInteger,
-        ) = std::mem::transmute(objc2::ffi::objc_msgSend as *const ());
-        let set_string: unsafe extern "C-unwind" fn(
-            *const AnyObject,
-            objc2::runtime::Sel,
-            *const NSString,
-        ) = std::mem::transmute(objc2::ffi::objc_msgSend as *const ());
-        let get_bool: unsafe extern "C-unwind" fn(
-            *const AnyObject,
-            objc2::runtime::Sel,
-        ) -> objc2::runtime::Bool = std::mem::transmute(objc2::ffi::objc_msgSend as *const ());
-        if get_bool(field, sel!(isSecureTextEntry)).as_bool() != input.password() {
-            set_bool(
-                field,
-                sel!(setSecureTextEntry:),
-                objc2::runtime::Bool::new(input.password()),
-            );
+        let current: bool = msg_send![field, isSecureTextEntry];
+        if current != input.password() {
+            let _: () = msg_send![field, setSecureTextEntry: input.password()];
         }
         let keyboard: NSInteger = if input.password() {
             0
@@ -58,16 +33,12 @@ pub(super) fn traits(field: &AnyObject, node: &Node) {
             5 => Some(UITextContentTypeOneTimeCode),
             _ => None,
         };
-        set_integer(field, sel!(setKeyboardType:), keyboard);
-        set_integer(field, sel!(setReturnKeyType:), action);
-        set_integer(field, sel!(setAutocapitalizationType:), capitalization);
-        set_integer(field, sel!(setAutocorrectionType:), correction);
-        set_integer(field, sel!(setSpellCheckingType:), correction);
-        set_string(
-            field,
-            sel!(setTextContentType:),
-            content.map_or(std::ptr::null(), |s| s as *const NSString),
-        );
+        let _: () = msg_send![field, setKeyboardType: keyboard];
+        let _: () = msg_send![field, setReturnKeyType: action];
+        let _: () = msg_send![field, setAutocapitalizationType: capitalization];
+        let _: () = msg_send![field, setAutocorrectionType: correction];
+        let _: () = msg_send![field, setSpellCheckingType: correction];
+        let _: () = msg_send![field, setTextContentType: content];
     }
 }
 
