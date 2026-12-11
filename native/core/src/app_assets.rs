@@ -1,0 +1,157 @@
+//! Packaged application assets. On Android they are APK assets read through the NDK
+//! `AAssetManager`: uncompressed entries are memory-mapped from the APK, compressed
+//! ones are inflated once. The bytes stay in native memory; managed code reads them
+//! in place. Other platforms ship assets as managed resources and report none here.
+use std::ffi::c_void;
+
+/// Opens the asset `name` (UTF-8, `name_len` bytes). On success returns a handle and
+/// sets `*data`/`*length`; the bytes stay valid until `dotnative_asset_close`.
+/// Returns null when the asset does not exist or the platform has no asset store.
+///
+/// # Safety
+/// `name` is readable for `name_len` bytes; `data` and `length` are writable.
+#[no_mangle]
+pub unsafe extern "C" fn dotnative_asset_open(
+    name: *const u8,
+    name_len: usize,
+    data: *mut *const u8,
+    length: *mut u64,
+) -> *mut c_void {
+    if name.is_null() || data.is_null() || length.is_null() {
+        return std::ptr::null_mut();
+    }
+    let name = unsafe { std::slice::from_raw_parts(name, name_len) };
+    match imp::open(name) {
+        Some((handle, bytes, len)) => {
+            unsafe {
+                *data = bytes;
+                *length = len;
+            }
+            handle
+        }
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Releases a handle returned by `dotnative_asset_open`; its bytes become invalid.
+///
+/// # Safety
+/// `handle` is null or a handle that has not been closed yet.
+#[no_mangle]
+pub unsafe extern "C" fn dotnative_asset_close(handle: *mut c_void) {
+    if !handle.is_null() {
+        imp::close(handle);
+    }
+}
+
+#[cfg(target_os = "android")]
+pub(crate) use imp::init;
+
+#[cfg(target_os = "android")]
+mod imp {
+    use jni::{objects::GlobalRef, objects::JObject, JNIEnv};
+    use std::{ffi::c_void, sync::OnceLock};
+
+    #[repr(C)]
+    struct AAssetManager {
+        _private: [u8; 0],
+    }
+    #[repr(C)]
+    struct AAsset {
+        _private: [u8; 0],
+    }
+    const AASSET_MODE_BUFFER: i32 = 3;
+    #[link(name = "android")]
+    extern "C" {
+        fn AAssetManager_fromJava(
+            env: *mut jni::sys::JNIEnv,
+            manager: jni::sys::jobject,
+        ) -> *mut AAssetManager;
+        fn AAssetManager_open(
+            manager: *mut AAssetManager,
+            name: *const std::ffi::c_char,
+            mode: i32,
+        ) -> *mut AAsset;
+        fn AAsset_getBuffer(asset: *mut AAsset) -> *const c_void;
+        fn AAsset_getLength64(asset: *mut AAsset) -> i64;
+        fn AAsset_close(asset: *mut AAsset);
+    }
+
+    /// The application AssetManager (kept alive by the GlobalRef) and its NDK view.
+    struct Store {
+        manager: *mut AAssetManager,
+        _java: GlobalRef,
+    }
+    // SAFETY: AAssetManager is documented thread-safe and the GlobalRef pins its owner.
+    unsafe impl Send for Store {}
+    unsafe impl Sync for Store {}
+    static STORE: OnceLock<Store> = OnceLock::new();
+
+    /// Captures the application's AssetManager. Called once from `NativeHost.start`.
+    pub(crate) fn init(env: &mut JNIEnv, host: &JObject) -> jni::errors::Result<()> {
+        if STORE.get().is_some() {
+            return Ok(());
+        }
+        // The application context outlives every Activity, unlike the Activity's own
+        // Resources, so the manager stays valid across activity recreation.
+        let context = env
+            .call_method(
+                host,
+                "getApplicationContext",
+                "()Landroid/content/Context;",
+                &[],
+            )?
+            .l()?;
+        let assets = env
+            .call_method(
+                &context,
+                "getAssets",
+                "()Landroid/content/res/AssetManager;",
+                &[],
+            )?
+            .l()?;
+        let java = env.new_global_ref(&assets)?;
+        // SAFETY: env is the current thread's JNIEnv and `java` is a live AssetManager.
+        let manager = unsafe { AAssetManager_fromJava(env.get_raw(), java.as_obj().as_raw()) };
+        if !manager.is_null() {
+            let _ = STORE.set(Store {
+                manager,
+                _java: java,
+            });
+        }
+        Ok(())
+    }
+
+    pub(super) fn open(name: &[u8]) -> Option<(*mut c_void, *const u8, u64)> {
+        let store = STORE.get()?;
+        let name = std::ffi::CString::new(name).ok()?;
+        // SAFETY: the manager is live; BUFFER mode makes getBuffer valid until close.
+        unsafe {
+            let asset = AAssetManager_open(store.manager, name.as_ptr(), AASSET_MODE_BUFFER);
+            if asset.is_null() {
+                return None;
+            }
+            let bytes = AAsset_getBuffer(asset);
+            let length = AAsset_getLength64(asset);
+            if bytes.is_null() || length < 0 {
+                AAsset_close(asset);
+                return None;
+            }
+            Some((asset.cast(), bytes.cast(), length as u64))
+        }
+    }
+
+    pub(super) fn close(handle: *mut c_void) {
+        // SAFETY: the caller passes a handle from `open` exactly once.
+        unsafe { AAsset_close(handle.cast()) };
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+mod imp {
+    use std::ffi::c_void;
+    pub(super) fn open(_name: &[u8]) -> Option<(*mut c_void, *const u8, u64)> {
+        None
+    }
+    pub(super) fn close(_handle: *mut c_void) {}
+}

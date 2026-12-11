@@ -402,9 +402,8 @@ impl Measure for NativeMeasurer {
                 // face). Registrations are never removed, and the returned reference
                 // is stored with this one, so the memory outlives the typeface.
                 let bytes = asset.data.clone();
-                let data = unsafe {
-                    env.new_direct_byte_buffer(bytes.as_ptr().cast_mut(), bytes.len())
-                }?;
+                let data =
+                    unsafe { env.new_direct_byte_buffer(bytes.as_ptr().cast_mut(), bytes.len()) }?;
                 self.bridge.host(
                     env,
                     M::RegisterFont,
@@ -1596,6 +1595,14 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_start(
             let _ = VM.set(env.get_java_vm()?);
         }
         let _ = MAIN_THREAD.set(std::thread::current().id());
+        // Packaged assets are read natively; a failure only means managed code finds none.
+        if let Err(error) = crate::app_assets::init(&mut env, &host) {
+            let _ = take_exception();
+            log(
+                LOG_WARN,
+                &format!("application assets unavailable: {error}"),
+            );
+        }
         let bridge = Rc::new(Bridge::new(&mut env, &host)?);
         // Activity recreation is allowed only after stop has released the old session.
         crate::initialize(Box::new(NativeMeasurer {

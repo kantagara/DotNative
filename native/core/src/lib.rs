@@ -5,6 +5,7 @@
 #[cfg(all(feature = "dev-host", feature = "managed-host"))]
 compile_error!("Use either dev-host or managed-host, not both.");
 mod accessibility;
+pub mod app_assets;
 #[cfg(any(test, not(target_os = "android")))]
 mod box_geometry;
 #[cfg(feature = "dev-host")]
