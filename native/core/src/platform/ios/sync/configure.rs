@@ -70,77 +70,83 @@ impl NativeRegistry {
                     // UIKit owns chrome that can extend outside the page's bounds.
                     view.layer().setMasksToBounds(false);
                 }
-                match node.kind {
-                    Kind::VStack
-                    | Kind::ScrollView
-                    | Kind::Navigation
-                    | Kind::NavigationPage
-                    | Kind::NavigationHeader
-                    | Kind::ModalHost
-                    | Kind::PlatformView => (),
-                    Kind::BottomNavigationBar | Kind::DesktopNavigation => (),
-                    Kind::Picker | Kind::DatePicker | Kind::WebView => (),
-                    Kind::TextField => {
-                        if let Some(field) = view.downcast_ref::<text_input::NativeTextView>() {
-                            field.configure(node);
-                        } else {
-                            let field = view.downcast_ref::<NativeTextField>().unwrap();
-                            field.ivars().padding.set(node.padding().map(CGFloat::from));
-                            configure_field(field, node, Some(field.ivars().id));
-                        }
-                        if self.applied.get(&id).is_some_and(|old| {
-                            !std::ptr::eq(&**old, node) && (old.text_input != node.text_input)
-                        }) && view.isFirstResponder()
-                        {
-                            view.reloadInputViews();
-                        }
-                    }
-                    Kind::RadioButton => configure_radio(
-                        view.downcast_ref::<NativeRadio>().unwrap(),
-                        node,
-                        node.padding().map(CGFloat::from),
-                    ),
-                    Kind::Switch => {
-                        let control = view.downcast_ref::<UISwitch>().unwrap();
-                        control.setOn(node.control.value != 0.);
-                    }
-                    Kind::Slider => {
-                        let control = view.downcast_ref::<UISlider>().unwrap();
-                        control.setMinimumValue(node.control.minimum);
-                        control.setMaximumValue(node.control.maximum);
-                        control.setValue(node.control.value);
-                    }
-                    Kind::Image | Kind::Icon => {
-                        let image = view.downcast_ref::<UIImageView>().unwrap();
-                        // Fixed-size nodes may skip measurement; render an undecodable
-                        // payload empty rather than aborting the presentation.
-                        image.setImage(decoded_image(node).ok().as_deref());
-                        image.setContentMode(UIViewContentMode::ScaleAspectFit);
-                        unsafe {
-                            image.setTintColor(Some(&color(
-                                node.image_tint.unwrap_or(node.style.foreground),
-                            )));
-                        }
-                    }
-                    Kind::Text => {
-                        let label = view
-                            .downcast_ref::<PaddedLabel>()
-                            .expect("registry kind invariant");
-                        label.ivars().padding.set(node.padding().map(CGFloat::from));
-                        configure_label(label, node);
-                        label.setNeedsDisplay();
-                    }
-                    Kind::Button => configure_button(
-                        view.downcast_ref::<UIButton>()
-                            .expect("registry kind invariant"),
-                        node,
-                        node.padding().map(CGFloat::from),
-                    ),
-                }
+                configure_kind(view, self.applied.get(&id).map(|old| &**old), node);
             }
             if matches!(node.kind, Kind::Picker | Kind::DatePicker | Kind::WebView) {
                 controls::sync(id, view, self.applied.get(&id).map(|old| &**old), node);
             }
         }
+    }
+}
+
+/// Applies the per-kind properties of `node` to its view. `old` is the node
+/// last presented for this id, if any.
+fn configure_kind(view: &UIView, old: Option<&Node>, node: &Node) {
+    match node.kind {
+        Kind::VStack
+        | Kind::ScrollView
+        | Kind::Navigation
+        | Kind::NavigationPage
+        | Kind::NavigationHeader
+        | Kind::ModalHost
+        | Kind::PlatformView => (),
+        Kind::BottomNavigationBar | Kind::DesktopNavigation => (),
+        Kind::Picker | Kind::DatePicker | Kind::WebView => (),
+        Kind::TextField => {
+            if let Some(field) = view.downcast_ref::<text_input::NativeTextView>() {
+                field.configure(node);
+            } else {
+                let field = view.downcast_ref::<NativeTextField>().unwrap();
+                field.ivars().padding.set(node.padding().map(CGFloat::from));
+                configure_field(field, node, Some(field.ivars().id));
+            }
+            if old
+                .is_some_and(|old| !std::ptr::eq(old, node) && (old.text_input != node.text_input))
+                && view.isFirstResponder()
+            {
+                view.reloadInputViews();
+            }
+        }
+        Kind::RadioButton => configure_radio(
+            view.downcast_ref::<NativeRadio>().unwrap(),
+            node,
+            node.padding().map(CGFloat::from),
+        ),
+        Kind::Switch => {
+            let control = view.downcast_ref::<UISwitch>().unwrap();
+            control.setOn(node.control.value != 0.);
+        }
+        Kind::Slider => {
+            let control = view.downcast_ref::<UISlider>().unwrap();
+            control.setMinimumValue(node.control.minimum);
+            control.setMaximumValue(node.control.maximum);
+            control.setValue(node.control.value);
+        }
+        Kind::Image | Kind::Icon => {
+            let image = view.downcast_ref::<UIImageView>().unwrap();
+            // Fixed-size nodes may skip measurement; render an undecodable
+            // payload empty rather than aborting the presentation.
+            image.setImage(decoded_image(node).ok().as_deref());
+            image.setContentMode(UIViewContentMode::ScaleAspectFit);
+            unsafe {
+                image.setTintColor(Some(&color(
+                    node.image_tint.unwrap_or(node.style.foreground),
+                )));
+            }
+        }
+        Kind::Text => {
+            let label = view
+                .downcast_ref::<PaddedLabel>()
+                .expect("registry kind invariant");
+            label.ivars().padding.set(node.padding().map(CGFloat::from));
+            configure_label(label, node);
+            label.setNeedsDisplay();
+        }
+        Kind::Button => configure_button(
+            view.downcast_ref::<UIButton>()
+                .expect("registry kind invariant"),
+            node,
+            node.padding().map(CGFloat::from),
+        ),
     }
 }
