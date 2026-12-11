@@ -72,21 +72,21 @@ Release build for `iossimulator-arm64`, fresh install on simulator 1B61135C (iOS
 
 | Row | iOS | Note |
 |---|---|---|
-| First launch: language card over the landing, English shown selected | ✓ | Matches 01-language (card is a few points taller, Apply label bolder than the reference) |
+| First launch: language card over the landing, English shown selected | ✓ | Fixed: card is centred on the full screen (not the safe area) and Apply is regular weight, as in 01-language; remaining height difference is about 4pt |
 | Flag tap switches the UI language at once and stores `selected_local`; Apply only closes | ✓ | Srpski, English, Русский each switched at once; Apply closed the card |
 | Card returns on the next launch when only Apply was pressed | ✓ | Fresh install, Apply without a flag, relaunch: card shown again |
 | Stored language skips the card on the next launch | ✓ | |
-| Theme follows the system (dark) until the switch is used; stored choice wins on relaunch | ✓ | Light chosen, relaunch stayed light; dark chosen, relaunch stayed dark. System-light start not tried |
+| Theme follows the system (dark) until the switch is used; stored choice wins on relaunch | ✓ | Light chosen, relaunch stayed light; dark chosen, relaunch stayed dark. System-light fresh install (simulator appearance light) starts light, card and landing included |
 | Light and dark both look right | ✓ | Home, Profile checked in light |
 | Landing: orbit animation, Sign in to Login, "Register" toast | ✓ | |
 | Login: back chevron, eye toggle, Sign in disabled until both fields filled | ✓ | Back chevron present, not tapped from login |
-| Login: wrong password toast (`requestFailed`), no inline text | ✓ | Seen with keyboard closed; with the keyboard up the toast sits behind it |
+| Login: wrong password toast (`requestFailed`), no inline text | ✓ | With the keyboard up the toast sits behind it; DotNative's SliceToast is a full-window overlay with 120pt bottom padding and does not move for the keyboard either, so this is the same |
 | Login: right password to Home, session stored | ✓ | Relaunch opens Home |
 | Login: form visible above the keyboard, Sign in reachable | ✓ | Fixed: one tap on Sign in with the keyboard up used to only dismiss the keyboard |
 | Login: Forgot password, Google, Apple toast | ✓ | |
 | Home: list scrolls (virtualized), sport dropdown, filter by sport | ✓ | |
 | Home: sort, each of the 5 options | ✓ | Closest default; price ascending / descending, earliest, latest checked on the first row |
-| Home: filter Apply / Reset / Cancel | ✓ | Min price 400 applied; Reset clears the fields and keeps the panel open; Cancel closes it |
+| Home: filter Apply / Reset / Cancel | ✓ | Min price 400 applied; Reset clears the fields and keeps the panel open (as FaliNamIgrac `search.ResetDraft`, and Maui/Uno); Cancel closes it |
 | Home: "+" toast | ✓ | |
 | Card tap and card "Sign up" button open Details, no sign-up | ✓ | |
 | My games: Upcoming / Finished, empty Finished text, button reads "Details" | ✓ | |
@@ -109,4 +109,6 @@ Fixed in this walk:
 - Profile menu: rows were spaced 16 apart (the real list has no spacing) and drawn bold; the stack has no spacing now and rows use Medium, so the row pitch and weight match `09-profile.png`.
 - Login: Sign in is `Focusable=False` (as the chat Send button), so a tap with the keyboard open signs in instead of only closing the keyboard.
 
-Left as is: after a sort or sport change the list keeps its scroll offset.
+- Language card: centred on the whole screen like `LandingScreen.cs` (it was centred inside the safe area, 15pt low); Apply label regular weight (the reference renders ExtraBold as regular).
+
+Checked against FaliNamIgrac: filter Reset only clears the draft and the panel stays open; after a sort or sport change `ListView.SetItems` keeps the scroll offset (anchored on the first visible key, else the old offset clamped), it does not scroll to top. Avalonia keeps its offset as well. Maui and Uno also keep Reset open (read in code); their list scroll after sort/sport change was not run.

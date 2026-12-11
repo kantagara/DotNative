@@ -100,7 +100,7 @@
 
         <!-- Language card: first launch only. A flag switches the language at once; Apply closes the card. -->
         <Panel IsVisible="{Binding Shell.ShowLanguage}" Background="#8A000000">
-            <ScrollViewer VerticalAlignment="Center" Margin="{Binding Shell.SafeArea}">
+            <ScrollViewer VerticalAlignment="Center">
                 <Border
                     x:Name="LanguagePanel"
                     Margin="10,16"
@@ -177,7 +177,7 @@
                         >
                             <TextBlock
                                 Text="{s:T apply}"
-                                FontWeight="ExtraBold"
+                                FontWeight="Normal"
                                 FontSize="16"
                                 Foreground="White"
                             />
