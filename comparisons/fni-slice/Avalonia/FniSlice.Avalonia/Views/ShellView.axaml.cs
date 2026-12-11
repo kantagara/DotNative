@@ -78,7 +78,12 @@ public partial class ShellView : UserControl
         // The page has just shrunk above the keyboard: scroll the box being typed in back into view.
         if (keyboard > 0)
             Dispatcher.UIThread.Post(
-                () => (top.FocusManager?.GetFocusedElement() as Control)?.BringIntoView(),
+                () =>
+                {
+                    var focused = top.FocusManager?.GetFocusedElement() as Control;
+                    focused?.BringIntoView();
+                    focused?.FindAncestorOfType<LoginView>()?.ShowSignIn();
+                },
                 DispatcherPriority.Loaded
             );
         if (started)

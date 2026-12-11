@@ -1,185 +1,235 @@
-<Application xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:FniSlice.Avalonia.ViewModels"
-             xmlns:views="using:FniSlice.Avalonia.Views"
-             x:Class="FniSlice.Avalonia.App">
-  <Application.Resources>
-    <ResourceDictionary>
-      <!-- Regular, Medium, Bold and ExtraBold of M PLUS Rounded 1c: the files' family name is "Rounded Mplus 1c". -->
-      <FontFamily x:Key="AppFont">avares://FniSlice.Avalonia/Assets/fonts/#Rounded Mplus 1c</FontFamily>
-      <FontFamily x:Key="IconFont">avares://FniSlice.Avalonia/Assets/fonts/MaterialIcons-Regular.otf#Material Icons</FontFamily>
+<Application
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:FniSlice.Avalonia.ViewModels"
+    xmlns:views="using:FniSlice.Avalonia.Views"
+    x:Class="FniSlice.Avalonia.App"
+>
+    <Application.Resources>
+        <ResourceDictionary>
+            <!-- Regular, Medium, Bold and ExtraBold of M PLUS Rounded 1c: the files' family name is "Rounded Mplus 1c". -->
+            <FontFamily x:Key="AppFont">
+                avares://FniSlice.Avalonia/Assets/fonts/#Rounded Mplus 1c
+            </FontFamily>
+            <FontFamily x:Key="IconFont">
+                avares://FniSlice.Avalonia/Assets/fonts/MaterialIcons-Regular.otf#Material Icons
+            </FontFamily>
 
-      <SolidColorBrush x:Key="PrimaryBrush">#3C5EF5</SolidColorBrush>
-      <SolidColorBrush x:Key="DimPrimaryBrush">#333C5EF5</SolidColorBrush>
-      <SolidColorBrush x:Key="WarningBrush">#EE6D6D</SolidColorBrush>
-      <SolidColorBrush x:Key="ErrorSurfaceBrush">#FFE2E2</SolidColorBrush>
-      <SolidColorBrush x:Key="PriceBgBrush">#D2F4CE</SolidColorBrush>
-      <SolidColorBrush x:Key="PriceTextBrush">#30AC45</SolidColorBrush>
+            <SolidColorBrush x:Key="PrimaryBrush">#3C5EF5</SolidColorBrush>
+            <SolidColorBrush x:Key="DimPrimaryBrush">#333C5EF5</SolidColorBrush>
+            <SolidColorBrush x:Key="WarningBrush">#EE6D6D</SolidColorBrush>
+            <SolidColorBrush x:Key="ErrorSurfaceBrush">#FFE2E2</SolidColorBrush>
+            <SolidColorBrush x:Key="PriceBgBrush">#D2F4CE</SolidColorBrush>
+            <SolidColorBrush x:Key="PriceTextBrush">#30AC45</SolidColorBrush>
 
-      <!-- Colours from Samples/FaliNamIgrac/Core/Ui/FniTheme.cs and the per-screen dark/light pairs of the real screens. -->
-      <ResourceDictionary.ThemeDictionaries>
-        <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="BgBrush">#0D0D0D</SolidColorBrush>
-          <SolidColorBrush x:Key="SecondaryBrush">#161616</SolidColorBrush>
-          <SolidColorBrush x:Key="SurfaceBrush">#252525</SolidColorBrush>
-          <SolidColorBrush x:Key="TextBrush">#D9D9D9</SolidColorBrush>
-          <SolidColorBrush x:Key="MutedBrush">#A0A0A0</SolidColorBrush>
-          <SolidColorBrush x:Key="HintBrush">#C5C0CC</SolidColorBrush>
-          <SolidColorBrush x:Key="PlaceholderBrush">#4DEBEBF5</SolidColorBrush>
-          <SolidColorBrush x:Key="ErrorBrush">#EE6D6D</SolidColorBrush>
-          <SolidColorBrush x:Key="PanelBrush">#161616</SolidColorBrush>
-          <SolidColorBrush x:Key="CardInnerBrush">#161616</SolidColorBrush>
-          <SolidColorBrush x:Key="JoinBrush">#252525</SolidColorBrush>
-          <SolidColorBrush x:Key="DetailIconBrush">Transparent</SolidColorBrush>
-          <SolidColorBrush x:Key="SearchBrush">#252525</SolidColorBrush>
-          <SolidColorBrush x:Key="PeriodBrush">#808080</SolidColorBrush>
-          <SolidColorBrush x:Key="BadgeBrush">#D9D9D9</SolidColorBrush>
-          <SolidColorBrush x:Key="BadgeIconBrush">#262626</SolidColorBrush>
-          <SolidColorBrush x:Key="SwitchBrush">#3C5EF5</SolidColorBrush>
-          <SolidColorBrush x:Key="ChipBrush">#252525</SolidColorBrush>
-          <SolidColorBrush x:Key="PlayerBrush">#3E4579</SolidColorBrush>
-          <Thickness x:Key="SwitchKnob">24,2,0,0</Thickness>
-          <x:String x:Key="TabHome">icons/tab_home_dark.png</x:String>
-          <x:String x:Key="TabGames">icons/tab_games_dark.png</x:String>
-          <x:String x:Key="TabChat">icons/tab_chat_dark.png</x:String>
-          <ImageBrush x:Key="TabBarBrush" Source="avares://FniSlice.Avalonia/Assets/images/tab_bar_dark.png" Stretch="Fill" />
-          <ImageBrush x:Key="TabBarNotchBrush" Source="avares://FniSlice.Avalonia/Assets/images/tab_bar_dark_notch.png" Stretch="Fill" />
+            <!-- Colours from Samples/FaliNamIgrac/Core/Ui/FniTheme.cs and the per-screen dark/light pairs of the real screens. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="BgBrush">#0D0D0D</SolidColorBrush>
+                    <SolidColorBrush x:Key="SecondaryBrush">#161616</SolidColorBrush>
+                    <SolidColorBrush x:Key="SurfaceBrush">#252525</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextBrush">#D9D9D9</SolidColorBrush>
+                    <SolidColorBrush x:Key="MutedBrush">#A0A0A0</SolidColorBrush>
+                    <SolidColorBrush x:Key="HintBrush">#C5C0CC</SolidColorBrush>
+                    <SolidColorBrush x:Key="PlaceholderBrush">#4DEBEBF5</SolidColorBrush>
+                    <SolidColorBrush x:Key="ErrorBrush">#EE6D6D</SolidColorBrush>
+                    <SolidColorBrush x:Key="PanelBrush">#161616</SolidColorBrush>
+                    <SolidColorBrush x:Key="CardInnerBrush">#161616</SolidColorBrush>
+                    <SolidColorBrush x:Key="JoinBrush">#252525</SolidColorBrush>
+                    <SolidColorBrush x:Key="DetailIconBrush">Transparent</SolidColorBrush>
+                    <SolidColorBrush x:Key="SearchBrush">#252525</SolidColorBrush>
+                    <SolidColorBrush x:Key="PeriodBrush">#808080</SolidColorBrush>
+                    <SolidColorBrush x:Key="BadgeBrush">#D9D9D9</SolidColorBrush>
+                    <SolidColorBrush x:Key="BadgeIconBrush">#262626</SolidColorBrush>
+                    <SolidColorBrush x:Key="SwitchBrush">#3C5EF5</SolidColorBrush>
+                    <SolidColorBrush x:Key="ChipBrush">#252525</SolidColorBrush>
+                    <SolidColorBrush x:Key="PlayerBrush">#3E4579</SolidColorBrush>
+                    <Thickness x:Key="SwitchKnob">24,2,0,0</Thickness>
+                    <x:String x:Key="TabHome">icons/tab_home_dark.png</x:String>
+                    <x:String x:Key="TabGames">icons/tab_games_dark.png</x:String>
+                    <x:String x:Key="TabChat">icons/tab_chat_dark.png</x:String>
+                    <ImageBrush
+                        x:Key="TabBarBrush"
+                        Source="avares://FniSlice.Avalonia/Assets/images/tab_bar_dark.png"
+                        Stretch="Fill"
+                    />
+                    <ImageBrush
+                        x:Key="TabBarNotchBrush"
+                        Source="avares://FniSlice.Avalonia/Assets/images/tab_bar_dark_notch.png"
+                        Stretch="Fill"
+                    />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="BgBrush">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="SecondaryBrush">#F5F6F7</SolidColorBrush>
+                    <SolidColorBrush x:Key="SurfaceBrush">#F6F6F6</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextBrush">#262626</SolidColorBrush>
+                    <SolidColorBrush x:Key="MutedBrush">#6E6E6E</SolidColorBrush>
+                    <SolidColorBrush x:Key="HintBrush">#49454F</SolidColorBrush>
+                    <SolidColorBrush x:Key="PlaceholderBrush">#4D3C3C43</SolidColorBrush>
+                    <SolidColorBrush x:Key="ErrorBrush">#B83737</SolidColorBrush>
+                    <SolidColorBrush x:Key="PanelBrush">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="CardInnerBrush">#F6F6F6</SolidColorBrush>
+                    <SolidColorBrush x:Key="JoinBrush">#000000</SolidColorBrush>
+                    <SolidColorBrush x:Key="DetailIconBrush">#000000</SolidColorBrush>
+                    <SolidColorBrush x:Key="SearchBrush">#E9E9E9</SolidColorBrush>
+                    <SolidColorBrush x:Key="PeriodBrush">#000000</SolidColorBrush>
+                    <SolidColorBrush x:Key="BadgeBrush">#262626</SolidColorBrush>
+                    <SolidColorBrush x:Key="BadgeIconBrush">#D9D9D9</SolidColorBrush>
+                    <SolidColorBrush x:Key="SwitchBrush">#787880</SolidColorBrush>
+                    <SolidColorBrush x:Key="ChipBrush">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="PlayerBrush">#E0E0FF</SolidColorBrush>
+                    <Thickness x:Key="SwitchKnob">2,2,0,0</Thickness>
+                    <x:String x:Key="TabHome">icons/tab_home_light.png</x:String>
+                    <x:String x:Key="TabGames">icons/tab_games_light.png</x:String>
+                    <x:String x:Key="TabChat">icons/tab_chat_light.png</x:String>
+                    <ImageBrush
+                        x:Key="TabBarBrush"
+                        Source="avares://FniSlice.Avalonia/Assets/images/tab_bar_light.png"
+                        Stretch="Fill"
+                    />
+                    <ImageBrush
+                        x:Key="TabBarNotchBrush"
+                        Source="avares://FniSlice.Avalonia/Assets/images/tab_bar_light_notch.png"
+                        Stretch="Fill"
+                    />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- Plain controls: the real app's buttons, rows and fields have no hover, press or selection chrome. -->
+            <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <ContentPresenter
+                            x:Name="PART_ContentPresenter"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                        />
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+
+            <ControlTheme x:Key="{x:Type ListBoxItem}" TargetType="ListBoxItem">
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <ContentPresenter
+                            x:Name="PART_ContentPresenter"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                        />
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+
+            <ControlTheme x:Key="{x:Type TextBox}" TargetType="TextBox">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
+                <Setter Property="SelectionBrush" Value="{DynamicResource PrimaryBrush}" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}"
+                        >
+                            <Panel VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                                <TextBlock
+                                    x:Name="PART_Watermark"
+                                    Text="{TemplateBinding Watermark}"
+                                    Foreground="{DynamicResource PlaceholderBrush}"
+                                    IsVisible="{TemplateBinding Text, Converter={x:Static StringConverters.IsNullOrEmpty}}"
+                                />
+                                <ScrollViewer
+                                    x:Name="PART_ScrollViewer"
+                                    HorizontalScrollBarVisibility="Hidden"
+                                    VerticalScrollBarVisibility="Hidden"
+                                >
+                                    <TextPresenter
+                                        x:Name="PART_TextPresenter"
+                                        Text="{TemplateBinding Text, Mode=TwoWay}"
+                                        CaretIndex="{TemplateBinding CaretIndex}"
+                                        SelectionStart="{TemplateBinding SelectionStart}"
+                                        SelectionEnd="{TemplateBinding SelectionEnd}"
+                                        TextAlignment="{TemplateBinding TextAlignment}"
+                                        TextWrapping="{TemplateBinding TextWrapping}"
+                                        PasswordChar="{TemplateBinding PasswordChar}"
+                                        RevealPassword="{TemplateBinding RevealPassword}"
+                                        SelectionBrush="{TemplateBinding SelectionBrush}"
+                                        SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                                        CaretBrush="{TemplateBinding CaretBrush}"
+                                    />
+                                </ScrollViewer>
+                            </Panel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
         </ResourceDictionary>
-        <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="BgBrush">#FFFFFF</SolidColorBrush>
-          <SolidColorBrush x:Key="SecondaryBrush">#F5F6F7</SolidColorBrush>
-          <SolidColorBrush x:Key="SurfaceBrush">#F6F6F6</SolidColorBrush>
-          <SolidColorBrush x:Key="TextBrush">#262626</SolidColorBrush>
-          <SolidColorBrush x:Key="MutedBrush">#6E6E6E</SolidColorBrush>
-          <SolidColorBrush x:Key="HintBrush">#49454F</SolidColorBrush>
-          <SolidColorBrush x:Key="PlaceholderBrush">#4D3C3C43</SolidColorBrush>
-          <SolidColorBrush x:Key="ErrorBrush">#B83737</SolidColorBrush>
-          <SolidColorBrush x:Key="PanelBrush">#FFFFFF</SolidColorBrush>
-          <SolidColorBrush x:Key="CardInnerBrush">#F6F6F6</SolidColorBrush>
-          <SolidColorBrush x:Key="JoinBrush">#000000</SolidColorBrush>
-          <SolidColorBrush x:Key="DetailIconBrush">#000000</SolidColorBrush>
-          <SolidColorBrush x:Key="SearchBrush">#E9E9E9</SolidColorBrush>
-          <SolidColorBrush x:Key="PeriodBrush">#000000</SolidColorBrush>
-          <SolidColorBrush x:Key="BadgeBrush">#262626</SolidColorBrush>
-          <SolidColorBrush x:Key="BadgeIconBrush">#D9D9D9</SolidColorBrush>
-          <SolidColorBrush x:Key="SwitchBrush">#787880</SolidColorBrush>
-          <SolidColorBrush x:Key="ChipBrush">#FFFFFF</SolidColorBrush>
-          <SolidColorBrush x:Key="PlayerBrush">#E0E0FF</SolidColorBrush>
-          <Thickness x:Key="SwitchKnob">2,2,0,0</Thickness>
-          <x:String x:Key="TabHome">icons/tab_home_light.png</x:String>
-          <x:String x:Key="TabGames">icons/tab_games_light.png</x:String>
-          <x:String x:Key="TabChat">icons/tab_chat_light.png</x:String>
-          <ImageBrush x:Key="TabBarBrush" Source="avares://FniSlice.Avalonia/Assets/images/tab_bar_light.png" Stretch="Fill" />
-          <ImageBrush x:Key="TabBarNotchBrush" Source="avares://FniSlice.Avalonia/Assets/images/tab_bar_light_notch.png" Stretch="Fill" />
-        </ResourceDictionary>
-      </ResourceDictionary.ThemeDictionaries>
+    </Application.Resources>
 
-      <!-- Plain controls: the real app's buttons, rows and fields have no hover, press or selection chrome. -->
-      <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="Template">
-          <ControlTemplate>
-            <ContentPresenter x:Name="PART_ContentPresenter"
-                              Background="{TemplateBinding Background}"
-                              BorderBrush="{TemplateBinding BorderBrush}"
-                              BorderThickness="{TemplateBinding BorderThickness}"
-                              CornerRadius="{TemplateBinding CornerRadius}"
-                              Padding="{TemplateBinding Padding}"
-                              Content="{TemplateBinding Content}"
-                              ContentTemplate="{TemplateBinding ContentTemplate}"
-                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
-                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
-          </ControlTemplate>
-        </Setter>
-      </ControlTheme>
+    <Application.DataTemplates>
+        <DataTemplate DataType="vm:LandingViewModel">
+            <views:LandingView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:LoginViewModel">
+            <views:LoginView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:HomeViewModel">
+            <views:HomeView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:GamesTabViewModel">
+            <views:GamesTabView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:GameDetailsViewModel">
+            <views:GameDetailsView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:ChatsTabViewModel">
+            <views:ChatsTabView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:ChatRoomViewModel">
+            <views:ChatRoomView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:ProfileTabViewModel">
+            <views:ProfileTabView />
+        </DataTemplate>
+    </Application.DataTemplates>
 
-      <ControlTheme x:Key="{x:Type ListBoxItem}" TargetType="ListBoxItem">
-        <Setter Property="Template">
-          <ControlTemplate>
-            <ContentPresenter x:Name="PART_ContentPresenter"
-                              Content="{TemplateBinding Content}"
-                              ContentTemplate="{TemplateBinding ContentTemplate}" />
-          </ControlTemplate>
-        </Setter>
-      </ControlTheme>
-
-      <ControlTheme x:Key="{x:Type TextBox}" TargetType="TextBox">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-        <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}" />
-        <Setter Property="SelectionBrush" Value="{DynamicResource PrimaryBrush}" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="Template">
-          <ControlTemplate>
-            <Border Background="{TemplateBinding Background}"
-                    BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}"
-                    CornerRadius="{TemplateBinding CornerRadius}"
-                    Padding="{TemplateBinding Padding}">
-              <Panel VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
-                <TextBlock x:Name="PART_Watermark"
-                           Text="{TemplateBinding Watermark}"
-                           Foreground="{DynamicResource PlaceholderBrush}"
-                           IsVisible="{TemplateBinding Text, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
-                <ScrollViewer x:Name="PART_ScrollViewer"
-                              HorizontalScrollBarVisibility="Hidden"
-                              VerticalScrollBarVisibility="Hidden">
-                  <TextPresenter x:Name="PART_TextPresenter"
-                                 Text="{TemplateBinding Text, Mode=TwoWay}"
-                                 CaretIndex="{TemplateBinding CaretIndex}"
-                                 SelectionStart="{TemplateBinding SelectionStart}"
-                                 SelectionEnd="{TemplateBinding SelectionEnd}"
-                                 TextAlignment="{TemplateBinding TextAlignment}"
-                                 TextWrapping="{TemplateBinding TextWrapping}"
-                                 PasswordChar="{TemplateBinding PasswordChar}"
-                                 RevealPassword="{TemplateBinding RevealPassword}"
-                                 SelectionBrush="{TemplateBinding SelectionBrush}"
-                                 SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
-                                 CaretBrush="{TemplateBinding CaretBrush}" />
-                </ScrollViewer>
-              </Panel>
-            </Border>
-          </ControlTemplate>
-        </Setter>
-      </ControlTheme>
-    </ResourceDictionary>
-  </Application.Resources>
-
-  <Application.DataTemplates>
-    <DataTemplate DataType="vm:LandingViewModel"><views:LandingView /></DataTemplate>
-    <DataTemplate DataType="vm:LoginViewModel"><views:LoginView /></DataTemplate>
-    <DataTemplate DataType="vm:HomeViewModel"><views:HomeView /></DataTemplate>
-    <DataTemplate DataType="vm:GamesTabViewModel"><views:GamesTabView /></DataTemplate>
-    <DataTemplate DataType="vm:GameDetailsViewModel"><views:GameDetailsView /></DataTemplate>
-    <DataTemplate DataType="vm:ChatsTabViewModel"><views:ChatsTabView /></DataTemplate>
-    <DataTemplate DataType="vm:ChatRoomViewModel"><views:ChatRoomView /></DataTemplate>
-    <DataTemplate DataType="vm:ProfileTabViewModel"><views:ProfileTabView /></DataTemplate>
-  </Application.DataTemplates>
-
-  <Application.Styles>
-    <FluentTheme />
-    <Style Selector="TextBlock.icon">
-      <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style Selector="ListBox">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="0" />
-    </Style>
-    <!-- Round initials: the real Initials() helper, white bold letters on the text colour. -->
-    <Style Selector="Border.initials">
-      <Setter Property="Background" Value="{DynamicResource TextBrush}" />
-    </Style>
-    <Style Selector="Border.initials > TextBlock">
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="FontWeight" Value="Bold" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-  </Application.Styles>
+    <Application.Styles>
+        <FluentTheme />
+        <Style Selector="TextBlock.icon">
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="ListBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+        <!-- Round initials: the real Initials() helper, white bold letters on the text colour. -->
+        <Style Selector="Border.initials">
+            <Setter Property="Background" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="Border.initials > TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Application.Styles>
 </Application>

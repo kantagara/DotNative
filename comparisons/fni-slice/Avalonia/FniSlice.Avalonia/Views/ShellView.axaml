@@ -1,37 +1,54 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:FniSlice.Avalonia.ViewModels"
-             x:Class="FniSlice.Avalonia.Views.ShellView"
-             x:DataType="vm:ShellViewModel"
-             Background="{DynamicResource BgBrush}"
-             Foreground="{DynamicResource TextBrush}"
-             FontFamily="{StaticResource AppFont}"
-             TopLevel.AutoSafeAreaPadding="False"
-             RenderOptions.BitmapInterpolationMode="HighQuality">
-  <UserControl.Styles>
-    <Style Selector="Border.toast">
-      <Setter Property="Opacity" Value="0" />
-      <Setter Property="Transitions">
-        <Transitions>
-          <DoubleTransition Property="Opacity" Duration="0:0:0.3" />
-        </Transitions>
-      </Setter>
-    </Style>
-    <Style Selector="Border.toast.shown">
-      <Setter Property="Opacity" Value="1" />
-    </Style>
-  </UserControl.Styles>
-  <!-- Everything is laid out in the real app's 375-wide design units and scaled once (see Services/Scale.cs). -->
-  <LayoutTransformControl x:Name="Scaler">
-    <Panel>
-      <ContentControl Content="{Binding Current}" />
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:FniSlice.Avalonia.ViewModels"
+    x:Class="FniSlice.Avalonia.Views.ShellView"
+    x:DataType="vm:ShellViewModel"
+    Background="{DynamicResource BgBrush}"
+    Foreground="{DynamicResource TextBrush}"
+    FontFamily="{StaticResource AppFont}"
+    TopLevel.AutoSafeAreaPadding="False"
+    RenderOptions.BitmapInterpolationMode="HighQuality"
+>
+    <UserControl.Styles>
+        <Style Selector="Border.toast">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.3" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.toast.shown">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+    </UserControl.Styles>
+    <!-- Everything is laid out in the real app's 375-wide design units and scaled once (see Services/Scale.cs). -->
+    <LayoutTransformControl x:Name="Scaler">
+        <Panel>
+            <ContentControl Content="{Binding Current}" />
 
-      <!-- Toast: a pill 120 above the bottom edge that fades after two seconds. -->
-      <Border Classes="toast" Classes.shown="{Binding ToastVisible}" IsHitTestVisible="False"
-              Background="#323232" CornerRadius="22" Padding="20,12" Margin="0,0,0,120"
-              HorizontalAlignment="Center" VerticalAlignment="Bottom">
-        <TextBlock Text="{Binding Toast}" FontWeight="Medium" FontSize="14" Foreground="White" TextWrapping="Wrap" TextAlignment="Center" />
-      </Border>
-    </Panel>
-  </LayoutTransformControl>
+            <!-- Toast: a pill 120 above the bottom edge that fades after two seconds. -->
+            <Border
+                Classes="toast"
+                Classes.shown="{Binding ToastVisible}"
+                IsHitTestVisible="False"
+                Background="#323232"
+                CornerRadius="22"
+                Padding="20,12"
+                Margin="0,0,0,120"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+            >
+                <TextBlock
+                    Text="{Binding Toast}"
+                    FontWeight="Medium"
+                    FontSize="14"
+                    Foreground="White"
+                    TextWrapping="Wrap"
+                    TextAlignment="Center"
+                />
+            </Border>
+        </Panel>
+    </LayoutTransformControl>
 </UserControl>

@@ -1,127 +1,215 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:FniSlice.Avalonia.ViewModels"
-             xmlns:s="using:FniSlice.Avalonia.Services"
-             x:Class="FniSlice.Avalonia.Views.ProfileTabView"
-             x:DataType="vm:ProfileTabViewModel">
-  <UserControl.Styles>
-    <!-- Menu row: label, arrow, hairline under it. -->
-    <Style Selector="Button.row">
-      <Setter Property="MinHeight" Value="56" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="BorderBrush" Value="#898989" />
-      <Setter Property="BorderThickness" Value="{s:PxPad 0,0,0,0.5}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="FontSize" Value="16" />
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-    </Style>
-    <Style Selector="Button.row s|Icon">
-      <Setter Property="Width" Value="20" />
-      <Setter Property="Height" Value="20" />
-      <Setter Property="Tint" Value="{DynamicResource TextBrush}" />
-      <Setter Property="DockPanel.Dock" Value="Right" />
-    </Style>
-    <Style Selector="Button.row TextBlock">
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.lang">
-      <Setter Property="Padding" Value="8" />
-      <Setter Property="CornerRadius" Value="12" />
-    </Style>
-    <Style Selector="Button.lang.selected">
-      <Setter Property="Background" Value="#183C5EF5" />
-    </Style>
-    <Style Selector="Button.lang Border">
-      <Setter Property="Width" Value="40" />
-      <Setter Property="Height" Value="40" />
-      <Setter Property="CornerRadius" Value="20" />
-      <Setter Property="ClipToBounds" Value="True" />
-    </Style>
-    <Style Selector="Button.lang TextBlock">
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="TextAlignment" Value="Center" />
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-    </Style>
-    <Style Selector="TextBlock.small">
-      <Setter Property="FontWeight" Value="Medium" />
-      <Setter Property="FontSize" Value="12" />
-    </Style>
-  </UserControl.Styles>
-  <ScrollViewer Margin="{Binding Shell.TopInset}">
-    <StackPanel Spacing="16" Margin="{s:Pad 16,24,16,0}">
-      <StackPanel Orientation="Horizontal" Spacing="{s:W 21}">
-        <Panel Width="100" Height="100">
-          <Border CornerRadius="14" Background="{DynamicResource PrimaryBrush}">
-            <TextBlock Text="{Binding Initials}" FontWeight="Bold" FontSize="24" Foreground="White"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-          <Button Command="{Binding NotInDemo}" Width="40" Height="40" CornerRadius="7" Background="{DynamicResource BadgeBrush}"
-                  HorizontalAlignment="Right" VerticalAlignment="Bottom">
-            <s:Icon Source="icons/edit.png" Tint="{DynamicResource BadgeIconBrush}" Width="14" Height="14" />
-          </Button>
-        </Panel>
-        <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="{Binding Greeting}" FontWeight="Bold" FontSize="24" />
-          <TextBlock Classes="small" Text="{Binding Nickname}" />
-          <TextBlock Classes="small" Text="{Binding Phone}" />
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:FniSlice.Avalonia.ViewModels"
+    xmlns:s="using:FniSlice.Avalonia.Services"
+    x:Class="FniSlice.Avalonia.Views.ProfileTabView"
+    x:DataType="vm:ProfileTabViewModel"
+>
+    <UserControl.Styles>
+        <!-- Menu row: label, arrow, hairline under it. -->
+        <Style Selector="Button.row">
+            <Setter Property="MinHeight" Value="56" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="BorderBrush" Value="#898989" />
+            <Setter Property="BorderThickness" Value="{s:PxPad 0,0,0,0.5}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="Button.row TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.row s|Icon">
+            <Setter Property="Width" Value="20" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="Tint" Value="{DynamicResource TextBrush}" />
+            <Setter Property="DockPanel.Dock" Value="Right" />
+        </Style>
+        <Style Selector="Button.row TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.lang">
+            <Setter Property="Padding" Value="8" />
+            <Setter Property="CornerRadius" Value="12" />
+        </Style>
+        <Style Selector="Button.lang.selected">
+            <Setter Property="Background" Value="#183C5EF5" />
+        </Style>
+        <Style Selector="Button.lang Border">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="Button.lang TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.small">
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </UserControl.Styles>
+    <ScrollViewer Margin="{Binding Shell.TopInset}">
+        <StackPanel Spacing="16" Margin="{s:Pad 16,24,16,0}">
+            <StackPanel Orientation="Horizontal" Spacing="{s:W 21}">
+                <Panel Width="100" Height="100">
+                    <Border CornerRadius="14" Background="{DynamicResource PrimaryBrush}">
+                        <TextBlock
+                            Text="{Binding Initials}"
+                            FontWeight="Bold"
+                            FontSize="24"
+                            Foreground="White"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                        />
+                    </Border>
+                    <Button
+                        Command="{Binding NotInDemo}"
+                        Width="40"
+                        Height="40"
+                        CornerRadius="7"
+                        Background="{DynamicResource BadgeBrush}"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                    >
+                        <s:Icon
+                            Source="icons/edit.png"
+                            Tint="{DynamicResource BadgeIconBrush}"
+                            Width="14"
+                            Height="14"
+                        />
+                    </Button>
+                </Panel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Greeting}" FontWeight="Bold" FontSize="24" />
+                    <TextBlock Classes="small" Text="{Binding Nickname}" />
+                    <TextBlock Classes="small" Text="{Binding Phone}" />
+                </StackPanel>
+            </StackPanel>
+            <Border Height="24" />
+            <TextBlock Text="{s:T choose}" FontWeight="Bold" FontSize="20" />
+            <Border Height="{s:H 16}" />
+            <Button Classes="row" Command="{Binding NotInDemo}">
+                <DockPanel>
+                    <s:Icon Source="icons/arrow_right.png" />
+                    <TextBlock Text="{s:T addOrChangeSport}" />
+                </DockPanel>
+            </Button>
+            <Button Classes="row" Command="{Binding NotInDemo}">
+                <DockPanel>
+                    <s:Icon Source="icons/arrow_right.png" />
+                    <TextBlock Text="{s:T editProfile}" />
+                </DockPanel>
+            </Button>
+            <!-- Dark mode: the knob is on the right and the track blue when dark. -->
+            <Button Classes="row" Command="{Binding ToggleDark}" FontWeight="Normal">
+                <DockPanel>
+                    <Border
+                        DockPanel.Dock="Right"
+                        Width="54"
+                        Height="32"
+                        CornerRadius="16"
+                        Background="{DynamicResource SwitchBrush}"
+                    >
+                        <Border
+                            Width="28"
+                            Height="28"
+                            CornerRadius="14"
+                            Background="White"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            Margin="{DynamicResource SwitchKnob}"
+                        />
+                    </Border>
+                    <TextBlock Text="{s:T darkMode}" />
+                </DockPanel>
+            </Button>
+            <Button Classes="row" Command="{Binding ToggleLanguages}">
+                <DockPanel>
+                    <s:Icon Source="icons/arrow_right.png" />
+                    <TextBlock Text="{s:T language}" />
+                </DockPanel>
+            </Button>
+            <UniformGrid Columns="3" Margin="0,16" IsVisible="{Binding ShowLanguages}">
+                <Button
+                    Classes="lang"
+                    Classes.selected="{Binding Shell.IsSr}"
+                    Command="{Binding Shell.SelectSr}"
+                    HorizontalAlignment="Center"
+                >
+                    <StackPanel Spacing="8">
+                        <Border>
+                            <Image
+                                Source="avares://FniSlice.Avalonia/Assets/flags/serbia.png"
+                                Stretch="UniformToFill"
+                            />
+                        </Border>
+                        <TextBlock Text="Srpski" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    Classes="lang"
+                    Classes.selected="{Binding Shell.IsEn}"
+                    Command="{Binding Shell.SelectEn}"
+                    HorizontalAlignment="Center"
+                >
+                    <StackPanel Spacing="8">
+                        <Border>
+                            <Image
+                                Source="avares://FniSlice.Avalonia/Assets/flags/uk.png"
+                                Stretch="UniformToFill"
+                            />
+                        </Border>
+                        <TextBlock Text="English" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    Classes="lang"
+                    Classes.selected="{Binding Shell.IsRu}"
+                    Command="{Binding Shell.SelectRu}"
+                    HorizontalAlignment="Center"
+                >
+                    <StackPanel Spacing="8">
+                        <Border>
+                            <Image
+                                Source="avares://FniSlice.Avalonia/Assets/flags/ru.png"
+                                Stretch="UniformToFill"
+                            />
+                        </Border>
+                        <TextBlock Text="Русский" />
+                    </StackPanel>
+                </Button>
+            </UniformGrid>
+            <Button Classes="row" Command="{Binding NotInDemo}">
+                <DockPanel>
+                    <s:Icon Source="icons/arrow_right.png" />
+                    <TextBlock Text="{s:T termsOfService}" />
+                </DockPanel>
+            </Button>
+            <Button Classes="row" Command="{Binding NotInDemo}">
+                <DockPanel>
+                    <s:Icon Source="icons/arrow_right.png" />
+                    <TextBlock Text="{s:T privacyPolicyLabel}" />
+                </DockPanel>
+            </Button>
+            <Button Classes="row" Command="{Binding NotInDemo}">
+                <DockPanel>
+                    <s:Icon Source="icons/arrow_right.png" />
+                    <TextBlock Text="{s:T adPlacementPrivacyOptions}" />
+                </DockPanel>
+            </Button>
+            <Button Classes="row" Command="{Binding SignOut}">
+                <DockPanel>
+                    <s:Icon Source="icons/arrow_right.png" />
+                    <TextBlock Text="{s:T signOut}" />
+                </DockPanel>
+            </Button>
+            <Border Height="24" />
         </StackPanel>
-      </StackPanel>
-      <Border Height="24" />
-      <TextBlock Text="{s:T choose}" FontWeight="Bold" FontSize="20" />
-      <Border Height="{s:H 16}" />
-      <Button Classes="row" Command="{Binding NotInDemo}">
-        <DockPanel><s:Icon Source="icons/arrow_right.png" /><TextBlock Text="{s:T addOrChangeSport}" /></DockPanel>
-      </Button>
-      <Button Classes="row" Command="{Binding NotInDemo}">
-        <DockPanel><s:Icon Source="icons/arrow_right.png" /><TextBlock Text="{s:T editProfile}" /></DockPanel>
-      </Button>
-      <!-- Dark mode: the knob is on the right and the track blue when dark. -->
-      <Button Classes="row" Command="{Binding ToggleDark}" FontWeight="Normal">
-        <DockPanel>
-          <Border DockPanel.Dock="Right" Width="54" Height="32" CornerRadius="16" Background="{DynamicResource SwitchBrush}">
-            <Border Width="28" Height="28" CornerRadius="14" Background="White" HorizontalAlignment="Left"
-                    VerticalAlignment="Top" Margin="{DynamicResource SwitchKnob}" />
-          </Border>
-          <TextBlock Text="{s:T darkMode}" />
-        </DockPanel>
-      </Button>
-      <Button Classes="row" Command="{Binding ToggleLanguages}">
-        <DockPanel><s:Icon Source="icons/arrow_right.png" /><TextBlock Text="{s:T language}" /></DockPanel>
-      </Button>
-      <UniformGrid Columns="3" Margin="0,16" IsVisible="{Binding ShowLanguages}">
-        <Button Classes="lang" Classes.selected="{Binding Shell.IsSr}" Command="{Binding Shell.SelectSr}" HorizontalAlignment="Center">
-          <StackPanel Spacing="8">
-            <Border><Image Source="avares://FniSlice.Avalonia/Assets/flags/serbia.png" Stretch="UniformToFill" /></Border>
-            <TextBlock Text="Srpski" />
-          </StackPanel>
-        </Button>
-        <Button Classes="lang" Classes.selected="{Binding Shell.IsEn}" Command="{Binding Shell.SelectEn}" HorizontalAlignment="Center">
-          <StackPanel Spacing="8">
-            <Border><Image Source="avares://FniSlice.Avalonia/Assets/flags/uk.png" Stretch="UniformToFill" /></Border>
-            <TextBlock Text="English" />
-          </StackPanel>
-        </Button>
-        <Button Classes="lang" Classes.selected="{Binding Shell.IsRu}" Command="{Binding Shell.SelectRu}" HorizontalAlignment="Center">
-          <StackPanel Spacing="8">
-            <Border><Image Source="avares://FniSlice.Avalonia/Assets/flags/ru.png" Stretch="UniformToFill" /></Border>
-            <TextBlock Text="Русский" />
-          </StackPanel>
-        </Button>
-      </UniformGrid>
-      <Button Classes="row" Command="{Binding NotInDemo}">
-        <DockPanel><s:Icon Source="icons/arrow_right.png" /><TextBlock Text="{s:T termsOfService}" /></DockPanel>
-      </Button>
-      <Button Classes="row" Command="{Binding NotInDemo}">
-        <DockPanel><s:Icon Source="icons/arrow_right.png" /><TextBlock Text="{s:T privacyPolicyLabel}" /></DockPanel>
-      </Button>
-      <Button Classes="row" Command="{Binding NotInDemo}">
-        <DockPanel><s:Icon Source="icons/arrow_right.png" /><TextBlock Text="{s:T adPlacementPrivacyOptions}" /></DockPanel>
-      </Button>
-      <Button Classes="row" Command="{Binding SignOut}">
-        <DockPanel><s:Icon Source="icons/arrow_right.png" /><TextBlock Text="{s:T signOut}" /></DockPanel>
-      </Button>
-      <Border Height="24" />
-    </StackPanel>
-  </ScrollViewer>
+    </ScrollViewer>
 </UserControl>

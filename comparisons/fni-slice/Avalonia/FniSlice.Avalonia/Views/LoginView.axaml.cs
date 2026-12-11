@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FniSlice.Avalonia.Services;
 using FniSlice.Avalonia.ViewModels;
@@ -66,6 +67,13 @@ public partial class LoginView : UserControl
             Animate();
         };
     }
+
+    /// <summary>With the keyboard up the form scrolls to its end: the fields and Sign in all stay in view.</summary>
+    public void ShowSignIn() =>
+        Dispatcher.UIThread.Post(
+            () => this.FindControl<ScrollViewer>("FormScroll")!.ScrollToEnd(),
+            DispatcherPriority.Background
+        );
 
     /// <summary>0 to 0.3: the logo fades and grows in; 0.3 to 0.4: the circles grow; 0.4 to 0.6: they slide apart.</summary>
     private void Animate()
