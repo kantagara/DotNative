@@ -458,7 +458,6 @@
                 />
                 <Border
                     x:Name="FilterSheet"
-                    Height="340"
                     Background="{ThemeResource ToolBrush}"
                     CornerRadius="14"
                 >
