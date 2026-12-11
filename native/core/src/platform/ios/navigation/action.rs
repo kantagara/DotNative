@@ -1,4 +1,5 @@
 //! Toolbar actions and the replacement back item of a navigation header.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 
 // The navigation item retains each action. Its target is self (UIKit does not

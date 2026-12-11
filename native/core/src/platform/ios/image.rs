@@ -1,5 +1,6 @@
 //! Image decoding: the shared UIImage cache, SF Symbol icons and the
 //! `decoded_image` entry point used by sync and measurement.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 /// Image bytes arrive again with every new node, so each row scrolled into a list
 /// carries the same thumbnail. Sharing one UIImage per payload lets ImageIO and
@@ -65,6 +66,8 @@ pub(in crate::platform) fn decoded_image(node: &Node) -> Result<Retained<UIImage
                 image.drawInRect(CGRect::new(CGPoint::ZERO, size))
             },
         );
+        // SAFETY: the renderer runs the block synchronously and copies what it needs;
+        // `draw` lives past the call.
         unsafe { renderer.imageWithActions(block2::RcBlock::as_ptr(&draw)) }
     } else {
         image

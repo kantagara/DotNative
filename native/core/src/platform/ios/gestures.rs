@@ -2,6 +2,7 @@
 //! actions (62). Recognizers are stock UIKit classes tagged with the name
 //! "DotNative.gesture"; their target/delegate objects are retained through an
 //! associated object, so removing a recognizer releases its state.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 mod refresh;
 mod swipe;
 use self::{
@@ -34,6 +35,9 @@ static TARGET_KEY: u8 = 0;
 fn retain_target(recognizer: &UIGestureRecognizer, target: &AnyObject) {
     // The recognizer owns its target: removing the recognizer frees it.
     unsafe {
+        // SAFETY: both pointers come from live references; the runtime retains `target`
+        // (RETAIN_NONATOMIC) for as long as the recognizer lives, and TARGET_KEY is a
+        // static whose address is the unique association key.
         objc2::ffi::objc_setAssociatedObject(
             recognizer as *const UIGestureRecognizer as *mut AnyObject,
             &TARGET_KEY as *const u8 as *const std::ffi::c_void,

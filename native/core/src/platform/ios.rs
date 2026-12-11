@@ -4,6 +4,7 @@
 //! after each flush and the C export. The rest lives in child modules: `views`
 //! (control subclasses), `image`, `text`, `style`, `measure` and `sync` (the
 //! phases that apply an engine commit to UIKit).
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 mod accessibility;
 mod bottom_navigation;
 mod collection;

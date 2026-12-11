@@ -1,5 +1,6 @@
 //! Sync phase 6: frames, visibility, enabled state, layer styling and hosted
 //! platform views.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::super::*;
 
 impl NativeRegistry {

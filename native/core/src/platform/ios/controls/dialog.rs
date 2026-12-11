@@ -1,4 +1,5 @@
 //! Alert, confirm and prompt dialogs presented from the top view controller.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 
 pub(super) struct DialogIvars {
@@ -66,6 +67,7 @@ pub(super) fn show_dialog(dialog: Dialog, host: &UIView, anchor: Option<Retained
         let initial = ns(&dialog.initial);
         let secure = dialog.secure;
         let configure = RcBlock::new(move |field: NonNull<UITextField>| {
+            // SAFETY: UIKit passes a live, non-null UITextField to the configuration handler.
             let field = unsafe { field.as_ref() };
             field.setPlaceholder(Some(&placeholder));
             field.setText(Some(&initial));

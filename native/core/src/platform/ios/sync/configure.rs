@@ -1,5 +1,6 @@
 //! Sync phases 3 and 4: create the view of every new node, then apply the
 //! changed node properties (style, text, images, control values) to its view.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::super::*;
 
 impl NativeRegistry {

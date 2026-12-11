@@ -1,4 +1,5 @@
 //! UIKit owns transition progress and commits navigation only from didShow.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 mod action;
 mod animator;
 mod interaction;

@@ -2,6 +2,7 @@
 //! announcements (52) and accessibility focus (53). Container nodes use
 //! `DotNativeAccessibleView` so VoiceOver activation, adjustment and focus
 //! callbacks reach the event queue; leaf controls keep their native behavior.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::NativeRegistry;
 use crate::{
     accessibility::{self as a11y, event, role, Request},
@@ -235,6 +236,10 @@ fn apply_node(view: &UIView, id: u32, node: &Node, label: &str) {
 }
 
 fn announce(text: &str, assertive: bool) {
+    // SAFETY: UIKit bindings plus the UIAccessibilityPostNotification C function.
+    // The argument pointer stays valid because `argument` is retained until the end
+    // of the block, and the notification constants are UIKit's own statics. The
+    // keys/values arrays outlive the NSDictionary constructor call that copies them.
     unsafe {
         let text = ns(text);
         let argument: Retained<AnyObject> = if assertive {
@@ -304,6 +309,7 @@ pub(super) fn apply(registry: &NativeRegistry, engine: &Engine, plan: a11y::Plan
             } => announce(&text, assertive),
             Request::Focus(id) => {
                 if let Some(view) = registry.views.get(&id) {
+                    // SAFETY: `view` is retained by the registry; UIKit only reads the pointer.
                     unsafe {
                         UIAccessibilityPostNotification(
                             UIAccessibilityLayoutChangedNotification,

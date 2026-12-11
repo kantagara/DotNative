@@ -1,4 +1,5 @@
 //! Row swipe actions (opcode 62): the pan target and the revealed action panel.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 
 pub(super) struct SwipeIvars {

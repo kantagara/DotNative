@@ -1,5 +1,6 @@
 //! WKWebView host reached through the Objective-C runtime: navigation
 //! delegate, script bridge, commands and teardown.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 
 pub(super) struct WebIvars {
@@ -90,14 +91,17 @@ define_class!(
                 return;
             }
             let web: *mut AnyObject = unsafe { msg_send![message, webView] };
+            // SAFETY: WebKit passes nil or a live WKWebView that outlives this callback.
             let Some(web) = (unsafe { web.as_ref() }) else { return };
             if !nc::bridge_allows(id, &web_url(web)) {
                 return;
             }
             let body: *mut AnyObject = unsafe { msg_send![message, body] };
+            // SAFETY: WKScriptMessage.body is nil or a live object for this callback.
             let Some(body) = (unsafe { body.as_ref() }) else { return };
             let is_string: bool = unsafe { msg_send![body, isKindOfClass: NSString::class()] };
             if is_string {
+                // SAFETY: isKindOfClass: NSString was checked just above, so the cast is valid.
                 let text: &NSString = unsafe { &*(body as *const AnyObject as *const NSString) };
                 nc::emit_message(id, &text.to_string());
             }
@@ -122,6 +126,8 @@ pub(super) fn declare_protocols() {
     let class = WebDelegate::class() as *const AnyClass as *mut AnyClass;
     for name in [c"WKNavigationDelegate", c"WKScriptMessageHandler"] {
         if let Some(protocol) = AnyProtocol::get(name) {
+            // SAFETY: `class` is the registered WebDelegate class and `protocol` a live
+            // protocol; `DONE` guards against adding it twice.
             unsafe { objc2::ffi::class_addProtocol(class, protocol) };
         }
     }
@@ -152,7 +158,10 @@ pub(super) fn report_failure(id: u32, web: &AnyObject, error: &NSError) {
 }
 
 /// `absoluteString` of an NSURL pointer; empty for nil.
+/// # Safety
+/// `url` must be null or point to a live NSURL for the duration of the call.
 unsafe fn url_string(url: *mut AnyObject) -> String {
+    // SAFETY: guaranteed by this function's contract.
     let Some(url) = (unsafe { url.as_ref() }) else {
         return String::new();
     };
@@ -224,6 +233,7 @@ pub(super) fn content_controller(web: &UIView) -> Retained<AnyObject> {
 pub(super) fn approve_load(id: u32, url: &str) {
     nc::approve_once(id, url);
     if let Some(normalized) =
+        // SAFETY: `u` is a retained NSURL that lives through the closure.
         ns_url(url).map(|u| unsafe { url_string(Retained::as_ptr(&u) as *mut _) })
     {
         if normalized != url {
@@ -337,6 +347,7 @@ pub(super) fn evaluate(id: u32, request: u32, script: &str) {
         return;
     };
     let completion = RcBlock::new(move |result: *mut AnyObject, error: *mut NSError| {
+        // SAFETY: WebKit passes nil or a live NSError for the duration of the completion block.
         if let Some(error) = unsafe { error.as_ref() } {
             let mut message = error.localizedDescription().to_string();
             if let Some(detail) = error
@@ -349,6 +360,8 @@ pub(super) fn evaluate(id: u32, request: u32, script: &str) {
             nc::emit_script(id, request, false, &message);
             return;
         }
+        // SAFETY: `result` is nil or a live object during the completion block; the
+        // NSString cast is guarded by the isKindOfClass: filter.
         let text = unsafe { result.as_ref() }
             .filter(|value| unsafe { msg_send![*value, isKindOfClass: NSString::class()] })
             .map(|value| unsafe { &*(value as *const AnyObject as *const NSString) }.to_string())

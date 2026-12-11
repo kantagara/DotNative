@@ -1,5 +1,6 @@
 //! Layer styling: gradients, visual transforms, colors and the label/button
 //! configuration shared by sync and measurement.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 pub(super) fn apply_gradient(parent: &objc2_quartz_core::CALayer, node: &Node) {
     use objc2_foundation::{NSArray, NSNumber};
@@ -39,6 +40,8 @@ pub(super) fn apply_gradient(parent: &objc2_quartz_core::CALayer, node: &Node) {
         .collect();
     let objects: Vec<&objc2::runtime::AnyObject> = colors
         .iter()
+        // SAFETY: CGColor is a toll-free bridged Core Foundation object, so a
+        // reference to it is a valid reference to an Objective-C object; `colors` outlives the borrow.
         .map(|c| unsafe { &*((&**c as *const _) as *const objc2::runtime::AnyObject) })
         .collect();
     let locations: Vec<_> = g

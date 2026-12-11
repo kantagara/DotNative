@@ -1,4 +1,5 @@
 //! Applies a committed Navigation node to its UINavigationController.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::{action::NativeAction, *};
 use crate::platform::ios::color;
 

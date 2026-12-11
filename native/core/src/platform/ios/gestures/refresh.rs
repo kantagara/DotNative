@@ -1,4 +1,5 @@
 //! UIRefreshControl (opcode 61) on scroll views.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 
 pub(super) struct RefreshIvars {
@@ -54,6 +55,8 @@ pub(super) fn sync_refresh(id: u32, view: &UIView, refresh: Refresh, mtm: MainTh
                     sel!(refreshed:),
                     UIControlEvents::ValueChanged,
                 );
+                // SAFETY: pointers come from live retained objects; the runtime retains `target`
+                // for the control's lifetime and REFRESH_KEY's address is the unique key.
                 objc2::ffi::objc_setAssociatedObject(
                     Retained::as_ptr(&control) as *mut AnyObject,
                     &REFRESH_KEY as *const u8 as *const std::ffi::c_void,

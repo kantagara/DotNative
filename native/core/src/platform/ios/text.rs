@@ -1,4 +1,5 @@
 //! Attributed text, fonts, line breaking and alignment for labels and buttons.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 pub(super) fn attributed_text(
     node: &Node,

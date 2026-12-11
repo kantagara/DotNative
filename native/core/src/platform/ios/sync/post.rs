@@ -1,5 +1,6 @@
 //! Sync phase 8, after layer animations are re-enabled: navigation stacks,
 //! modals, the window background and the mounted root.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::super::*;
 
 impl NativeRegistry {

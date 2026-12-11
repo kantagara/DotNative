@@ -1,4 +1,5 @@
 //! Native leaf measurement with detached, reusable UIKit prototypes.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 pub struct NativeMeasurer {
     radio: Option<Retained<NativeRadio>>,

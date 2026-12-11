@@ -1,4 +1,5 @@
 //! UIKit Picker (menu or wheel) and DatePicker controls.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 
 pub(super) struct PickerIvars {
