@@ -19,28 +19,33 @@
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">30.0</SupportedOSPlatformVersion>
 	</PropertyGroup>
 
+	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' And '$(Configuration)' == 'Release'">
+		<AndroidLinkTool>r8</AndroidLinkTool>
+	</PropertyGroup>
+
 	<PropertyGroup>
 		<!-- The shared library folder (comparisons/fni-slice/Shared). Overridable for builds outside the repo layout. -->
 		<FniSharedDir Condition="'$(FniSharedDir)' == ''">..\Shared</FniSharedDir>
+		<FniAssets>$(FniSharedDir)\Assets</FniAssets>
 	</PropertyGroup>
 
+	<!-- Launcher icon and launch screen are the real app's own images. -->
 	<ItemGroup>
-		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#1E6BFF" />
-		<MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#1E6BFF" BaseSize="128,128" />
+		<MauiIcon Include="$(FniAssets)\icon\icon.png" Link="appicon.png" />
+		<MauiSplashScreen Include="$(FniAssets)\splash.png" Link="launch.png" Color="#0D0D0D" BaseSize="200,200" />
 	</ItemGroup>
 
-	<!-- Fonts and images come from the shared folder through Link metadata; nothing is copied into this project. -->
+	<!-- Everything is linked from Shared/Assets; nothing is copied into this project. -->
 	<ItemGroup>
-		<MauiFont Include="$(FniSharedDir)\Assets\fonts\MPLUSRounded1c-*.ttf" Link="Resources\Fonts\%(Filename)%(Extension)" />
-		<MauiFont Include="$(FniSharedDir)\Assets\fonts\MaterialIcons-Regular.otf" Link="Resources\Fonts\%(Filename)%(Extension)" />
-	</ItemGroup>
-
-	<!-- Raw bundle keeps the folder paths the shared code uses (images/logo.png, flags/uk.png, ...). -->
-	<ItemGroup>
-		<BundleResource Include="$(FniSharedDir)\Assets\images\*.*" Link="images\%(Filename)%(Extension)" />
-		<BundleResource Include="$(FniSharedDir)\Assets\flags\*.*" Link="flags\%(Filename)%(Extension)" />
-		<BundleResource Include="$(FniSharedDir)\Assets\sports\*.*" Link="sports\%(Filename)%(Extension)" />
-		<BundleResource Include="$(FniSharedDir)\Assets\thumbnails\*.*" Link="thumbnails\%(Filename)%(Extension)" />
+		<MauiFont Include="$(FniAssets)\fonts\*.ttf;$(FniAssets)\fonts\*.otf" Link="Resources\Fonts\%(Filename)%(Extension)" />
+		<!-- PNG and JPEG keep their folder paths (images/logo.png, ...) as raw app assets on both platforms. -->
+		<MauiAsset Include="$(FniAssets)\splash.png" LogicalName="splash.png" />
+		<MauiAsset Include="$(FniAssets)\flags\*" LogicalName="flags\%(Filename)%(Extension)" />
+		<MauiAsset Include="$(FniAssets)\icon\*" LogicalName="icon\%(Filename)%(Extension)" />
+		<MauiAsset Include="$(FniAssets)\icons\*" LogicalName="icons\%(Filename)%(Extension)" />
+		<MauiAsset Include="$(FniAssets)\images\*" LogicalName="images\%(Filename)%(Extension)" />
+		<MauiAsset Include="$(FniAssets)\sports\*" LogicalName="sports\%(Filename)%(Extension)" />
+		<MauiAsset Include="$(FniAssets)\thumbnails\*" LogicalName="thumbnails\%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<!-- Scroll benchmark driver, compiled from Shared so every framework uses the same code. -->
@@ -50,7 +55,6 @@
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
-		<PackageReference Include="CommunityToolkit.Maui" Version="16.0.0" />
 	</ItemGroup>
 
 	<ItemGroup>

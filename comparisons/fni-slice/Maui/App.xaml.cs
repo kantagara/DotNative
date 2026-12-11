@@ -6,94 +6,84 @@ namespace FniSlice.Maui;
 
 public partial class App : Application
 {
-	public const string AppId = "com.fnislice.maui";
+    public const string AppId = "com.fnislice.maui";
 
-	public readonly AppState State = new(new MauiKeyValueStore(), new MauiSecureStore(), AuthServiceFactory.Create());
+    public readonly AppState State;
 
-	public App()
-	{
-		InitializeComponent();
-		ApplyTheme(State.DarkMode);
-	}
+    public App()
+    {
+        InitializeComponent();
+        var directory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "FniSlice"
+        );
+        State = new AppState(
+            JsonFileStore.Preferences(directory),
+            JsonFileStore.Session(directory),
+            AuthServiceFactory.Create()
+        );
+        ApplyTheme(State.DarkMode);
+        // Until the Dark mode switch is used the app follows the system theme, also while it runs.
+        RequestedThemeChanged += (_, _) =>
+        {
+            if (
+                State.Prefs.Get(AppState.DarkModeKey) is not null
+                || State.DarkMode == Theme.Dark
+                || Windows.Count == 0
+            )
+                return;
+            ApplyTheme(State.DarkMode);
+            var signedIn = !string.IsNullOrEmpty(State.Session.Get(AppState.TokenKey));
+            ReplaceRoot(signedIn ? new HomePage(State) : new LandingPage(State));
+        };
+        // Android: the page is resized above the keyboard instead of being pushed up as a whole.
+        Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific.Application.SetWindowSoftInputModeAdjust(
+            this,
+            Microsoft
+                .Maui
+                .Controls
+                .PlatformConfiguration
+                .AndroidSpecific
+                .WindowSoftInputModeAdjust
+                .Resize
+        );
+    }
 
-	/// <summary>Dark colours from FniTheme.Dark. Setting the resources refreshes every DynamicResource binding.</summary>
-	public static readonly IReadOnlyDictionary<string, string> DarkColors = new Dictionary<string, string>
-	{
-		["Background"] = "#0D0D0D",
-		["SecondaryBackground"] = "#161616",
-		["Surface"] = "#252525",
-		["TextColor"] = "#D9D9D9",
-		["MutedText"] = "#A0A0A0",
-		["ErrorColor"] = "#EE6D6D",
-		["CardBackground"] = "#0D0D0D",
-		["Divider"] = "#3A3A3A",
-		["BubbleIn"] = "#252525",
-		["AvatarFill"] = "#D9D9D9",
-		["AvatarText"] = "#FFFFFF",
-		["TabBar"] = "#252525",
-	};
+    public void ApplyTheme(bool dark)
+    {
+        Theme.Dark = dark;
+        UserAppTheme =
+            State.Prefs.Get(AppState.DarkModeKey) is null ? AppTheme.Unspecified
+            : dark ? AppTheme.Dark
+            : AppTheme.Light;
+#if ANDROID
+        // Dark status and navigation bar icons on the light theme.
+        if (Platform.CurrentActivity?.Window is { } window)
+        {
+            var bars = AndroidX.Core.View.WindowCompat.GetInsetsController(
+                window,
+                window.DecorView
+            )!;
+            bars.AppearanceLightStatusBars = bars.AppearanceLightNavigationBars = !dark;
+        }
+#endif
+    }
 
-	public static readonly IReadOnlyDictionary<string, string> LightColors = new Dictionary<string, string>
-	{
-		["Background"] = "#FFFFFF",
-		["SecondaryBackground"] = "#F5F6F7",
-		["Surface"] = "#F6F6F6",
-		["TextColor"] = "#262626",
-		["MutedText"] = "#6E6E6E",
-		["ErrorColor"] = "#B83737",
-		["CardBackground"] = "#FFFFFF",
-		["Divider"] = "#D0D0D0",
-		["BubbleIn"] = "#F6F6F6",
-		["AvatarFill"] = "#D9D9D9",
-		["AvatarText"] = "#262626",
-		["TabBar"] = "#F6F6F6",
-	};
+    /// <summary>Replaces the whole stack with one root page (sign-in, sign-out, language or theme change).</summary>
+    public void ReplaceRoot(Page page) => Windows[0].Page = new NavigationPage(page);
 
-	public void ApplyTheme(bool dark)
-	{
-		UserAppTheme = dark ? AppTheme.Dark : AppTheme.Light;
-		foreach (var (key, hex) in dark ? DarkColors : LightColors)
-			Resources[key] = Color.FromArgb(hex);
-	}
-
-	/// <summary>Replaces the whole stack with one root page (after sign-in, sign-out, and so on).</summary>
-	public void ReplaceRoot(Page page)
-	{
-		NavigationPage.SetHasNavigationBar(page, false);
-		Windows[0].Page = new NavigationPage(page);
-	}
-
-	protected override Window CreateWindow(IActivationState? activationState)
-	{
-		var window = new Window(new ContentPage());
-		_ = ChooseRootAsync(window);
-		return window;
-	}
-
-	/// <summary>Opens Home when a session exists, otherwise Landing. The scroll benchmark skips both gates.</summary>
-	private async Task ChooseRootAsync(Window window)
-	{
-		if (ScrollBench.Requested(AppId))
-		{
-			// Benchmark runs open Home directly and write nothing to storage.
-			var home = new HomePage(State, startOnGames: true);
-			NavigationPage.SetHasNavigationBar(home, false);
-			window.Page = new NavigationPage(home);
-			return;
-		}
-
-		string? token;
-		try
-		{
-			token = await State.Secure.GetAsync(AppState.TokenKey);
-		}
-		catch (Exception)
-		{
-			token = null;
-		}
-
-		Page root = string.IsNullOrEmpty(token) ? new LandingPage(State) : new HomePage(State, startOnGames: true);
-		NavigationPage.SetHasNavigationBar(root, false);
-		window.Page = new NavigationPage(root);
-	}
+    /// <summary>Opens Home when a session exists, otherwise Landing. The scroll benchmark opens Home and stores nothing.</summary>
+    protected override Window CreateWindow(IActivationState? activationState)
+    {
+        var display = DeviceDisplay.Current.MainDisplayInfo;
+        Ui.Measure(display.Width / display.Density, display.Height / display.Density);
+        var signedIn =
+            ScrollBench.Requested(AppId)
+            || !string.IsNullOrEmpty(State.Session.Get(AppState.TokenKey));
+        var window = new Window(
+            new NavigationPage(signedIn ? new HomePage(State) : new LandingPage(State))
+        );
+        window.Created += (_, _) => ApplyTheme(State.DarkMode);
+        return window;
+    }
 }

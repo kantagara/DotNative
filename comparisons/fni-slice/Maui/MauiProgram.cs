@@ -1,23 +1,49 @@
-using CommunityToolkit.Maui;
+using Microsoft.Maui.Handlers;
 
 namespace FniSlice.Maui;
 
 public static class MauiProgram
 {
-	public static MauiApp CreateMauiApp()
-	{
-		var builder = MauiApp.CreateBuilder();
-		builder
-			.UseMauiApp<App>()
-			.UseMauiCommunityToolkit()
-			.ConfigureFonts(fonts =>
-			{
-				fonts.AddFont("MPLUSRounded1c-Regular.ttf", "MPLUSRoundedRegular");
-				fonts.AddFont("MPLUSRounded1c-Medium.ttf", "MPLUSRoundedMedium");
-				fonts.AddFont("MPLUSRounded1c-Bold.ttf", "MPLUSRoundedBold");
-				fonts.AddFont("MaterialIcons-Regular.otf", "MaterialIcons");
-			});
+    public static MauiApp CreateMauiApp()
+    {
+        var builder = MauiApp.CreateBuilder();
+        builder
+            .UseMauiApp<App>()
+            .ConfigureFonts(fonts =>
+            {
+                fonts.AddFont("MPLUSRounded1c-Regular.ttf", "Regular");
+                fonts.AddFont("MPLUSRounded1c-Medium.ttf", "Medium");
+                fonts.AddFont("MPLUSRounded1c-Bold.ttf", "Bold");
+                fonts.AddFont("MPLUSRounded1c-ExtraBold.ttf", "ExtraBold");
+                fonts.AddFont("MaterialIcons-Regular.otf", "Icons");
+            });
 
-		return builder.Build();
-	}
+        // Text fields are drawn by the screens (rounded box, own border): remove the native chrome.
+        EntryHandler.Mapper.AppendToMapping(
+            "Plain",
+            (handler, _) =>
+            {
+#if ANDROID
+                handler.PlatformView.Background = null;
+                handler.PlatformView.SetPadding(0, 0, 0, 0);
+#elif IOS
+                handler.PlatformView.BorderStyle = UIKit.UITextBorderStyle.None;
+#endif
+            }
+        );
+        EditorHandler.Mapper.AppendToMapping(
+            "Plain",
+            (handler, _) =>
+            {
+#if ANDROID
+                handler.PlatformView.Background = null;
+                handler.PlatformView.SetPadding(0, 0, 0, 0);
+#elif IOS
+                handler.PlatformView.BackgroundColor = UIKit.UIColor.Clear;
+#endif
+            }
+        );
+
+        return builder.Build();
+    }
 }
