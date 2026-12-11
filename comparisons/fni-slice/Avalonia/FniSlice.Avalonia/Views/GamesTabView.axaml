@@ -245,11 +245,7 @@
             />
 
             <!-- Filter: price per player and distance. -->
-            <Border
-                DockPanel.Dock="Top"
-                Classes="menu"
-                IsVisible="{Binding FilterOpen}"
-            >
+            <Border DockPanel.Dock="Top" Classes="menu" IsVisible="{Binding FilterOpen}">
                 <ScrollViewer>
                     <StackPanel Spacing="8" Margin="{s:Pad 14,0}">
                         <TextBlock
