@@ -10,3 +10,4 @@ pub(crate) mod locale;
 pub(crate) mod sf_symbols;
 pub(crate) mod text;
 pub(crate) mod transaction;
+pub(crate) mod visual;

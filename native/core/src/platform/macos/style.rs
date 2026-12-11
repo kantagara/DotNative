@@ -1,62 +1,18 @@
 use super::*;
+use crate::platform::apple::visual;
 
 pub(super) fn apply_visual(
     layer: &objc2_quartz_core::CALayer,
     node: &Node,
 ) -> objc2_quartz_core::CATransform3D {
-    let v = node.visual;
-    layer.setOpacity(v.opacity);
-    layer.setBorderWidth(v.border_width as _);
-    layer.setBorderColor(Some(&color(v.border_color).CGColor()));
-    layer.setShadowColor(Some(&color(v.shadow_color).CGColor()));
-    // A layer with shadowOpacity > 0 gets an offscreen shadow pass every frame (no
-    // shadowPath), even when the colour is transparent; most nodes have no shadow.
-    layer.setShadowOpacity(if v.shadow_color[3] == 0 { 0. } else { 1. });
-    layer.setShadowRadius(v.shadow_blur as _);
-    layer.setShadowOffset(CGSize::new(v.shadow_x as _, v.shadow_y as _));
-    layer.setMasksToBounds(v.clip && node.kind != Kind::NavigationPage);
-    let transform = objc2_quartz_core::CATransform3D::new_translation(
-        v.translate_x as _,
-        v.translate_y as _,
-        0.,
-    )
-    .rotate((v.rotation as f64).to_radians(), 0., 0., 1.)
-    // RTL-mirrored icons flip about the box center like a negative X scale.
-    .scale(
-        if node.mirrored() {
-            -v.scale_x
-        } else {
-            v.scale_x
-        } as _,
-        v.scale_y as _,
-        1.,
-    );
-    let p = node.projection;
-    let projection = objc2_quartz_core::CATransform3D {
-        m11: p[0] as _,
-        m12: p[1] as _,
-        m13: p[2] as _,
-        m14: p[3] as _,
-        m21: p[4] as _,
-        m22: p[5] as _,
-        m23: p[6] as _,
-        m24: p[7] as _,
-        m31: p[8] as _,
-        m32: p[9] as _,
-        m33: p[10] as _,
-        m34: p[11] as _,
-        m41: p[12] as _,
-        m42: p[13] as _,
-        m43: p[14] as _,
-        m44: p[15] as _,
-    };
+    let transform = visual::apply_visual(layer, node);
     // AppKit uses a top-left anchor for backing layers. The public transform
     // contract uses the box center; conjugate without changing AppKit's anchor.
     let bounds = layer.bounds();
     let anchor = layer.anchorPoint();
     let pivot_x = bounds.size.width * (0.5 - anchor.x);
     let pivot_y = bounds.size.height * (0.5 - anchor.y);
-    centered_transform(transform.concat(projection), pivot_x, pivot_y)
+    centered_transform(transform, pivot_x, pivot_y)
 }
 pub(super) fn centered_transform(
     transform: objc2_quartz_core::CATransform3D,
