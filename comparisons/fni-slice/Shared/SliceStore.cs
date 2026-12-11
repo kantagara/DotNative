@@ -125,9 +125,25 @@ public static class SliceStore
         return Sent.TryGetValue(chat.Id, out var sent) ? [.. history, .. sent] : history;
     }
 
+    private static DateTime? newestFixture;
+    private static DateTime lastSentAt = DateTime.MinValue;
+
+    /// Newer than every fixture message and every earlier send, so a sent message always
+    /// sorts last in its room and moves the room to the top of the list.
+    private static DateTime NextSentAt()
+    {
+        newestFixture ??= Fixtures
+            .Chats.SelectMany(chat => SliceData.Messages(chat).Select(m => m.SentAt))
+            .Concat(Fixtures.Chats.Select(chat => chat.LastMessage.SentAt))
+            .Max();
+        var newest = newestFixture.Value > lastSentAt ? newestFixture.Value : lastSentAt;
+        var at = DateTime.Now > newest ? DateTime.Now : newest.AddMinutes(1);
+        return lastSentAt = at;
+    }
+
     public static ChatMessage Send(Chat chat, string text)
     {
-        var message = new ChatMessage(SliceData.Me, text, DateTime.Now);
+        var message = new ChatMessage(SliceData.Me, text, NextSentAt());
         if (!Sent.TryGetValue(chat.Id, out var sent))
             Sent[chat.Id] = sent = [];
         sent.Add(message);
