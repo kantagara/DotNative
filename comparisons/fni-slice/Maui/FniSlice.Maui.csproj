@@ -21,6 +21,8 @@
 
 	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' And '$(Configuration)' == 'Release'">
 		<AndroidLinkTool>r8</AndroidLinkTool>
+		<!-- Resource shrinking (aapt2 + R8): removes the Android resources nothing references. -->
+		<AndroidLinkResources>true</AndroidLinkResources>
 	</PropertyGroup>
 
 	<PropertyGroup>

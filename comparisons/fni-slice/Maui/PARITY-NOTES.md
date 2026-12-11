@@ -1,26 +1,63 @@
 # FNI slice MAUI: parity notes
 
-Status: iOS and Android Release builds succeed. Only the first two screens were checked on the simulator
-(language card and landing). Screens 3 to 11 were built but not compared with the reference, because the iOS
-simulator tap tool was not granted in this session, so no taps could be sent.
+Checklist = the rows of shared-update-3. A tick means the row was exercised at runtime on that platform with the Release
+build (iOS simulator iPhone 17 Pro class device, dark system theme; Android emulator 1080x2400 with the R8 Release APK,
+dark system theme). "(-)" means not exercised on that platform.
 
-- Language card (01): matches the reference layout (flags, ring on the selected flag, Apply). The dim behind the
-  card is lighter than the reference, and the card is taller because the padding is larger.
-- Landing (02): orbit, title, sign-in and register rows are built; the orbit radii are estimates from the reference.
-- Login (03), Home (04, 10, 11), Details (05, 06), Chats (07, 08), Profile (09): built, not compared.
-- Images are bundled with BundleResource at the app root (images/, flags/, sports/, thumbnails/) so the paths match
-  Shared. MauiImage would rename and downscale the files.
-- Icons are MaterialIcons codepoints checked against the font. The real app uses SVG icons (svg/home.svg,
-  games.svg, chat.svg, all_sports.svg) that are not in Shared/Assets, so the tab bar and some icons differ.
-- Google and Apple buttons: a "G" text and the Material apple glyph, not the brand logos (no brand assets in Shared).
-- Terms of service and Privacy policy: no URL exists in Shared or Samples, so they show the "Not available" toast.
-- Sort "Closest location" measures distance from a fixed point in Belgrade (the fixtures are around it).
-- Language "Russian": stored as the choice, but Strings has no Russian text, so the UI stays English.
-- Strings not in Shared (titles, labels) are English literals copied from the reference screenshots.
-- Dark mode: resource colours are swapped at runtime (App.ApplyTheme) because MAUI theme dictionaries did not
-  parse in this XAML setup.
-- LanguageCard is built in code: XAML needs a parameterless constructor and the card takes AppState.
-- Map image (05): shown as in the spec; the reference screenshot shows an empty area.
-- Scroll benchmark: ScrollBench is linked into the project and the app opens Home signed in, on the games tab, when
-  FNI_BENCH=scroll. The benchmark print was NOT observed: the console launch was cut off by my 60 s timeout before
-  the 10 s run finished, and the app then exited. Re-run without the timeout to get the FNI_SCROLL line.
+| Row | iOS | Android |
+|---|---|---|
+| Toast "Not part of this demo" (pill, 2 s): Landing Register | x | x |
+| Toast: Login Forgot password / Google / Apple | x (Forgot) | (-) |
+| Toast: Home round "+" | x | x |
+| Toast: Details share, organizer chip, Players overview, See on map | x | x (share, chip, Players overview; See on map see below) |
+| Toast: Chats "+", group room header icon | x | x |
+| Toast: Profile pencil badge, Add or change a sport, Edit your information, Terms, Privacy, Ad privacy | x | x (pencil only) |
+| First launch language card, flag tap switches and stores `selected_local`, Apply only closes it | x | x |
+| Card shown again while no language is stored | x | x |
+| Theme follows system until Dark mode switch, choice stored, both themes look right | x | x |
+| Landing: orbit animation, Sign in | x | x |
+| Login: back, wrong password -> `requestFailed` toast, right password -> Home, session stored | x | x |
+| Login: eye toggle, Sign in disabled until both fields filled | x | x |
+| Login: form stays visible above the keyboard | x | x |
+| Home list (virtualized), sport dropdown, sort panel, filter panel | x | x |
+| Card body or its "Sign up" button opens Details (button never signs up) | x | x (button) |
+| Card rows (sport, place, "N (M missing)", 1hr, terrain - venue, total and per player) | x | x |
+| My games: Upcoming / Finished, empty texts, card button "Details" | x | x |
+| Details: summary chip, avatars, rows, comment, Sign up; Sign up drops missing, adds "DP", game under My games, button gone | x | x |
+| Chats: search filters by name, row opens room | x | (-) search, x row |
+| Room: newest at the bottom, send adds message, field clears, send disabled while empty | x | x |
+| Profile: header, rows in order, Language expands inline flags, flag switches and stores | x | x |
+| Sign out clears session, returns to Landing | x | x |
+| Relaunch: language, theme and session persist; sign-ups and messages do not | x | x (language, theme, session) |
+
+## What is not 1:1 or not verified
+
+- After sending a message the room does not move to the top of the list while the machine clock is before
+  3 January 2027: Shared `Fixtures` dates the last messages 2027-01-03 18:00 and `SliceStore.Send` stamps the new
+  message with `DateTime.Now`, so it sorts below the fixtures. The MAUI list is refreshed from `SliceStore.Changed`
+  and uses `SliceStore.Chats` unchanged, so every app that uses Shared shows this until the clock passes the fixture
+  date. Needs a change in Shared (stamp the message after the newest fixture message), not done here.
+- Android emulator: a few runs hit "FNI Slice isn't responding" or an unresponsive first second while the host was
+  running other builds (load average above 20); the app was responsive in every run once started, first frame
+  after about 5 s on the loaded emulator. Not reproducible as an app fault, not proven either way.
+- Google and Apple buttons use the Shared `icons/google.png` and `icons/apple.png`; Terms of service and Privacy policy
+  show the toast as in the checklist.
+- The iOS password-save sheet of the simulator appears after a successful sign in (system UI, not the app).
+- Android resource shrinking: `AndroidLinkResources=true` is set; the APK size did not change with it
+  (29.29 MB before and after), so the SDK seems to apply it already or to ignore it for this app.
+
+## Implementation notes
+
+- Images are `MauiAsset` files with their Shared paths (`images/`, `icons/`, `flags/`, `sports/`, `thumbnails/`, `icon/`).
+  On Android they are read from `file:///android_asset/...`, on iOS from the bundle; every image (orbit avatars, flags,
+  sport icons, thumbnails, tab bar art, tab icons, map) was seen rendering on both platforms.
+- Colours are read from `Theme` (FniTheme dark and light) when a screen is built; a theme switch or a system theme
+  change replaces the root page.
+- Game card detail rows are created by `GameCard.Detail`, which returns the row itself. An earlier version fetched the
+  row through the label's `Parent`; after the list was reloaded (sport filter) some recycled cards then lost their
+  "1hr" row on iOS.
+- The login form scrolls the focused field into view after the keyboard has opened (page resize on Android,
+  safe-area keyboard inset on iOS).
+- Chats list refreshes on `SliceStore.Changed`.
+- Scroll benchmark: `ScrollBench` is linked and the iOS `FNI_SCROLL` run is wired to the UICollectionView; Android prints
+  `FNI_FIRST_FRAME` (seen in logcat). `measure.py` runs both.
