@@ -3,14 +3,11 @@
 //! styling a toolkit cannot express degrades with a one-time warning instead.
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "linux")]
-use super::text_echo;
 #[cfg(target_os = "windows")]
 mod windows;
 
-use crate::Result;
 #[cfg(target_os = "linux")]
-use crate::{Engine, Frame, Kind};
+use crate::{Engine, Frame, Kind, Result};
 
 #[cfg(target_os = "linux")]
 pub(crate) use linux::flush;
@@ -88,11 +85,6 @@ fn icon(name: &str) -> Option<&'static (&'static str, &'static str, char)> {
     ICONS
         .iter()
         .find(|(known, _, _)| known.eq_ignore_ascii_case(name))
-}
-
-fn validate(bytes: &[u8]) -> Result<()> {
-    crate::protocol::parse(bytes)?;
-    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -337,6 +329,7 @@ mod font_assets_linux;
 fn expect_state(id: u32, kind: u32, value: f32) {
     let mut event = [0u8; 256];
     let mut found = false;
+    // SAFETY: `event` is a writable buffer of `event.len()` bytes, exclusively borrowed per call.
     while unsafe { crate::events::dotnative_poll_event(event.as_mut_ptr(), event.len()) } != 0 {
         found |= u32::from_le_bytes(event[..4].try_into().unwrap()) == id
             && u32::from_le_bytes(event[4..8].try_into().unwrap()) == kind
@@ -349,6 +342,8 @@ fn expect_state(id: u32, kind: u32, value: f32) {
 #[cfg(feature = "dev-host")]
 fn register_plugins(window: *mut std::ffi::c_void) {
     #[cfg(dotnative_native_plugins)]
+    // SAFETY: the statically linked plugin registry is called once, on the UI thread,
+    // with the live native window handle.
     unsafe {
         extern "C" {
             fn dotnative_register_plugins(window: *mut std::ffi::c_void) -> i32;
