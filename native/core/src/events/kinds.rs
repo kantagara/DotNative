@@ -30,7 +30,7 @@ pub const EVENT_MODAL_DISMISSED: u32 = 37;
 pub const EVENT_MODAL_PRESENTED: u32 = 38;
 pub const EVENT_MODAL_DETENT_CHANGED: u32 = 39;
 
-/// Gesture event kinds (see `crate::gestures`).
+/// Gesture event kinds (re-exported by the gestures module).
 pub const EVENT_TAP: u32 = 40;
 pub const EVENT_LONG_PRESS: u32 = 41;
 pub const EVENT_PAN: u32 = 42;
@@ -39,7 +39,7 @@ pub const EVENT_ROTATION: u32 = 44;
 pub const EVENT_SWIPE: u32 = 45;
 pub const EVENT_ACTION: u32 = 46;
 
-/// Native control event kinds (see `crate::native_controls`). Picker selection
+/// Native control event kinds (re-exported by the native_controls module). Picker selection
 /// uses `EVENT_VALUE_CHANGED`.
 pub const EVENT_DATE_CHANGED: u32 = 47;
 pub const EVENT_WEB_STARTED: u32 = 48;

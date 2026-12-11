@@ -8,6 +8,7 @@ mod physics;
 mod tests;
 mod wire;
 
+#[allow(unused_imports)]
 pub(crate) use physics::{action_width, clamp_swipe, settle_swipe, swipe_direction};
 pub(crate) use wire::{parse, Payload};
 
@@ -23,6 +24,7 @@ pub(crate) const SWIPE: u8 = 32;
 pub(crate) const SIMULTANEOUS: u8 = 1;
 
 /// Event kinds owned by this module.
+#[allow(unused_imports)]
 pub(crate) use crate::events::kinds::{
     EVENT_ACTION, EVENT_LONG_PRESS, EVENT_PAN, EVENT_PINCH, EVENT_ROTATION, EVENT_SWIPE, EVENT_TAP,
 };
