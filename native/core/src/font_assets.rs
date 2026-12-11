@@ -138,7 +138,7 @@ struct Registered {
     _resource: Box<dyn Any>,
 }
 thread_local! {static FONTS:RefCell<HashMap<String,Registered>>=RefCell::new(HashMap::new());}
-#[cfg_attr(target_os = "windows", allow(dead_code))]
+#[cfg_attr(any(target_os = "windows", target_os = "linux"), allow(dead_code))]
 pub fn ensure(
     node: &Node,
     register: impl FnOnce(&FontAsset) -> Result<Box<dyn Any>>,

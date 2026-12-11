@@ -37,6 +37,8 @@ pub use protocol::{Kind, LayoutStyle, Style};
 pub use session::initialize;
 #[cfg(test)]
 pub(crate) use session::ForeignThread;
+// ENGINE is unused on targets whose adapter flushes through session::flush_with.
+#[allow(unused_imports)]
 pub(crate) use session::{bind_thread, mark_committed, ENGINE};
 pub use taffy::{AvailableSpace, Size};
 
