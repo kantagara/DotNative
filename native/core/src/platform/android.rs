@@ -483,7 +483,7 @@ impl Measure for NativeMeasurer {
                         JValue::Float(width),
                         JValue::Object(&image),
                         JValue::Object(&family),
-                        JValue::Int(n.typography.weight as i32),
+                        JValue::Int(face_weight(n)),
                         JValue::Bool(n.typography.italic as u8),
                         JValue::Int(n.text_alignment() as i32),
                         JValue::Int(n.typography.max_lines),
@@ -527,6 +527,15 @@ struct Registry {
     root: u32,
 }
 // Keep the Java ABI explicit; Rust enum discriminants are not wire IDs.
+/// A node that carries a font asset is drawn with exactly that face (iOS selects it by its PostScript
+/// name and ignores the requested weight); a family registered with several weights must not pick
+/// another one on Android just because the style asks for a bolder weight.
+fn face_weight(n: &Node) -> i32 {
+    n.font_asset
+        .as_ref()
+        .map_or(n.typography.weight as i32, |asset| asset.weight as i32)
+}
+
 fn native_kind(kind: Kind) -> i32 {
     kind.wire_id()
 }
@@ -851,7 +860,7 @@ impl Registry {
                         &[
                             JValue::Object(self.views[&id].as_obj()),
                             JValue::Object(&family),
-                            JValue::Int(t.weight as i32),
+                            JValue::Int(face_weight(n)),
                             JValue::Bool(t.italic as u8),
                             JValue::Int(n.text_alignment() as i32),
                             JValue::Int(t.max_lines),
