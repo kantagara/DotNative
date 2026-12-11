@@ -341,9 +341,8 @@ stream is a native-memory view, so dispose it) and the assembly's embedded resou
 elsewhere. `FontSource.FromResource` uses the same lookup and reads the face in place.
 `FromResource` only checks that the asset exists (`AppAssets.Exists` reads nothing); the
 bytes are read the first time a node that uses the font is mounted, so a theme can declare
-every face and the first screen pays only for the ones it draws. After the first frame that
-needed a font, a background thread reads the faces still unread, so a later screen does not
-stall on them. Fonts are the one cost: Gradle deflates them (about half the size), and the
+every face and the first screen pays only for the ones it draws; a face is read when a
+screen first uses it. Fonts are the one cost: Gradle deflates them (about half the size), and the
 first read inflates each face once (about 50 ms per 3.5 MB face, measured on the Android
 emulator). An app that prefers the faster start over the smaller APK stores them by adding
 `android.aaptOptions.noCompress 'ttf', 'otf'` to its `Platform/Android/app/build.gradle`;

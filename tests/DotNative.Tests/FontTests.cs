@@ -71,11 +71,8 @@ internal static class FontTests
             lazyHost.RenderNow();
         }
         Check(embedded.IsLoaded && lazyNative.Fonts.Count == 1);
-        // The first frame that needed a font starts reading the still-unread declared ones
-        // in the background, so a later screen finds its face ready.
-        for (int wait = 0; !unused.IsLoaded && wait < 1000; wait++)
-            Thread.Sleep(10);
-        Check(unused.IsLoaded);
+        // The font nobody mounted is still unread.
+        Check(!unused.IsLoaded);
         Check(embedded.Data.SequenceEqual(expected));
         // A missing resource is still reported when declared, without reading anything.
         try

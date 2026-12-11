@@ -48,57 +48,6 @@ public sealed class FontSource
     /// <summary>True once the font bytes are in memory (always, except for a resource font not yet used).</summary>
     internal bool IsLoaded => ready;
 
-    /// <summary>Reads a deferred resource font now; a no-op for any other source.</summary>
-    internal void Load()
-    {
-        if (!ready)
-            ReadResourceFont();
-    }
-
-    // Declared resource fonts that no node has used yet, in declaration order.
-    private static readonly ConcurrentQueue<FontSource> declared = new();
-    private static int prefetching;
-    private const int PrefetchDelayMilliseconds = 2000;
-
-    /// <summary>
-    /// Reads the declared resource fonts that are still unread on one background thread. The
-    /// render session calls it after a frame that needed a font, so the first screen never
-    /// waits for a face it does not draw, while a later screen finds its font ready. A face
-    /// a node needs sooner is read by that node instead; both wait on the same lock, so
-    /// nothing is read twice.
-    /// </summary>
-    internal static void PrefetchDeclared()
-    {
-        if (declared.IsEmpty || Interlocked.Exchange(ref prefetching, 1) == 1)
-            return;
-        new Thread(() =>
-        {
-            // Let the first frames settle: the prefetch is for later screens.
-            Thread.Sleep(PrefetchDelayMilliseconds);
-            do
-            {
-                while (declared.TryDequeue(out var font))
-                {
-                    try
-                    {
-                        font.Load();
-                    }
-                    catch (Exception)
-                    {
-                        // Reported again, with its cause, when a node actually uses the font.
-                    }
-                }
-                Volatile.Write(ref prefetching, 0);
-                // A font declared after the last dequeue and before the flag was cleared.
-            } while (!declared.IsEmpty && Interlocked.Exchange(ref prefetching, 1) == 0);
-        })
-        {
-            IsBackground = true,
-            Priority = ThreadPriority.BelowNormal,
-            Name = "DotNative font prefetch",
-        }.Start();
-    }
-
     // Either an owned copy, or an embedded resource read in place (see ReadResourceFont).
     // The retained stream keeps the resource's assembly, and so the memory, alive.
     // A resource font has neither until first use; `ready` publishes them.
@@ -154,7 +103,6 @@ public sealed class FontSource
         resourceAssembly = assembly;
         resourceName = resource;
         cacheFamily = family.ToUpperInvariant();
-        declared.Enqueue(this);
     }
 
     private unsafe void ReadResourceFont()
