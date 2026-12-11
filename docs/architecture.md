@@ -412,6 +412,11 @@ Release apps are **NativeAOT**, not CoreCLR + DLLs, not Mono.
 Packaging (`packaging/DotNative.App/buildTransitive/DotNative.App.targets`):
 
 - `NativeLib=Static`, `IlcExportUnmanagedEntrypoints=true`
+- `IlcFoldIdenticalMethodBodies=true` (identical bodies share one address; about 5% off the
+  Android library). Set it to `false` in the app to keep every method distinct in stack traces.
+  Other size switches were measured and left off because they change behaviour or diagnostics:
+  `StackTraceSupport=false` (no method names in exception stack traces),
+  `InvariantGlobalization=true` on Android (culture names, weekday and month names).
 - `OutputType=Library` — the OS runner is the executable; C# exports C
   entry points (`dotnative_app_start`, `tick`, `resize`, `stop`, …)
 - `InvariantGlobalization=false` on Apple RIDs (system `libicucore`), `true`
