@@ -41,6 +41,13 @@ OS main thread. Other platforms currently enforce thread affinity only.
 There is one process-lifetime FFI session; no reset API is exposed yet.
 Independent Rust-owned Engine values can be used in unit tests.
 
+## Preview host (`dev-host` feature)
+
+The `dev-host` feature drives the loopback preview client. When
+`DOTNATIVE_PREVIEW_TOKEN` is not set it falls back to an unauthenticated
+loopback connection, which any local process can use. Never enable `dev-host` in
+release builds. `dotnative run` supplies the token and authenticates the host.
+
 ## Layout and native measurement
 
 Root width/height match the supplied viewport. VStack is a flex column; children
