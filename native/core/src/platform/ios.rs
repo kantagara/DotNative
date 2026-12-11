@@ -23,12 +23,13 @@ mod views;
 pub(super) use self::image::decoded_image;
 pub use self::measure::NativeMeasurer;
 use self::{
-    style::{apply_gradient, apply_style, apply_visual, configure_button, configure_label},
+    style::{apply_style, apply_visual, configure_button, configure_label},
     views::{
         configure_field, configure_radio, create_view, NativeRadio, NativeTextField, PaddedLabel,
     },
 };
 use crate::platform::apple::{
+    gradient::apply_gradient,
     kit::color,
     sf_symbols,
     text::{attributed_text, line_break, max_lines, styled_font, text_alignment},

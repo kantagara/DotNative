@@ -27,6 +27,7 @@ mod text_view;
 mod toolbar;
 mod views;
 use crate::platform::apple::{
+    gradient::apply_gradient,
     kit::color,
     sf_symbols,
     text::{attributed_text, line_break, max_lines, styled_font, text_alignment},
