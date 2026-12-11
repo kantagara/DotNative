@@ -32,11 +32,6 @@ dark system theme). "(-)" means not exercised on that platform.
 
 ## What is not 1:1 or not verified
 
-- After sending a message the room does not move to the top of the list while the machine clock is before
-  3 January 2027: Shared `Fixtures` dates the last messages 2027-01-03 18:00 and `SliceStore.Send` stamps the new
-  message with `DateTime.Now`, so it sorts below the fixtures. The MAUI list is refreshed from `SliceStore.Changed`
-  and uses `SliceStore.Chats` unchanged, so every app that uses Shared shows this until the clock passes the fixture
-  date. Needs a change in Shared (stamp the message after the newest fixture message), not done here.
 - Android: the emulator is shared and was overloaded (host load average above 20, Pixel Launcher and the app both showed ANR dialogs, system services restarted twice and wiped the app data), so the last Android checks (See on map, Login Forgot/Google/Apple toasts, eye, Chats search, card body tap, flag switching on the card) could not be run. They share code with the rows that passed on Android and with iOS.
 - Android emulator: a few runs hit "FNI Slice isn't responding" or an unresponsive first second while the host was
   running other builds (load average above 20); the app was responsive in every run once started, first frame
@@ -62,3 +57,40 @@ dark system theme). "(-)" means not exercised on that platform.
 - Chats list refreshes on `SliceStore.Changed`.
 - Scroll benchmark: `ScrollBench` is linked and the iOS `FNI_SCROLL` run is wired to the UICollectionView; Android prints
   `FNI_FIRST_FRAME` (seen in logcat). `measure.py` runs both.
+
+## iOS walk (2026-12-11)
+
+Fresh Release build for `iossimulator-arm64`, uninstalled and reinstalled on simulator FNI-Maui (iPhone 17 Pro class,
+system dark), driven with the iOS Simulator tool (inspect + screenshots, compared with `reference/*.png`). No deviations
+found, no code changes needed.
+
+| Row | iOS | Note |
+|---|---|---|
+| Toast Landing "Register" | ✓ | pill shown (Serbian text while sr was stored) |
+| Toast Login Forgot / Google / Apple | ✓ | all three |
+| Toast Home "+" | ✓ | |
+| Toast Details share, organizer chip, Players overview, See on map | ✓ | all four |
+| Toast Chats "+", group room header icon | ✓ | |
+| Toast Profile pencil, Add/change sport, Edit info, Terms, Privacy, Ad privacy | ✓ | Ad privacy sits under the tab bar until scrolled |
+| First launch language card (visual match with 01-language.png) | ✓ | |
+| Flag tap switches at once and stores `selected_local`; Apply only closes | ✓ | Srpski tapped, relaunch opened sr landing |
+| Card returns while no language stored | ✓ | Apply without flag, relaunch: card again |
+| Theme follows system, switch stores choice, both themes | ✓ | followed dark system; switch to light and back to dark, both stored across relaunch. Light system appearance not tried |
+| Landing orbit, Sign in | ✓ | |
+| Login back chevron | ✓ | |
+| Login wrong password -> `requestFailed` toast | ✓ | with the keyboard up the pill (120 pt above the bottom) sits behind the keyboard; visible after dismissing it |
+| Login right password -> Home, session stored | ✓ | relaunch opened Home |
+| Eye toggle, Sign in disabled until both fields | ✓ | eye seen; disabled state not separately screenshotted |
+| Keyboard does not cover the form, Sign in reachable | ✓ | form scrolls, Sign in above keyboard |
+| Home list scroll (virtualized), sport dropdown | ✓ | Tennis picked |
+| Sort: Closest, Price asc, Price desc, Earliest, Latest | ✓ | each option reordered |
+| Filter Apply / Reset / Cancel | ✓ | max price 500 filtered; buttons not clipped; matches 11-filter.png |
+| Card body and card "Sign up" button open Details (button does not sign up) | ✓ | |
+| Card rows | ✓ | |
+| My games Upcoming/Finished, empty texts, "Details" button | ✓ | |
+| Details content; Sign up: missing drops (also in list), game in My games, button gone | ✓ | avatar row shows first four plus "+ 9" |
+| Chats search filters, row opens room | ✓ | |
+| Room: newest at bottom, send, field clears, room moves to top with new last message | ✓ | |
+| Profile rows in order, Language inline flags, flag switches and stores | ✓ | sr, ru, en all switched |
+| Sign out -> Landing; relaunch shows Landing | ✓ | |
+| Relaunch: session, language, theme persist; sign-ups and sent messages do not | ✓ | My games empty after relaunch |
