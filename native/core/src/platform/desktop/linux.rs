@@ -30,6 +30,7 @@ mod widgets;
 use crate::session::Presenter;
 use crate::{Engine, Error, Frame, Node, Result};
 use gtk::{glib, prelude::*, subclass::prelude::*};
+#[cfg(feature = "dev-host")]
 use measure::NativeMeasurer;
 use std::{
     cell::{Cell, RefCell},
