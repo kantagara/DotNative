@@ -402,7 +402,7 @@ private void publishActivation(android.content.Intent intent) {
     }
     private void applyTypography(TextView text,int kind,String family,int weight,boolean italic,int alignment,int maxLines,int overflow,float letterSpacing,float lineHeight,int decoration){
         android.graphics.Typeface base=baseFont(family);
-        text.setTypeface(android.graphics.Typeface.create(base,weight,italic));
+        text.setTypeface(styledFace(family,base,weight,italic));
         text.setLetterSpacing(letterSpacing*density/text.getTextSize());
         text.setLineSpacing(lineHeight==0?0:lineHeight*density-text.getPaint().getFontSpacing(),1);
         int flags=text.getPaintFlags() & ~(android.graphics.Paint.UNDERLINE_TEXT_FLAG|android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
@@ -416,7 +416,7 @@ private void publishActivation(android.content.Intent intent) {
         }
         int lines=maxLines<0?(kind==2?0:1):maxLines;
         text.setSingleLine(lines==1);text.setMaxLines(lines==0?Integer.MAX_VALUE:lines);
-        text.setGravity(android.view.Gravity.CENTER_VERTICAL|(alignment==1?android.view.Gravity.CENTER_HORIZONTAL:alignment==2?android.view.Gravity.RIGHT:android.view.Gravity.LEFT));
+        text.setGravity(android.view.Gravity.CENTER_VERTICAL|(kind==3&&alignment!=2?android.view.Gravity.CENTER_HORIZONTAL:alignment==1?android.view.Gravity.CENTER_HORIZONTAL:alignment==2?android.view.Gravity.RIGHT:android.view.Gravity.LEFT));
         text.setJustificationMode(alignment==3?android.text.Layout.JUSTIFICATION_MODE_INTER_WORD:android.text.Layout.JUSTIFICATION_MODE_NONE);
         int mode=overflow==0?(kind==2?1:5):overflow;
         text.setEllipsize(mode==3?android.text.TextUtils.TruncateAt.START:mode==4?android.text.TextUtils.TruncateAt.MIDDLE:mode==5?android.text.TextUtils.TruncateAt.END:null);
@@ -470,6 +470,13 @@ private void publishActivation(android.content.Intent intent) {
             customFonts.put(key,typeface);
         }catch(java.io.IOException error){throw new IllegalArgumentException("Invalid font asset",error);}
     }
+    // A registered font family holding a single face is used as is: asking Android for another
+    // weight would synthesize bold on it, which iOS never does. Families with several faces pick by weight.
+    private static android.graphics.Typeface styledFace(String family,android.graphics.Typeface base,int weight,boolean italic){
+        java.util.List<android.graphics.fonts.Font> faces=customFontFaces.get(family.toLowerCase(java.util.Locale.ROOT));
+        if(faces!=null && faces.size()==1 && !italic)return base;
+        return android.graphics.Typeface.create(base,weight,italic);
+    }
     private static android.graphics.Typeface baseFont(String family){android.graphics.Typeface custom=customFonts.get(family.toLowerCase(java.util.Locale.ROOT));return custom!=null?custom:family.isEmpty()?android.graphics.Typeface.DEFAULT:android.graphics.Typeface.create(family,0);}
     public void fontVariations(View view,String axes){NodeView n=(NodeView)view;n.fontAxes=axes;if(n.content instanceof TextView)((TextView)n.content).setFontVariationSettings(axes==null||axes.isEmpty()?null:axes);}
     public void richText(View view,byte[] runs){NodeView n=(NodeView)view;if(n.content instanceof TextView)applyRuns((TextView)n.content,runs,n.fontAxes);}
@@ -483,7 +490,7 @@ private void publishActivation(android.content.Intent intent) {
         for(int i=0;i<count;i++){
             int length=b.getInt();float size=b.getFloat()*density;int color=b.getInt(),weight=b.getInt();boolean italic=b.get()!=0;int decoration=b.get();byte[] familyBytes=new byte[b.getInt()];b.get(familyBytes);String family=new String(familyBytes,java.nio.charset.StandardCharsets.UTF_8);
             android.graphics.Typeface base=baseFont(family);
-            span.setSpan(new RunSpan(size,color,android.graphics.Typeface.create(base,weight,italic),decoration,axes),offset,offset+length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);offset+=length;
+            span.setSpan(new RunSpan(size,color,styledFace(family,base,weight,italic),decoration,axes),offset,offset+length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);offset+=length;
         }
         view.setText(span);
     }
