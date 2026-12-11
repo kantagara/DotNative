@@ -135,6 +135,9 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
             }
         });
         getWindow().setDecorFitsSystemWindows(false);
+        // The launch theme turns this flag off; without it the system paints opaque black bars
+        // instead of letting the app surface show through the transparent ones.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
         getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
         getWindow().setNavigationBarContrastEnforced(false);
