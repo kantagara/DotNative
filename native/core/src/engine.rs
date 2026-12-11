@@ -365,7 +365,7 @@ impl Model {
                 Command::Children(id, children) => {
                     if let Some(missing) = children
                         .iter()
-                        .find(|child| !self.nodes.contains_key(child))
+                        .find(|child| !self.nodes.contains_key(*child))
                     {
                         return Err(at(*missing, Error::Tree("missing child")));
                     }
