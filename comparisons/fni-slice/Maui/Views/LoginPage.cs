@@ -172,11 +172,15 @@ public sealed class LoginPage : ContentPage
         var scroll = new ScrollView { Content = form };
         page.Add(scroll, 0, 1);
         // With the keyboard up the form scrolls to its end: the fields and the Sign in button stay in view.
-        void Reveal() =>
-            Dispatcher.DispatchDelayed(
-                TimeSpan.FromMilliseconds(350),
-                () => _ = scroll.ScrollToAsync(0, scroll.ContentSize.Height, true)
-            );
+        void Reveal()
+        {
+            // The page shrinks above the keyboard while it opens: scroll again once it has settled.
+            foreach (var delay in new[] { 350, 800 })
+                Dispatcher.DispatchDelayed(
+                    TimeSpan.FromMilliseconds(delay),
+                    () => _ = scroll.ScrollToAsync(0, scroll.ContentSize.Height, true)
+                );
+        }
         _email.Focused += (_, _) => Reveal();
         _password.Focused += (_, _) => Reveal();
         Ui.Root(this, Theme.Background, page);
