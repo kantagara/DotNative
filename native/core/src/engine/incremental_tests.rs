@@ -1,5 +1,5 @@
 //! Incremental flushes must produce exactly what a from-scratch build produces.
-use super::perf::{Batch, CountingMeasure};
+use super::perf::{fixture, Batch, CountingMeasure};
 use super::*;
 use std::{cell::Cell, collections::BTreeMap, rc::Rc};
 
@@ -408,4 +408,35 @@ fn special_and_observer_sets_match_an_oracle_and_copies_are_isolated() {
 
 fn set_of(set: &im::OrdSet<u32>) -> std::collections::BTreeSet<u32> {
     set.iter().copied().collect()
+}
+
+/// `flush` is exactly `parse` followed by `commit_parsed`.
+#[test]
+fn flush_and_parse_then_commit_parsed_give_identical_state() {
+    for navigation in [false, true] {
+        let bytes = fixture(navigation);
+        let mut whole = engine();
+        whole.flush(&bytes).unwrap();
+        let mut halves = engine();
+        let commands = Engine::parse(&bytes).unwrap();
+        halves.commit_parsed(&commands).unwrap();
+        assert_same_state(&whole, &halves);
+
+        // A later incremental batch takes the same path in both engines.
+        let follow_up = Batch::default().text(1_000 + 4_321, "changed").bytes();
+        whole.flush(&follow_up).unwrap();
+        let commands = Engine::parse(&follow_up).unwrap();
+        halves.commit_parsed(&commands).unwrap();
+        assert_same_state(&whole, &halves);
+    }
+}
+
+fn assert_same_state(a: &Engine, b: &Engine) {
+    assert_eq!(a.node_count(), b.node_count());
+    assert_eq!(a.root(), b.root());
+    for (id, node) in a.nodes() {
+        let other = b.node(id).expect("node present in both");
+        assert_eq!(node.revision, other.revision, "revision of {id}");
+        assert_eq!(a.frame(id).unwrap(), b.frame(id).unwrap(), "frame of {id}");
+    }
 }
