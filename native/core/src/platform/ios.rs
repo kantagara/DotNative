@@ -175,7 +175,7 @@ impl NativeSlider {
 /// Image bytes arrive again with every new node, so each row scrolled into a list
 /// carries the same thumbnail. Sharing one UIImage per payload lets ImageIO and
 /// Core Animation decode it once instead of during every new row's first commit.
-type ImageCache = Vec<((u64, usize), Retained<UIImage>)>;
+type ImageCache = Vec<((u64, usize), Box<[u8]>, Retained<UIImage>)>;
 fn data_image(bytes: &[u8]) -> Option<Retained<UIImage>> {
     use std::hash::{Hash, Hasher};
     const LIMIT: usize = 32;
@@ -188,9 +188,14 @@ fn data_image(bytes: &[u8]) -> Option<Retained<UIImage>> {
     let key = (hasher.finish(), bytes.len());
     CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
-        if let Some(index) = cache.iter().position(|(k, _)| *k == key) {
+        // The 64-bit hash is only a lookup key: compare the payload too so a
+        // collision can never show another image.
+        if let Some(index) = cache
+            .iter()
+            .position(|(k, b, _)| *k == key && **b == *bytes)
+        {
             let entry = cache.remove(index);
-            let image = entry.1.clone();
+            let image = entry.2.clone();
             cache.push(entry); // most recently used last
             return Some(image);
         }
@@ -198,7 +203,7 @@ fn data_image(bytes: &[u8]) -> Option<Retained<UIImage>> {
         if cache.len() == LIMIT {
             cache.remove(0);
         }
-        cache.push((key, image.clone()));
+        cache.push((key, bytes.into(), image.clone()));
         Some(image)
     })
 }
@@ -949,8 +954,10 @@ impl NativeRegistry {
         let Some(pointer) = crate::platform_view::create(id, node.platform_view.as_ref()) else {
             return;
         };
-        let child = unsafe { Retained::<UIView>::from_raw(pointer.as_ptr().cast()) }
-            .expect("platform view");
+        // SAFETY: plugin contract: create returns a +1 retained UIView (dotnative_core.h); the NonNull proves it is non-null.
+        let Some(child) = (unsafe { Retained::<UIView>::from_raw(pointer.as_ptr().cast()) }) else {
+            return;
+        };
         child.setAutoresizingMask(
             UIViewAutoresizing::FlexibleWidth | UIViewAutoresizing::FlexibleHeight,
         );
@@ -1435,6 +1442,9 @@ impl NativeRegistry {
 }
 impl Drop for NativeRegistry {
     fn drop(&mut self) {
+        for (id, (name, child)) in self.hosted.iter() {
+            crate::platform_view::detach(*id, name, Retained::as_ptr(child).cast());
+        }
         for view in self.views.values() {
             view.removeFromSuperview();
         }
