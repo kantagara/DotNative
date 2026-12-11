@@ -1,5 +1,9 @@
 use crate::{Error, Result};
 
+#[cfg(test)]
+mod fuzz_tests;
+mod image_probe;
+
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 /// Wire/ABI protocol version written by current managed `CommandBuffer`s and
@@ -733,7 +737,9 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Command<'_>>> {
                 if image_len == 0 || image_len > 8 * 1024 * 1024 {
                     return Err(Error::Wire("invalid image length"));
                 }
-                Command::Image(id, payload.take(image_len)?)
+                let image = payload.take(image_len)?;
+                image_probe::check(image)?;
+                Command::Image(id, image)
             }
             11 => {
                 let id = payload.id()?;
@@ -1168,7 +1174,11 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Command<'_>>> {
                 if fit > 4 || length > 8 * 1024 * 1024 {
                     return Err(Error::Wire("invalid background image"));
                 }
-                Command::BackgroundImage(id, fit, payload.take(length)?)
+                let image = payload.take(length)?;
+                if !image.is_empty() {
+                    image_probe::check(image)?;
+                }
+                Command::BackgroundImage(id, fit, image)
             }
             24 => {
                 let id = payload.id()?;
