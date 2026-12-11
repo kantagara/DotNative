@@ -145,7 +145,7 @@ fn verify_unsupported_batch_is_atomic(flush: fn(&[u8]) -> Result<()>) {
     // Invalid kind must be rejected before changing the live tree.
     unsupported[25] = 255;
     assert!(flush(&unsupported).is_err());
-    crate::ENGINE.with(|engine| {
+    crate::session::ENGINE.with(|engine| {
         let engine = engine.borrow();
         let engine = engine.as_ref().unwrap();
         assert_eq!(engine.node_count(), 3);

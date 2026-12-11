@@ -86,7 +86,7 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_stop(
     // right answer here; any other nonzero status would reach check() and crash.
     // Checked before the managed stop so the session is not half torn down.
     let busy = REGISTRY.with(|r| r.try_borrow_mut().is_err())
-        || crate::ENGINE.with(|e| e.try_borrow_mut().is_err());
+        || crate::session::ENGINE.with(|e| e.try_borrow_mut().is_err());
     if busy {
         log(
             LOG_ERROR,
@@ -107,7 +107,7 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_stop(
         // Both were verified free above and nothing in between can borrow them;
         // if that ever changes, report a retry instead of panicking.
         let released = REGISTRY.with(|r| r.try_borrow_mut().map(|mut r| r.take()).is_ok())
-            && crate::ENGINE.with(|e| e.try_borrow_mut().map(|mut e| e.take()).is_ok());
+            && crate::session::ENGINE.with(|e| e.try_borrow_mut().map(|mut e| e.take()).is_ok());
         if !released {
             log(LOG_ERROR, "stop could not release the session: borrowed");
             return 1;

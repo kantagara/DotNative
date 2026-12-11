@@ -191,7 +191,7 @@ fn ffi_valid_container_batch() {
     unsafe {
         flush_commands(b.as_ptr(), b.len());
     }
-    ENGINE.with(|slot| {
+    crate::session::ENGINE.with(|slot| {
         assert_eq!(
             slot.borrow().as_ref().unwrap().frame(1).unwrap().width,
             200.

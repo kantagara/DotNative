@@ -25,8 +25,8 @@ pub fn initialize(measure: Box<dyn Measure>) -> Result<()> {
 }
 /// True when `error` says `initialize` already ran. Matches both the old
 /// `Tree` value `initialize` still returns and `Error::AlreadyInitialized`.
-// Only the Android adapter calls it so far; other targets would warn.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+// Only the Android adapter calls it (and the unit tests).
+#[cfg(any(test, target_os = "android"))]
 pub(crate) fn is_already_initialized(error: &Error) -> bool {
     matches!(
         error,
@@ -111,8 +111,6 @@ pub(crate) fn is_committed() -> bool {
 
 /// What a platform adapter adds around the shared flush: native work before
 /// and after the engine commits a batch.
-// Unused until the adapters (P9-P12 in docs/core-refactor-plan.md) implement it.
-#[allow(dead_code)]
 pub(crate) trait Presenter {
     /// Runs before commit with the already parsed batch; errors reject the batch.
     fn before_commit(&mut self, _engine: &Engine, _commands: &[Command<'_>]) -> Result<()> {
@@ -125,8 +123,6 @@ pub(crate) trait Presenter {
 /// The shared part of every adapter's flush: borrow the presenter and the
 /// engine (re-entrant calls fail instead of panicking), parse, let the
 /// presenter veto, commit, report layouts, then present.
-// Unused until the adapters (P9-P12 in docs/core-refactor-plan.md) switch to it.
-#[allow(dead_code)]
 pub(crate) fn flush_with<P: Presenter>(
     slot: &'static LocalKey<RefCell<Option<P>>>,
     bytes: &[u8],

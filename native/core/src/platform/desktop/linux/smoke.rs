@@ -31,7 +31,7 @@ fn initial_flush() {
 }
 fn header_theme_colors() {
     let mut themed_header =
-        crate::ENGINE.with(|e| e.borrow().as_ref().unwrap().node(2).unwrap().clone());
+        crate::session::ENGINE.with(|e| e.borrow().as_ref().unwrap().node(2).unwrap().clone());
     themed_header.text = "Theme header".into();
     themed_header.header.visible = true;
     themed_header.header.can_pop = true;
@@ -70,7 +70,7 @@ fn viewport_shrinks(viewport: &gtk::Overlay) {
 fn font_faces() {
     // Original variable fixture verifies registration and real Pango shaping.
     let mut font_node =
-        crate::ENGINE.with(|e| e.borrow().as_ref().unwrap().node(2).unwrap().clone());
+        crate::session::ENGINE.with(|e| e.borrow().as_ref().unwrap().node(2).unwrap().clone());
     font_node.font_asset = Some(
         crate::font_assets::FontAsset::new(
             "DotNativeTest",
@@ -220,7 +220,7 @@ fn button_pressed_events() -> gtk::Button {
 fn exhausted_content_space() {
     let constrained = NativeMeasurer::default()
         .measure(
-            &crate::ENGINE.with(|e| e.borrow().as_ref().unwrap().node(3).unwrap().clone()),
+            &crate::session::ENGINE.with(|e| e.borrow().as_ref().unwrap().node(3).unwrap().clone()),
             Size {
                 width: Some(-12.),
                 height: Some(-4.),
@@ -243,7 +243,8 @@ fn exhausted_content_space() {
 fn button_background() {
     // A flat GtkButton still has hover/active theme fills unless explicitly
     // reset. Only the DotNative surface should paint those backgrounds.
-    let button_node = crate::ENGINE.with(|e| e.borrow().as_ref().unwrap().node(3).unwrap().clone());
+    let button_node =
+        crate::session::ENGINE.with(|e| e.borrow().as_ref().unwrap().node(3).unwrap().clone());
     let custom = native_control(&button_node, 0, Rc::new(Cell::new(true)))
         .unwrap()
         .unwrap();

@@ -13,8 +13,8 @@ pub(super) fn control_events(host: &gtk::Fixed, window: &gtk::Window) {
         Kind::Slider,
         Kind::TextField,
     ] {
-        let mut node =
-            crate::ENGINE.with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
+        let mut node = crate::session::ENGINE
+            .with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
         node.kind = kind;
         let control = native_control(&node, 900, Rc::new(Cell::new(false)))
             .unwrap()
@@ -96,8 +96,8 @@ pub(super) fn control_events(host: &gtk::Fixed, window: &gtk::Window) {
 pub(super) fn text_echo(host: &gtk::Fixed) {
     // Controlled text: stale managed echoes must not overwrite newer typing,
     // programmatic writes keep the caret, and options never reject a batch.
-    let mut text_node =
-        crate::ENGINE.with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
+    let mut text_node = crate::session::ENGINE
+        .with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
     text_node.kind = Kind::TextField;
     text_node.text = std::sync::Arc::from("");
     let control = native_control(&text_node, 901, Rc::new(Cell::new(false)))
@@ -135,8 +135,8 @@ pub(super) fn text_echo(host: &gtk::Fixed) {
     println!("PASS GTK text echo guard, caret preservation, password and submit");
 }
 pub(super) fn bottom_navigation_fallback() {
-    let mut tabs =
-        crate::ENGINE.with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
+    let mut tabs = crate::session::ENGINE
+        .with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
     tabs.kind = Kind::BottomNavigationBar;
     tabs.bottom_navigation = crate::protocol::BottomNavigation {
         selected: 0,
@@ -156,8 +156,8 @@ pub(super) fn bottom_navigation_fallback() {
         .unwrap();
     second.emit_clicked();
     crate::platform::desktop::expect_state(902, 3, 1.);
-    let mut icon =
-        crate::ENGINE.with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
+    let mut icon = crate::session::ENGINE
+        .with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
     icon.kind = Kind::Icon;
     icon.text = std::sync::Arc::from("not-an-icon");
     assert!(native_control(&icon, 0, Rc::new(Cell::new(true))).is_ok());

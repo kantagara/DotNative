@@ -80,7 +80,7 @@ unsafe fn flush_inner(buffer: *const u8, len: usize) -> i32 {
             target_os = "android",
             all(feature = "desktop", any(target_os = "linux", target_os = "windows"))
         )))]
-        crate::ENGINE.with(|slot| {
+        crate::session::ENGINE.with(|slot| {
             let mut slot = slot
                 .try_borrow_mut()
                 .map_err(|_| Error::Tree("reentrant flush"))?;
