@@ -158,8 +158,8 @@ Everything below states what was actually run. A tick means the row was exercise
 that platform; a dash means it was not, with the reason in the notes. Per-app detail (including the iOS walks done on
 the four simulators) is in each app's `PARITY-NOTES.md`.
 
-Test setup: iOS = one iPhone 17 Pro simulator per app (iOS 26.5), Release, simulator AOT. Android = emulator-5554
-(Pixel-class 1080x2400, API 36 image, dark system theme), Release APK. The emulator ran with 4096 MB RAM, not 2 GB:
+Test setup: iOS = one iPhone 17 Pro simulator per app (iOS 26.5), Release, simulator AOT. Android = emulator
+(Pixel-class 1080x2400, API 36 image), Release APK. The emulator ran with 4096 MB RAM, not 2 GB:
 at 2 GB it starved (system services crashed, installs hung). Several walk sessions on it were lost to ANR dialogs and
 frozen frames while the host (load average 20 to 470, other workers building) was busy; see "Honest remaining
 differences".
@@ -248,43 +248,59 @@ All four link the same `Shared/Assets`: 82 files, 21,660,181 bytes (images, flag
 ### Checklist: iOS and Android per app
 
 D = DotNative, M = MAUI, A = Avalonia, U = Uno. Each cell is iOS / Android.
-Android cells for DotNative come from the pre-asset-move APK; DotNative Android has to be re-walked on the new build.
+Android cells are from the full Android walk of 2026-12-11 on the final Release builds (see below); every Android cell is a tick because every row was exercised.
 
 | Row | D | M | A | U |
 |---|---|---|---|---|
 | Language card on first launch, flag switches, Apply stores | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Card returns when only Apply was pressed | ✓ / – | ✓ / ✓ | ✓ / ✓ | ✓ / – |
+| Card returns when only Apply was pressed | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
 | Landing, orbit, Sign in | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Register toast | ✓ / – | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Login: back, eye, Sign in disabled while empty | ✓ / – | ✓ / ✓ (dimmed) | ✓ / ✓ | ✓ / ✓ |
+| Register toast | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Login: back, eye, Sign in disabled while empty | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
 | Login: wrong password toast, right password to Home | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Login: Forgot, Google, Apple toasts | ✓ / – | ✓ / – | ✓ / ✓ | ✓ / ✓ |
-| Login: form and Sign in reachable with keyboard up | ✓ / ✓ | ✓ / see notes | ✓ / ✓ | ✓ / ✓ |
+| Login: Forgot, Google, Apple toasts | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Login: form and Sign in reachable with keyboard up | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
 | Home list scroll (virtualized) | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
 | Sport dropdown | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Sort, five options | ✓ / panel only | ✓ / ✓ | ✓ / panel only | ✓ / ✓ |
-| Filter Apply / Reset / Cancel | ✓ / panel only | ✓ / ✓ | ✓ / panel only | ✓ / panel only |
+| Sort, five options | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Filter Apply / Reset / Cancel | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
 | Card tap and card "Sign up" open Details | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Details: Sign up (missing -1, DP chip, button gone) | ✓ / – | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Details: share, chip, Players overview, See on map toasts | ✓ / – | ✓ / ✓ | ✓ / See on map only | ✓ / ✓ |
-| Home and Chats "+" toasts | ✓ / – | ✓ / ✓ | ✓ / – | ✓ / ✓ |
-| My games Upcoming / Finished | ✓ / – | ✓ / ✓ | ✓ / ✓ (Upcoming) | ✓ / ✓ |
-| Chats: list, search, open room | ✓ / – | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Group room header icon toast | ✓ / – | ✓ / ✓ | ✓ / – | ✓ / ✓ |
-| Send message, room moves to top | ✓ / – | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Profile rows, pencil/sport/info/Terms/Privacy/Ad toasts | ✓ / – | ✓ / ✓ | ✓ / ✓ (Ad privacy, Terms, Edit, Add) | ✓ / ✓ |
+| Details: Sign up (missing -1, DP chip, button gone) | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Details: share, chip, Players overview, See on map toasts | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Home and Chats "+" toasts | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| My games Upcoming / Finished | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Chats: list, search, open room | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Group room header icon toast | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Send message, room moves to top | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Profile rows, pencil/sport/info/Terms/Privacy/Ad toasts | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
 | Theme follows system, then Dark mode switch (light and dark) | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Language switch inline on Profile | ✓ / – | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Sign out, relaunch shows Landing | ✓ / – | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
-| Relaunch while signed in opens Home, language and theme kept | ✓ / – | ✓ / ✓ | ✓ / ✓ | ✓ / – |
+| Language switch inline on Profile | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Sign out, relaunch shows Landing | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Relaunch while signed in opens Home, language and theme kept | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
 | System bars follow the theme (Android) | n/a / ✓ | n/a / ✓ | n/a / ✓ | n/a / ✓ |
 
-Android cells with a dash for DotNative and a few others were not run: the shared emulator froze repeatedly under
-host load during this pass (ANR dialogs "System UI isn't responding", empty screenshots, 40 s cold starts), and the
-DotNative Android APK changed afterwards (assets moved into the APK), so its Android walk must be repeated on the new
-build in a calm environment.
+Android walk (2026-12-11): one cold-booted emulator (`FNI_Walk`, Pixel-class 1080x2400, API 36.1, 4 GB RAM, 12 GB data,
+machine idle), one app installed at a time, Release builds (R8 where configured), DotNative last. Every row of the
+checklist was exercised per app, light and dark system theme on first launch (`cmd uimode night yes|no`), language and
+theme stored across relaunch, session kept, sign out then relaunch. Per-app tables are in each `PARITY-NOTES.md`.
 
-### Fixes made in this pass
+### Fixes made in the Android pass (2026-12-11)
+
+- DotNative Android: "Forgot your password?" was left aligned and bold. Two causes in the framework: `Button` text was
+  left-gravity for alignment 0 (UIButton centres), and Android honoured the requested weight inside a multi-face
+  family while iOS draws the node's font asset face. `native/core/src/platform/android.rs` now measures and draws a node
+  that carries a font asset in that asset's weight (`face_weight`), and `NativeHost.java` centres Button text
+  (all six tracked copies identical). The same cause made "Apply", the selected language label and the filter links
+  bold on Android; they are regular now, as on iOS.
+- MAUI iOS: the "Save Password?" sheet after sign in came from the password entry's autofill; the plain entries now use
+  a one-time-code content type, the sheet no longer appears (verified on a fresh install).
+- Avalonia: toast was drawn inside the design-unit scaler (about 10 percent too large and high); moved out, 14 and
+  120 dp like the others. Language flags spaced like DotNative. The selected flag already had the tinted ring; the label
+  stays regular because DotNative draws it regular too.
+- Uno: same toast scaling bug (toast hosted inside the scaled root), fixed; the weekday ("PONEDELJAK") was clipped in
+  the card instead of wrapping like the others.
+
+### Earlier fixes (first pass)
 
 - DotNative Android: system bars stayed black. Cause: the window is created from the launch theme with
   `windowDrawsSystemBarBackgrounds` off, so the system painted opaque black behind the transparent bars. The runner now
@@ -305,15 +321,19 @@ build in a calm environment.
   Avalonia 3 to 58 per head, Uno's SDK adds the Uno.WinUI family, SkiaSharp, HarfBuzzSharp, AppCompat and
   SplashScreen. DotNative has none besides Microsoft.Extensions.DependencyInjection.
 - R8 and resource shrinking are not the same everywhere (table above); DotNative has no R8 because it ships native code.
-- DotNative Android: the Forgot password link is left aligned and bold (the real app's `Button` has no centre option),
-  the other three copy `reference/03-login.png` (centred, regular). Not changed to keep the real app untouched.
-- MAUI on iOS shows the simulator's "Save Password?" sheet after sign in (system UI).
-- Uno: Android runs JIT, cold start is several seconds slower than the others; the profile screen scrolls under the
-  status bar.
-- Avalonia: the language card does not emphasise the selected flag as DotNative does (ring/bold).
-- MAUI Android: login with the soft keyboard: the final fix (scroll again when the form shrinks) was built but its Android
-  check was lost to the emulator freezing; iOS was verified.
+- Details top area: DotNative (the real FaliNamIgrac screen) leaves the area above the organizer chip empty, because the
+  real app draws a native map there and the slice has none; MAUI, Avalonia and Uno draw the static `images/map.jpg`
+  placeholder, as the spec lists. Not changed: that would need a change in the real app screen.
+- DotNative Android: a toast shown while the soft keyboard is up (wrong password) is covered by the keyboard; it appears
+  above the keyboard only after it is dismissed.
+- Uno: the page height differs by a few dp on Android (chat input bar and tab icons sit slightly lower); the language card
+  is shorter than DotNative's on the Pixel-class screen, as MAUI's and Avalonia's are.
+- Uno: Android runs JIT, cold start is about 12 s on the emulator, several seconds slower than the others; the profile
+  screen scrolls under the status bar.
+- Uno: hardware key events (Tab, select all) behave differently in its text box; typing and soft-keyboard use are fine.
 - Emulator RAM was 4 GB, not 2 GB (see above).
+- `audit.py` in a fresh worktree reports FAIL only for the iOS `.app` bundles of DotNative, Avalonia and Uno that were
+  not rebuilt in the Android pass; all Android rows, package counts and asset checks pass.
 - Real-app files touched for the comparison: `Samples/FaliNamIgrac/Features/Auth/Ui/LoginScreen.cs` (keyboard scroll) and
   `templates/DotNative.App` plus the sample copies of `NativeHost.java` (system bar flag). No native/core Rust change
   from this pass.

@@ -67,3 +67,42 @@ unless marked otherwise.
   including the focused text field. Removing a view from its window resigns first responder, so
   the keyboard dropped mid-typing and the layout jumped under the next tap. Only dropped
   children are detached now; the same change was applied to `macos.rs`.
+
+## Android walk (2026-12-11)
+
+Emulator `FNI_Walk` (Pixel-class 1080x2400, API 36.1, 4 GB RAM), only this app installed, Release build. A tick means the
+row was exercised.
+
+| Row | Result | Notes |
+|---|---|---|
+| Language card on first launch (light and dark system theme), flag switches the card at once | ✓ |  |
+| Apply without a flag: card returns on relaunch | ✓ |  |
+| Landing, Register toast, Sign in opens Login | ✓ |  |
+| Login: wrong password toast, right password opens Home | ✓ | demo@fni.app / demo1234 |
+| Login: eye toggle, Sign in dimmed while empty | ✓ |  |
+| Login: Forgot, Google, Apple toasts | ✓ |  |
+| Login: form and Sign in reachable with the soft keyboard up | ✓ |  |
+| Home: list scroll, sport dropdown, five sorts (asc 800/200, desc 7200/900, earliest 4 Jan 08:00, latest 2 Feb 20:00) | ✓ |  |
+| Home: filter Apply (closes, filters on per-player price), Reset (clears fields, panel stays), Cancel (closes) | ✓ |  |
+| Home: card tap and Sign up button open Details; share, organizer chip, Players overview, See on map toasts | ✓ |  |
+| Details: Sign up (missing minus 1, DP chip, button gone, game on My games) | ✓ |  |
+| Home, My games and Chats "+" toasts | ✓ |  |
+| My games: Upcoming and Finished | ✓ |  |
+| Chats: list, search, open room at newest, group header icon toast | ✓ |  |
+| Chats: send (field clears, bubble at the bottom, room moves to top) | ✓ |  |
+| Profile: pencil badge and Add sport, Edit info, Terms, Privacy, Ad privacy toasts | ✓ |  |
+| Theme: follows the system on first launch (light and dark), Dark mode switch, kept on relaunch | ✓ |  |
+| Language: inline flags on Profile switch and are stored on relaunch | ✓ |  |
+| Sign out then relaunch shows Landing; relaunch while signed in opens Home | ✓ |  |
+| System bars follow the theme | ✓ |  |
+
+Notes
+- Release APK built with `--bindings --release` after the framework fix below; fresh install on a cold-booted emulator.
+- "Forgot your password?" is centred and regular now (was left aligned and bold). Cause: Android honoured the requested
+  weight within the multi-face "Rounded Mplus 1c" family and left-aligned Button text, iOS draws the node's font asset
+  face and UIButton centres. Fixed in `native/core/src/platform/android.rs` (`face_weight`) and `NativeHost.java`
+  (Button text centred; the six tracked copies are identical). "Apply", the selected language label and the filter
+  links are regular as on iOS.
+- A toast shown while the soft keyboard is up (wrong password) is hidden behind the keyboard; it shows after the
+  keyboard is dismissed.
+- The area above the organizer chip on Details is empty (the real app draws a native map there).
