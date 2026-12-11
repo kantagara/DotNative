@@ -4,6 +4,9 @@
 //! velocity. Refresh uses overscroll on DotNativeMacScrollView; swipe actions
 //! shift the row's bounds like the iOS adapter.
 use crate::gestures::{self as g, Gestures, SwipeActions};
+use crate::platform::apple::gestures::{
+    emit_long_press, emit_pan, emit_tap, location, pan_may_begin, phase,
+};
 use crate::platform::apple::kit::color;
 use crate::{Kind, Node};
 use objc2::{
@@ -16,13 +19,9 @@ use objc2_app_kit::{
     NSBezelStyle, NSButton, NSGestureRecognizer, NSGestureRecognizerState, NSPanGestureRecognizer,
     NSScrollView, NSView,
 };
-use objc2_core_foundation::{CGFloat, CGPoint, CGRect};
+use objc2_core_foundation::{CGFloat, CGRect};
 use objc2_foundation::{NSObjectProtocol, NSString};
-use std::{
-    cell::{Cell, RefCell},
-    sync::Arc,
-    time::Instant,
-};
+use std::{cell::Cell, sync::Arc, time::Instant};
 
 mod swipe;
 use swipe::*;
@@ -51,24 +50,6 @@ fn remove_ours(view: &NSView) {
     }
 }
 
-fn phase(recognizer: &NSGestureRecognizer) -> Option<f32> {
-    let state = recognizer.state();
-    [
-        (NSGestureRecognizerState::Began, g::BEGAN),
-        (NSGestureRecognizerState::Changed, g::CHANGED),
-        (NSGestureRecognizerState::Ended, g::ENDED),
-        (NSGestureRecognizerState::Cancelled, g::CANCELLED),
-    ]
-    .into_iter()
-    .find(|(s, _)| *s == state)
-    .map(|(_, v)| v)
-}
-
-fn location(recognizer: &NSGestureRecognizer) -> CGPoint {
-    let view = recognizer.view();
-    recognizer.locationInView(view.as_deref())
-}
-
 pub(super) struct TargetIvars {
     id: Cell<u32>,
     gestures: Cell<Gestures>,
@@ -86,33 +67,15 @@ define_class!(
     impl GestureTarget {
         #[unsafe(method(click:))]
         fn click(&self, recognizer: &NSGestureRecognizer) {
-            if recognizer.state() == NSGestureRecognizerState::Ended {
-                let p = location(recognizer);
-                let count = self.ivars().gestures.get().tap_count;
-                g::emit(self.ivars().id.get(), g::EVENT_TAP, count as f32, &[p.x, p.y]);
-            }
+            emit_tap(self.ivars().id.get(), recognizer, self.ivars().gestures.get().tap_count);
         }
         #[unsafe(method(press:))]
         fn press(&self, recognizer: &NSGestureRecognizer) {
-            if let Some(phase) = phase(recognizer).filter(|p| *p != g::CHANGED) {
-                let p = location(recognizer);
-                g::emit(self.ivars().id.get(), g::EVENT_LONG_PRESS, phase, &[p.x, p.y]);
-            }
+            emit_long_press(self.ivars().id.get(), recognizer);
         }
         #[unsafe(method(pan:))]
         fn pan(&self, recognizer: &NSPanGestureRecognizer) {
-            if let Some(phase) = phase(recognizer) {
-                let view = recognizer.view();
-                let t = recognizer.translationInView(view.as_deref());
-                let v = recognizer.velocityInView(view.as_deref());
-                let p = location(recognizer);
-                let (t, v) = match self.ivars().gestures.get().pan_axis {
-                    1 => (CGPoint::new(t.x, 0.), CGPoint::new(v.x, 0.)),
-                    2 => (CGPoint::new(0., t.y), CGPoint::new(0., v.y)),
-                    _ => (t, v),
-                };
-                g::emit(self.ivars().id.get(), g::EVENT_PAN, phase, &[t.x, t.y, v.x, v.y, p.x, p.y]);
-            }
+            emit_pan(self.ivars().id.get(), self.ivars().gestures.get().pan_axis, recognizer);
         }
         #[unsafe(method(swipe:))]
         fn swipe(&self, recognizer: &NSPanGestureRecognizer) {
@@ -153,14 +116,10 @@ define_class!(
         #[unsafe(method(gestureRecognizerShouldBegin:))]
         fn should_begin(&self, recognizer: &NSGestureRecognizer) -> bool {
             let swipe = recognizer as *const NSGestureRecognizer as usize == self.ivars().swipe_pan.get();
-            recognizer.downcast_ref::<NSPanGestureRecognizer>().filter(|_| !swipe).is_none_or(|pan| {
-                let v = pan.velocityInView(pan.view().as_deref());
-                match self.ivars().gestures.get().pan_axis {
-                    1 => v.x.abs() > v.y.abs(),
-                    2 => v.y.abs() > v.x.abs(),
-                    _ => true,
-                }
-            })
+            recognizer
+                .downcast_ref::<NSPanGestureRecognizer>()
+                .filter(|_| !swipe)
+                .is_none_or(|pan| pan_may_begin(self.ivars().gestures.get().pan_axis, pan))
         }
         #[unsafe(method(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:))]
         fn simultaneous(&self, recognizer: &NSGestureRecognizer, other: &NSGestureRecognizer) -> bool {

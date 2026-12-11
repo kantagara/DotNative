@@ -1,8 +1,15 @@
 //! Geometry of the row swipe-action panel, shared by the UIKit and AppKit
 //! adapters. Each adapter keeps its own pan target and button construction.
+use super::kit::PlatformPanRecognizer as Pan;
 use super::kit::PlatformView;
+use super::kit::{PlatformGestureRecognizer as Recognizer, PlatformGestureState as State};
 use crate::gestures::{self as g, SwipeAction, SwipeActions};
+use objc2::rc::Retained;
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
+use std::{
+    cell::{Cell, RefCell},
+    sync::Arc,
+};
 
 /// Total width of the leading and trailing action lists.
 pub(crate) fn extents(actions: &SwipeActions) -> (f64, f64) {
@@ -60,4 +67,77 @@ pub(crate) fn place_panel(
         ));
         cursor += share;
     }
+}
+
+/// State of one row's swipe target; `panel` is the revealed action panel.
+pub(crate) struct SwipeIvars {
+    pub(crate) id: Cell<u32>,
+    pub(crate) actions: RefCell<Arc<SwipeActions>>,
+    pub(crate) offset: Cell<f64>,
+    pub(crate) start: Cell<f64>,
+    pub(crate) panel: RefCell<Option<Retained<PlatformView>>>,
+}
+
+impl SwipeIvars {
+    pub(crate) fn new(id: u32, actions: &Arc<SwipeActions>) -> Self {
+        Self {
+            id: Cell::new(id),
+            actions: RefCell::new(actions.clone()),
+            offset: Cell::new(0.),
+            start: Cell::new(0.),
+            panel: RefCell::new(None),
+        }
+    }
+}
+
+/// Tracks a horizontal pan on the row: `apply` follows the finger, `settle` runs
+/// once on release with the resting offset, then the chosen action is reported.
+pub(crate) fn pan(
+    ivars: &SwipeIvars,
+    recognizer: &Pan,
+    apply: impl Fn(&PlatformView, CGFloat),
+    settle: impl Fn(&PlatformView, CGFloat),
+) {
+    let Some(view) = recognizer.view() else {
+        return;
+    };
+    let state = recognizer.state();
+    let width = view.bounds().size.width;
+    let (leading, trailing) = extents(&ivars.actions.borrow());
+    if state == State::Began {
+        ivars.start.set(ivars.offset.get());
+    }
+    let dx = recognizer.translationInView(Some(&view)).x;
+    let offset = g::clamp_swipe(ivars.start.get() + dx, width, leading, trailing);
+    if state == State::Began || state == State::Changed {
+        apply(&view, offset);
+    } else if state == State::Ended || state == State::Cancelled {
+        let velocity = recognizer.velocityInView(Some(&view)).x;
+        let actions = ivars.actions.borrow().clone();
+        let (target, invoke) = if state == State::Ended {
+            g::settle_swipe(offset, velocity, width, leading, trailing, &actions)
+        } else {
+            (0., None)
+        };
+        settle(&view, target);
+        if let Some(value) = invoke {
+            emit_action(ivars.id.get(), value as f32);
+        }
+    }
+}
+
+pub(crate) fn emit_action(id: u32, value: f32) {
+    crate::events::emit(id, g::EVENT_ACTION, value, String::new());
+}
+
+/// Whether a recognizer of the row may begin: the tap-to-close recognizer only
+/// while the row is open, the pan only for a mostly horizontal drag toward a side
+/// that has actions (or any such drag while open).
+pub(crate) fn may_begin(ivars: &SwipeIvars, recognizer: &Recognizer) -> bool {
+    let open = ivars.offset.get() != 0.;
+    recognizer.downcast_ref::<Pan>().map_or(open, |pan| {
+        let v = pan.velocityInView(pan.view().as_deref());
+        let (leading, trailing) = extents(&ivars.actions.borrow());
+        v.x.abs() > v.y.abs() && (open || (v.x > 0. && leading > 0.) || (v.x < 0. && trailing > 0.))
+    })
 }

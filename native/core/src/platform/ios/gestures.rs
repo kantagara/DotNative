@@ -11,6 +11,9 @@ use self::{
 };
 use super::color;
 use crate::gestures::{self as g, Gestures, Refresh, SwipeActions};
+use crate::platform::apple::gestures::{
+    emit_long_press, emit_pan, emit_tap, location, pan_may_begin, phase,
+};
 use crate::{Kind, Node};
 use objc2::{
     define_class, msg_send,
@@ -18,16 +21,13 @@ use objc2::{
     runtime::{AnyClass, AnyObject, NSObject, Sel},
     sel, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message,
 };
-use objc2_core_foundation::{CGFloat, CGPoint, CGRect};
+use objc2_core_foundation::{CGFloat, CGRect};
 use objc2_foundation::{NSObjectProtocol, NSString, NSUInteger};
 use objc2_ui_kit::{
     UIButton, UIButtonType, UIControlEvents, UIControlState, UIGestureRecognizer,
     UIGestureRecognizerState, UIPanGestureRecognizer, UIScrollView, UIView,
 };
-use std::{
-    cell::{Cell, RefCell},
-    sync::Arc,
-};
+use std::{cell::Cell, sync::Arc};
 
 const NAME: &str = "DotNative.gesture";
 static TARGET_KEY: u8 = 0;
@@ -85,24 +85,6 @@ fn remove_ours(view: &UIView) {
     }
 }
 
-fn location(recognizer: &UIGestureRecognizer) -> CGPoint {
-    let view = recognizer.view();
-    recognizer.locationInView(view.as_deref())
-}
-
-fn phase(recognizer: &UIGestureRecognizer) -> Option<f32> {
-    let state = recognizer.state();
-    [
-        (UIGestureRecognizerState::Began, g::BEGAN),
-        (UIGestureRecognizerState::Changed, g::CHANGED),
-        (UIGestureRecognizerState::Ended, g::ENDED),
-        (UIGestureRecognizerState::Cancelled, g::CANCELLED),
-    ]
-    .into_iter()
-    .find(|(s, _)| *s == state)
-    .map(|(_, v)| v)
-}
-
 /// The nearest enclosing scroll view, if any (gesture arena decisions).
 fn is_scroll_pan(recognizer: &UIGestureRecognizer) -> bool {
     recognizer
@@ -123,34 +105,15 @@ define_class!(
     impl GestureTarget {
         #[unsafe(method(tap:))]
         fn tap(&self, recognizer: &UIGestureRecognizer) {
-            if recognizer.state() == UIGestureRecognizerState::Ended {
-                let p = location(recognizer);
-                let taps = self.ivars().gestures.get().tap_count;
-                g::emit(self.ivars().id.get(), g::EVENT_TAP, taps as f32, &[p.x, p.y]);
-            }
+            emit_tap(self.ivars().id.get(), recognizer, self.ivars().gestures.get().tap_count);
         }
         #[unsafe(method(longPress:))]
         fn long_press(&self, recognizer: &UIGestureRecognizer) {
-            // A moving long press reports Changed; only phases are meaningful.
-            if let Some(phase) = phase(recognizer).filter(|p| *p != g::CHANGED) {
-                let p = location(recognizer);
-                g::emit(self.ivars().id.get(), g::EVENT_LONG_PRESS, phase, &[p.x, p.y]);
-            }
+            emit_long_press(self.ivars().id.get(), recognizer);
         }
         #[unsafe(method(pan:))]
         fn pan(&self, recognizer: &UIPanGestureRecognizer) {
-            if let Some(phase) = phase(recognizer) {
-                let view = recognizer.view();
-                let t = recognizer.translationInView(view.as_deref());
-                let v = recognizer.velocityInView(view.as_deref());
-                let p = location(recognizer);
-                let (t, v) = match self.ivars().gestures.get().pan_axis {
-                    1 => (CGPoint::new(t.x, 0.), CGPoint::new(v.x, 0.)),
-                    2 => (CGPoint::new(0., t.y), CGPoint::new(0., v.y)),
-                    _ => (t, v),
-                };
-                g::emit(self.ivars().id.get(), g::EVENT_PAN, phase, &[t.x, t.y, v.x, v.y, p.x, p.y]);
-            }
+            emit_pan(self.ivars().id.get(), self.ivars().gestures.get().pan_axis, recognizer);
         }
         #[unsafe(method(pinch:))]
         fn pinch(&self, recognizer: &UIGestureRecognizer) {
@@ -182,14 +145,9 @@ define_class!(
         // dominant on its axis, so an enclosing scroll view keeps the other axis.
         #[unsafe(method(gestureRecognizerShouldBegin:))]
         fn should_begin(&self, recognizer: &UIGestureRecognizer) -> bool {
-            recognizer.downcast_ref::<UIPanGestureRecognizer>().is_none_or(|pan| {
-                let v = pan.velocityInView(pan.view().as_deref());
-                match self.ivars().gestures.get().pan_axis {
-                    1 => v.x.abs() > v.y.abs(),
-                    2 => v.y.abs() > v.x.abs(),
-                    _ => true,
-                }
-            })
+            recognizer
+                .downcast_ref::<UIPanGestureRecognizer>()
+                .is_none_or(|pan| pan_may_begin(self.ivars().gestures.get().pan_axis, pan))
         }
         #[unsafe(method(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:))]
         fn simultaneous(&self, recognizer: &UIGestureRecognizer, other: &UIGestureRecognizer) -> bool {

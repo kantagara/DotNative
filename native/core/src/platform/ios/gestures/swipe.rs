@@ -1,15 +1,8 @@
 //! Row swipe actions (opcode 62): the pan target and the revealed action panel.
 //! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
-use crate::platform::apple::swipe;
+use crate::platform::apple::swipe::{self, SwipeIvars};
 
-pub(super) struct SwipeIvars {
-    id: Cell<u32>,
-    actions: RefCell<Arc<SwipeActions>>,
-    offset: Cell<f64>,
-    start: Cell<f64>,
-    panel: RefCell<Option<Retained<UIView>>>,
-}
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
@@ -19,30 +12,12 @@ define_class!(
     impl SwipeTarget {
         #[unsafe(method(pan:))]
         fn pan(&self, recognizer: &UIPanGestureRecognizer) {
-            let Some(view) = recognizer.view() else { return };
-            let state = recognizer.state();
-            let width = view.bounds().size.width;
-            let (leading, trailing) = self.extents();
-            if state == UIGestureRecognizerState::Began {
-                self.ivars().start.set(self.ivars().offset.get());
-            }
-            let dx = recognizer.translationInView(Some(&view)).x;
-            let offset = g::clamp_swipe(self.ivars().start.get() + dx, width, leading, trailing);
-            if state == UIGestureRecognizerState::Began || state == UIGestureRecognizerState::Changed {
-                self.apply(&view, offset);
-            } else if state == UIGestureRecognizerState::Ended || state == UIGestureRecognizerState::Cancelled {
-                let velocity = recognizer.velocityInView(Some(&view)).x;
-                let actions = self.ivars().actions.borrow().clone();
-                let (target, invoke) = if state == UIGestureRecognizerState::Ended {
-                    g::settle_swipe(offset, velocity, width, leading, trailing, &actions)
-                } else {
-                    (0., None)
-                };
-                self.animate(&view, target);
-                if let Some(value) = invoke {
-                    crate::events::emit(self.ivars().id.get(), g::EVENT_ACTION, value as f32, String::new());
-                }
-            }
+            swipe::pan(
+                self.ivars(),
+                recognizer,
+                |view, offset| self.apply(view, offset),
+                |view, target| self.animate(view, target),
+            );
         }
         #[unsafe(method(close:))]
         fn close(&self, recognizer: &UIGestureRecognizer) {
@@ -52,29 +27,18 @@ define_class!(
         }
         #[unsafe(method(invoke:))]
         fn invoke(&self, button: &UIButton) {
-            crate::events::emit(self.ivars().id.get(), g::EVENT_ACTION, button.tag() as f32, String::new());
+            swipe::emit_action(self.ivars().id.get(), button.tag() as f32);
             if let Some(view) = button.superview().and_then(|panel| panel.superview()) {
                 self.animate(&view, 0.);
             }
         }
         #[unsafe(method(gestureRecognizerShouldBegin:))]
         fn should_begin(&self, recognizer: &UIGestureRecognizer) -> bool {
-            let open = self.ivars().offset.get() != 0.;
-            // The tap-to-close recognizer only runs while the row is open.
-            recognizer.downcast_ref::<UIPanGestureRecognizer>().map_or(open, |pan| {
-                let v = pan.velocityInView(pan.view().as_deref());
-                let (leading, trailing) = self.extents();
-                v.x.abs() > v.y.abs()
-                    && (open || (v.x > 0. && leading > 0.) || (v.x < 0. && trailing > 0.))
-            })
+            swipe::may_begin(self.ivars(), recognizer)
         }
     }
 );
 impl SwipeTarget {
-    fn extents(&self) -> (f64, f64) {
-        swipe::extents(&self.ivars().actions.borrow())
-    }
-
     /// Shifts the row's content by moving its bounds origin, and places the
     /// revealed actions in the uncovered strip.
     fn apply(&self, view: &UIView, offset: CGFloat) {
@@ -164,13 +128,7 @@ pub(super) fn install_swipe_actions(
     }
     let target: Retained<SwipeTarget> = unsafe {
         msg_send![
-            super(SwipeTarget::alloc(mtm).set_ivars(SwipeIvars {
-                id: Cell::new(id),
-                actions: RefCell::new(actions.clone()),
-                offset: Cell::new(0.),
-                start: Cell::new(0.),
-                panel: RefCell::new(None),
-            })),
+            super(SwipeTarget::alloc(mtm).set_ivars(SwipeIvars::new(id, actions))),
             init
         ]
     };

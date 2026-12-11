@@ -1,5 +1,5 @@
 use super::*;
-use crate::platform::apple::swipe;
+use crate::platform::apple::swipe::{self, SwipeIvars};
 
 pub(super) static SWIPE_KEY: u8 = 1;
 pub(super) static PANEL_KEY: u8 = 2;
@@ -31,13 +31,6 @@ pub(super) fn swipe_ours(recognizer: &NSGestureRecognizer) -> bool {
     }
     .is_null()
 }
-pub(super) struct SwipeIvars {
-    id: Cell<u32>,
-    actions: RefCell<Arc<SwipeActions>>,
-    offset: Cell<f64>,
-    start: Cell<f64>,
-    panel: RefCell<Option<Retained<NSView>>>,
-}
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
@@ -47,37 +40,12 @@ define_class!(
     impl SwipeTarget {
         #[unsafe(method(pan:))]
         fn pan(&self, recognizer: &NSPanGestureRecognizer) {
-            let Some(view) = recognizer.view() else { return };
-            let state = recognizer.state();
-            let width = view.bounds().size.width;
-            let (leading, trailing) = self.extents();
-            if state == NSGestureRecognizerState::Began {
-                self.ivars().start.set(self.ivars().offset.get());
-            }
-            let dx = recognizer.translationInView(Some(&view)).x;
-            let offset = g::clamp_swipe(self.ivars().start.get() + dx, width, leading, trailing);
-            if state == NSGestureRecognizerState::Began || state == NSGestureRecognizerState::Changed {
-                self.apply(&view, offset);
-            } else if state == NSGestureRecognizerState::Ended
-                || state == NSGestureRecognizerState::Cancelled
-            {
-                let velocity = recognizer.velocityInView(Some(&view)).x;
-                let actions = self.ivars().actions.borrow().clone();
-                let (target, invoke) = if state == NSGestureRecognizerState::Ended {
-                    g::settle_swipe(offset, velocity, width, leading, trailing, &actions)
-                } else {
-                    (0., None)
-                };
-                self.apply(&view, target);
-                if let Some(value) = invoke {
-                    crate::events::emit(
-                        self.ivars().id.get(),
-                        g::EVENT_ACTION,
-                        value as f32,
-                        String::new(),
-                    );
-                }
-            }
+            swipe::pan(
+                self.ivars(),
+                recognizer,
+                |view, offset| self.apply(view, offset),
+                |view, target| self.apply(view, target),
+            );
         }
         #[unsafe(method(close:))]
         fn close(&self, recognizer: &NSGestureRecognizer) {
@@ -89,33 +57,18 @@ define_class!(
         }
         #[unsafe(method(invoke:))]
         fn invoke(&self, button: &NSButton) {
-            crate::events::emit(
-                self.ivars().id.get(),
-                g::EVENT_ACTION,
-                button.tag() as f32,
-                String::new(),
-            );
+            swipe::emit_action(self.ivars().id.get(), button.tag() as f32);
             if let Some(view) = unsafe { button.superview().and_then(|panel| panel.superview()) } {
                 self.apply(&view, 0.);
             }
         }
         #[unsafe(method(gestureRecognizerShouldBegin:))]
         fn should_begin(&self, recognizer: &NSGestureRecognizer) -> bool {
-            let open = self.ivars().offset.get() != 0.;
-            recognizer.downcast_ref::<NSPanGestureRecognizer>().map_or(open, |pan| {
-                let v = pan.velocityInView(pan.view().as_deref());
-                let (leading, trailing) = self.extents();
-                v.x.abs() > v.y.abs()
-                    && (open || (v.x > 0. && leading > 0.) || (v.x < 0. && trailing > 0.))
-            })
+            swipe::may_begin(self.ivars(), recognizer)
         }
     }
 );
 impl SwipeTarget {
-    pub(super) fn extents(&self) -> (f64, f64) {
-        swipe::extents(&self.ivars().actions.borrow())
-    }
-
     pub(super) fn apply(&self, view: &NSView, offset: CGFloat) {
         self.ivars().offset.set(offset);
         let mut bounds = view.bounds();
@@ -192,13 +145,7 @@ pub(super) fn install_swipe_actions(
     }
     let target: Retained<SwipeTarget> = unsafe {
         msg_send![
-            super(SwipeTarget::alloc(mtm).set_ivars(SwipeIvars {
-                id: Cell::new(id),
-                actions: RefCell::new(actions.clone()),
-                offset: Cell::new(0.),
-                start: Cell::new(0.),
-                panel: RefCell::new(None),
-            })),
+            super(SwipeTarget::alloc(mtm).set_ivars(SwipeIvars::new(id, actions))),
             init
         ]
     };

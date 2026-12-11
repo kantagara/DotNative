@@ -14,7 +14,9 @@ pub(crate) use objc2_ui_kit::{
     UIFontDescriptorFamilyAttribute as FontFamilyAttribute,
     UIFontDescriptorSymbolicTraits as PlatformSymbolicTraits,
     UIFontDescriptorTraitsAttribute as FontTraitsAttribute, UIFontWeightTrait as FontWeightTrait,
-    UIView as PlatformView,
+    UIGestureRecognizer as PlatformGestureRecognizer,
+    UIGestureRecognizerState as PlatformGestureState,
+    UIPanGestureRecognizer as PlatformPanRecognizer, UIView as PlatformView,
 };
 
 #[cfg(target_os = "macos")]
@@ -23,10 +25,12 @@ pub(crate) use objc2_app_kit::{
     NSFontDescriptor as PlatformFontDescriptor,
     NSFontDescriptorSymbolicTraits as PlatformSymbolicTraits,
     NSFontFamilyAttribute as FontFamilyAttribute, NSFontTraitsAttribute as FontTraitsAttribute,
-    NSFontWeightTrait as FontWeightTrait, NSForegroundColorAttributeName, NSKernAttributeName,
-    NSLineBreakMode, NSMutableParagraphStyle, NSParagraphStyleAttributeName,
-    NSStrikethroughStyleAttributeName, NSTextAlignment, NSUnderlineStyleAttributeName,
-    NSView as PlatformView,
+    NSFontWeightTrait as FontWeightTrait, NSForegroundColorAttributeName,
+    NSGestureRecognizer as PlatformGestureRecognizer,
+    NSGestureRecognizerState as PlatformGestureState, NSKernAttributeName, NSLineBreakMode,
+    NSMutableParagraphStyle, NSPanGestureRecognizer as PlatformPanRecognizer,
+    NSParagraphStyleAttributeName, NSStrikethroughStyleAttributeName, NSTextAlignment,
+    NSUnderlineStyleAttributeName, NSView as PlatformView,
 };
 
 /// The protocol's RGBA bytes as a native color. UIKit takes the extended sRGB
