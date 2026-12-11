@@ -33,6 +33,9 @@ fn key() -> *const std::ffi::c_void {
 }
 
 fn ours(recognizer: &NSGestureRecognizer) -> bool {
+    // SAFETY: `recognizer` is a live reference; `objc_getAssociatedObject` only reads the
+    //         association for the process-lifetime `key()` and the result is only compared against
+    //         null.
     !unsafe {
         objc2::ffi::objc_getAssociatedObject(
             recognizer as *const NSGestureRecognizer as *const AnyObject,
@@ -94,6 +97,8 @@ define_class!(
         #[unsafe(method(magnify:))]
         fn magnify(&self, recognizer: &NSGestureRecognizer) {
             if let Some(phase) = phase(recognizer) {
+                // SAFETY: `recognizer` is the live NSMagnificationGestureRecognizer AppKit passed
+                //         to this action; `magnification` takes no arguments and returns CGFloat.
                 let magnification: CGFloat = unsafe { msg_send![recognizer, magnification] };
                 let scale = 1. + magnification;
                 let velocity = velocity(&self.ivars().magnify, phase, scale);
@@ -105,6 +110,8 @@ define_class!(
         fn rotate(&self, recognizer: &NSGestureRecognizer) {
             if let Some(phase) = phase(recognizer) {
                 // AppKit reports counterclockwise-positive radians; the protocol is clockwise.
+                // SAFETY: `recognizer` is the live NSRotationGestureRecognizer AppKit passed to
+                //         this action; `rotation` takes no arguments and returns CGFloat.
                 let rotation: CGFloat = unsafe { msg_send![recognizer, rotation] };
                 let radians = -rotation;
                 let velocity = velocity(&self.ivars().rotate, phase, radians);
@@ -157,6 +164,8 @@ fn install(id: u32, view: &NSView, gestures: Gestures, mtm: MainThreadMarker) {
     if gestures.mask == 0 {
         return;
     }
+    // SAFETY: `alloc` runs on the main thread (`mtm`) with all ivars set, and `init` is NSObject's
+    //         designated initialiser; it returns the initialised target.
     let target: Retained<GestureTarget> = unsafe {
         msg_send![
             super(GestureTarget::alloc(mtm).set_ivars(TargetIvars {
@@ -172,10 +181,15 @@ fn install(id: u32, view: &NSView, gestures: Gestures, mtm: MainThreadMarker) {
     let add = |class: &std::ffi::CStr, action: Sel| -> Option<Retained<NSGestureRecognizer>> {
         let class = AnyClass::get(class)?;
         let target: &AnyObject = &target;
+        // SAFETY: `class` is a gesture-recognizer class that responds to `initWithTarget:action:`;
+        //         `target` is live and `action` a selector this target implements.
         let recognizer: Retained<NSGestureRecognizer> = unsafe {
             let allocated: Allocated<NSGestureRecognizer> = msg_send![class, alloc];
             msg_send![allocated, initWithTarget: target, action: action]
         };
+        // SAFETY: `recognizer` and `target` are live. `setDelegate:` is unretained, so the
+        //         association (RETAIN_NONATOMIC, keyed by the process-lifetime `key()`) keeps the
+        //         target alive exactly as long as the recognizer.
         unsafe {
             let _: () = msg_send![&recognizer, setDelegate: target];
             objc2::ffi::objc_setAssociatedObject(
@@ -190,6 +204,8 @@ fn install(id: u32, view: &NSView, gestures: Gestures, mtm: MainThreadMarker) {
     };
     if gestures.has(g::TAP) {
         if let Some(r) = add(c"NSClickGestureRecognizer", sel!(click:)) {
+            // SAFETY: `r` is the live NSClickGestureRecognizer just created;
+            //         `setNumberOfClicksRequired:` takes NSInteger.
             unsafe {
                 let _: () = msg_send![&r, setNumberOfClicksRequired: gestures.tap_count as isize];
             }
@@ -197,6 +213,8 @@ fn install(id: u32, view: &NSView, gestures: Gestures, mtm: MainThreadMarker) {
     }
     if gestures.has(g::LONG_PRESS) {
         if let Some(r) = add(c"NSPressGestureRecognizer", sel!(press:)) {
+            // SAFETY: `r` is the live NSPressGestureRecognizer just created;
+            //         `setMinimumPressDuration:` takes an NSTimeInterval (f64).
             unsafe {
                 let _: () = msg_send![&r, setMinimumPressDuration: gestures.long_press as f64];
             }

@@ -14,9 +14,13 @@ pub(crate) fn apply_visual(layer: &CALayer, node: &Node) -> CATransform3D {
     layer.setOpacity(v.opacity);
     layer.setBorderWidth(v.border_width as _);
     // Native objects are accessed only on the main thread; CALayer retains the colors.
+    // SAFETY: `layer` is a live CALayer borrowed from the caller; `color(..).CGColor()` is retained by
+    //         the layer, and the temporary lives to the end of the statement. Main thread only.
     unsafe {
         layer.setBorderColor(Some(&color(v.border_color).CGColor()));
     }
+    // SAFETY: `layer` is a live CALayer borrowed from the caller; `color(..).CGColor()` is retained by
+    //         the layer, and the temporary lives to the end of the statement. Main thread only.
     unsafe {
         layer.setShadowColor(Some(&color(v.shadow_color).CGColor()));
     }

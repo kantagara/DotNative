@@ -20,6 +20,8 @@ pub(crate) fn attributed_text(node: &Node) -> Retained<NSMutableAttributedString
     paragraph.setMinimumLineHeight(node.typography.line_height as _);
     paragraph.setMaximumLineHeight(node.typography.line_height as _);
     // Native attribute keys require these exact value classes and a UTF-16 range.
+    // SAFETY: `result` is a live NSMutableAttributedString and `range` covers exactly its UTF-16 length;
+    //         each value has the class its key requires (font, colour, number, paragraph style).
     unsafe {
         result.addAttribute_value_range(NSFontAttributeName, &styled_font(node), range);
         result.addAttribute_value_range(
@@ -50,6 +52,8 @@ pub(crate) fn attributed_text(node: &Node) -> Retained<NSMutableAttributedString
         let length = run.text.encode_utf16().count();
         let range = NSRange::new(offset, length);
         offset += length;
+        // SAFETY: `result` is a live NSMutableAttributedString and `range` is this run's UTF-16 span inside it;
+        //         each value has the class its key requires.
         unsafe {
             result.addAttribute_value_range(NSFontAttributeName, &styled_font(&styled), range);
             result.addAttribute_value_range(
@@ -86,8 +90,10 @@ pub(crate) fn styled_font(node: &Node) -> Retained<PlatformFont> {
         if let Some(face) = node.font_asset.as_ref().and_then(|asset| {
             PlatformFont::fontWithName_size(&NSString::from_str(&asset.face), size)
         }) {
+            // SAFETY: `face` is a live font returned by `fontWithName:size:`; `fontDescriptor` is a plain getter.
             unsafe { face.fontDescriptor() }
         } else {
+            // SAFETY: `base` is a live font; `fontDescriptor` is a plain getter.
             let mut descriptor = unsafe { base.fontDescriptor() };
             if !node.typography.family.is_empty() {
                 descriptor = family_descriptor(&node.typography.family, weight);
@@ -98,6 +104,8 @@ pub(crate) fn styled_font(node: &Node) -> Retained<PlatformFont> {
         descriptor = with_italic(descriptor);
     }
     if !node.font_axes.is_empty() {
+        // SAFETY: `descriptor` is a live font descriptor and the attributes dictionary is built by
+        //         `variation_attributes` with the variation-axis key and a dictionary value.
         descriptor = unsafe {
             descriptor.fontDescriptorByAddingAttributes(&super::fonts::variation_attributes(node))
         };
@@ -109,6 +117,9 @@ pub(crate) fn styled_font(node: &Node) -> Retained<PlatformFont> {
 /// still resolve to the system font. Start with family + traits instead.
 fn family_descriptor(family: &str, weight: f64) -> Retained<PlatformFontDescriptor> {
     let family = NSString::from_str(family);
+    // SAFETY: Every object passed to the dictionary and descriptor constructors is created in this block
+    //         and outlives the calls; the key and value slices have equal lengths and the key constants
+    //         are process-lifetime framework values.
     unsafe {
         let weight = NSNumber::new_f64(weight);
         let traits = NSDictionary::from_slices(
@@ -129,6 +140,7 @@ fn family_descriptor(family: &str, weight: f64) -> Retained<PlatformFontDescript
 /// binding returns a non-optional descriptor and panics on a null result.
 #[allow(unused_unsafe)]
 fn with_italic(descriptor: Retained<PlatformFontDescriptor>) -> Retained<PlatformFontDescriptor> {
+    // SAFETY: `descriptor` is a live font descriptor and `symbolicTraits` is a plain getter.
     let traits = unsafe { descriptor.symbolicTraits() } | PlatformSymbolicTraits::TraitItalic;
     #[cfg(target_os = "ios")]
     return descriptor

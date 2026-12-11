@@ -95,6 +95,9 @@ define_class!(
         }
         #[unsafe(method(reflectScrolledClipView:))]
         fn reflected(&self, clip: &NSClipView) {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `reflectScrolledClipView:` is declared by the superclass with exactly these
+            //         argument and return types.
             unsafe { let _: () = msg_send![super(self), reflectScrolledClipView: clip]; }
             self.report();
         }
@@ -118,11 +121,22 @@ impl NativeScroll {
             indicator: RefCell::new(None),
         });
         let scroll: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        // SAFETY: `alloc(mtm)` allocates on the main thread and `initWithTarget:action:` is the
+        //         recognizer's designated initialiser. The target `scroll` is unretained, but the
+        //         recognizer is added to that same view, so it cannot outlive its target; `tapped:`
+        //         is implemented by this class.
         let tap: Retained<NSClickGestureRecognizer> = unsafe {
             msg_send![NSClickGestureRecognizer::alloc(mtm), initWithTarget: &*scroll, action: sel!(tapped:)]
         };
         scroll.addGestureRecognizer(&tap);
+        // SAFETY: `alloc(mtm)` allocates on the main thread and `initWithTarget:action:` is the
+        //         recognizer's designated initialiser. The target `scroll` is unretained, but the
+        //         recognizer is added to that same view, so it cannot outlive its target;
+        //         `dragged:` is implemented by this class.
         let pan: Retained<NSPanGestureRecognizer> = unsafe {
             msg_send![NSPanGestureRecognizer::alloc(mtm), initWithTarget: &*scroll, action: sel!(dragged:)]
         };
@@ -206,11 +220,16 @@ impl NativeScroll {
         let Some(class) = AnyClass::get(c"NSProgressIndicator") else {
             return;
         };
+        // SAFETY: `class` is the NSProgressIndicator class (looked up above) and `new` returns a
+        //         retained, initialised instance.
         let indicator: Retained<AnyObject> = unsafe { msg_send![class, new] };
         let Ok(indicator) = indicator.downcast::<NSView>() else {
             return;
         };
         indicator.setFrame(CGRect::new(CGPoint::ZERO, CGSize::new(16., 16.)));
+        // SAFETY: `indicator` is the live NSProgressIndicator; `setStyle:` and `setControlSize:`
+        //         take NSInteger enum values (1 is spinning and small) and
+        //         `setDisplayedWhenStopped:` a BOOL.
         unsafe {
             let _: () = msg_send![&indicator, setStyle: 1isize]; // spinning
             let _: () = msg_send![&indicator, setDisplayedWhenStopped: false];
@@ -231,6 +250,8 @@ impl NativeScroll {
         let Some(indicator) = self.ivars().indicator.borrow().clone() else {
             return;
         };
+        // SAFETY: `indicator` is the live NSProgressIndicator retained in this scroll view;
+        //         `startAnimation:` and `stopAnimation:` take a nullable sender.
         unsafe {
             if on {
                 let _: () = msg_send![&indicator, startAnimation: None::<&AnyObject>];

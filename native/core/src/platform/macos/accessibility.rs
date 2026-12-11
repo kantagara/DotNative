@@ -168,6 +168,8 @@ fn optional(value: &str) -> Option<Retained<NSString>> {
     (!value.is_empty()).then(|| ns(value))
 }
 fn number(value: isize) -> Retained<AnyObject> {
+    // SAFETY: `numberWithInteger:` is an NSNumber class method taking one NSInteger, matching
+    //         `isize`, and returning a retained NSNumber.
     unsafe { msg_send![class!(NSNumber), numberWithInteger: value] }
 }
 
@@ -185,6 +187,9 @@ fn custom_actions(id: u32, actions: &AccessibilityActions) -> Option<Retained<An
                 crate::events::emit(id, event::CUSTOM_ACTION, index as f32, reported.clone());
                 Bool::YES
             });
+            // SAFETY: `alloc` returns an uninitialised NSAccessibilityCustomAction that
+            //         `initWithName:handler:` consumes; it takes a live NSString and a block, and
+            //         the action retains the block.
             unsafe {
                 let action: Allocated<AnyObject> =
                     msg_send![class!(NSAccessibilityCustomAction), alloc];
@@ -225,6 +230,9 @@ fn apply_node(entry: &Entry, id: u32, node: &Node, label: &str) {
         (view.role_overridden, view.value_overridden)
     });
     let mapped = mac_role(s.role).filter(|_| !hidden);
+    // SAFETY: `target` is the live accessibility element (an NSView or cell) being configured;
+    //         every setter takes a BOOL or an optional NSString or NSNumber created in this block,
+    //         which live for each call.
     unsafe {
         let _: () =
             msg_send![target, setAccessibilityElement: if container { element } else { !hidden }];
@@ -296,6 +304,9 @@ fn checkable_or_value(s: &Semantics) -> bool {
 }
 
 fn announce(text: &str, assertive: bool) {
+    // SAFETY: `sharedApplication` returns the live NSApplication; the two key and value arrays hold
+    //         live objects and match `count: 2`; the notification receives pointers to objects
+    //         retained by `app` and `info`, which outlive the call.
     unsafe {
         let app: Option<Retained<AnyObject>> = msg_send![class!(NSApplication), sharedApplication];
         let Some(app) = app else { return };
@@ -318,6 +329,10 @@ fn announce(text: &str, assertive: bool) {
 }
 
 fn focus(element: &NSView) {
+    // SAFETY: `element` is a live NSView. `NSAccessibilityUnignoredDescendant` returns an
+    //         unretained element or null, which is used immediately and falls back to `raw`; the
+    //         key and value arrays hold live objects and match `count: 1`, and the notification
+    //         receives a pointer to `info`, which outlives the call.
     unsafe {
         let raw = element as *const NSView as *mut AnyObject;
         let unignored = NSAccessibilityUnignoredDescendant(raw);

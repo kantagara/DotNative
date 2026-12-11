@@ -8,6 +8,8 @@ pub(in crate::platform) fn decoded_image(node: &Node) -> Result<Retained<NSImage
     };
     let image = image.ok_or(Error::Measurement("AppKit could not decode image"))?;
     if !node.background_image.is_empty()
+        // SAFETY: `image` is the live NSImage under validation; a null rect, context and hints are
+        //         the documented "no hint" arguments, and the call runs on the main thread.
         && unsafe {
             image
                 .CGImageForProposedRect_context_hints(std::ptr::null_mut(), None, None)

@@ -42,9 +42,13 @@ impl Registry {
             )?;
             for (id, view) in views {
                 let cell = entry.cells.get(id);
+                // SAFETY: `cell` is a live row host view and `superview` is a plain getter
+                //         returning an optional live view; main thread only.
                 if unsafe { cell.superview() }.as_deref() != Some(&entry.view) {
                     entry.view.addSubview(cell);
                 }
+                // SAFETY: `view` is a live node view and `superview` is a plain getter returning an
+                //         optional live view; main thread only.
                 if unsafe { view.superview() }.as_deref() != Some(cell) {
                     cell.addSubview(&view);
                 }

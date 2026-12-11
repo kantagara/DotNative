@@ -4,6 +4,9 @@ use crate::platform::apple::swipe::{self, SwipeIvars};
 pub(super) static SWIPE_KEY: u8 = 1;
 pub(super) static PANEL_KEY: u8 = 2;
 pub(super) fn mark_swipe_panel(panel: &NSView) {
+    // SAFETY: `panel` is a live NSView; the association uses the process-lifetime `PANEL_KEY` and
+    //         OBJC_ASSOCIATION_ASSIGN with the panel itself, which is only ever compared against
+    //         null, never dereferenced.
     unsafe {
         objc2::ffi::objc_setAssociatedObject(
             panel as *const NSView as *mut AnyObject,
@@ -14,6 +17,8 @@ pub(super) fn mark_swipe_panel(panel: &NSView) {
     }
 }
 pub(super) fn swipe_panel(view: &NSView) -> bool {
+    // SAFETY: `view` is a live reference; `objc_getAssociatedObject` only reads the association for
+    //         the process-lifetime `PANEL_KEY` and the result is only compared against null.
     !unsafe {
         objc2::ffi::objc_getAssociatedObject(
             view as *const NSView as *const AnyObject,
@@ -23,6 +28,9 @@ pub(super) fn swipe_panel(view: &NSView) -> bool {
     .is_null()
 }
 pub(super) fn swipe_ours(recognizer: &NSGestureRecognizer) -> bool {
+    // SAFETY: `recognizer` is a live reference; `objc_getAssociatedObject` only reads the
+    //         association for the process-lifetime `SWIPE_KEY` and the result is only compared
+    //         against null.
     !unsafe {
         objc2::ffi::objc_getAssociatedObject(
             recognizer as *const NSGestureRecognizer as *const AnyObject,
@@ -58,6 +66,8 @@ define_class!(
         #[unsafe(method(invoke:))]
         fn invoke(&self, button: &NSButton) {
             swipe::emit_action(self.ivars().id.get(), button.tag() as f32);
+            // SAFETY: `button` is the live NSButton AppKit passed to this action; `superview` is a
+            //         plain getter returning an optional live view.
             if let Some(view) = unsafe { button.superview().and_then(|panel| panel.superview()) } {
                 self.apply(&view, 0.);
             }
@@ -108,6 +118,11 @@ impl SwipeTarget {
                 }
                 button.setContentTintColor(Some(&color(action.foreground)));
                 button.setTag((base + index as u32) as isize);
+                // SAFETY: `button` is a live NSButton. Its target (`self`) is unretained, but the
+                //         target is kept alive by the recognizers installed on the same view and
+                //         the panel holding the button is removed whenever those recognizers are
+                //         replaced, so the button does not outlive its target. `invoke:` is
+                //         implemented by this class.
                 unsafe {
                     button.setTarget(Some(self));
                     button.setAction(Some(sel!(invoke:)));
@@ -143,6 +158,8 @@ pub(super) fn install_swipe_actions(
     if actions.is_empty() {
         return;
     }
+    // SAFETY: `alloc` runs on the main thread (`mtm`) with all ivars set, and `init` is NSObject's
+    //         designated initialiser; it returns the initialised target.
     let target: Retained<SwipeTarget> = unsafe {
         msg_send![
             super(SwipeTarget::alloc(mtm).set_ivars(SwipeIvars::new(id, actions))),
@@ -158,10 +175,15 @@ pub(super) fn install_swipe_actions(
         let Some(class) = AnyClass::get(class) else {
             return;
         };
+        // SAFETY: `class` is a gesture-recognizer class that responds to `initWithTarget:action:`;
+        //         `object` is live and `action` a selector this target implements.
         let recognizer: Retained<NSGestureRecognizer> = unsafe {
             let allocated: Allocated<NSGestureRecognizer> = msg_send![class, alloc];
             msg_send![allocated, initWithTarget: object, action: action]
         };
+        // SAFETY: `recognizer` and `object` are live. `setDelegate:` is unretained, so the
+        //         association (RETAIN_NONATOMIC, keyed by the process-lifetime `SWIPE_KEY`) keeps
+        //         the target alive exactly as long as the recognizer.
         unsafe {
             let _: () = msg_send![&recognizer, setDelegate: object];
             objc2::ffi::objc_setAssociatedObject(

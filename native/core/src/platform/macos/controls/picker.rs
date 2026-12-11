@@ -20,6 +20,9 @@ define_class!(
     impl NativePicker {
         #[unsafe(method(dotnativeSelect:))]
         fn selected(&self, _sender: Option<&AnyObject>) {
+            // SAFETY: `self` is the NSPopUpButton subclass this action runs on;
+            //         `indexOfSelectedItem` takes no arguments and returns NSInteger, matching
+            //         `isize`.
             let index: isize = unsafe { msg_send![self, indexOfSelectedItem] };
             let value = index - self.ivars().offset.get();
             if value >= 0 {
@@ -35,7 +38,13 @@ impl NativePicker {
             offset: Cell::new(0),
         });
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with ivars initialised;
+            //         `initWithFrame:pullsDown:` is NSPopUpButton's designated initialiser and
+            //         takes a CGRect and a BOOL.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO, pullsDown: false] };
+        // SAFETY: `view` is the live NSPopUpButton just initialised; the target is the view itself,
+        //         so it cannot outlive its target, and `dotnativeSelect:` is implemented by this
+        //         class.
         unsafe {
             view.setTarget(Some(&view));
             view.setAction(Some(sel!(dotnativeSelect:)));
@@ -50,6 +59,10 @@ pub(super) fn configure_picker(view: &AppKitPopUpButton, node: &Node, state: Opt
         placeholder: "".into(),
         items: std::sync::Arc::from([]),
     });
+    // SAFETY: `view` is the live NSPopUpButton passed by the caller and `menu` its live NSMenu;
+    //         `addItemWithTitle:action:keyEquivalent:` takes live NSStrings and a null action, and
+    //         the selected index was validated against the item count at decode and is shifted by
+    //         the placeholder row.
     unsafe {
         let _: () = msg_send![view, removeAllItems];
         let menu: Retained<AnyObject> = msg_send![view, menu];

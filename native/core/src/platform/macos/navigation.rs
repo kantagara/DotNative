@@ -66,6 +66,8 @@ impl Registry {
             state.page = target;
             state.depth = depth;
             to.setHidden(false);
+            // SAFETY: `sharedWorkspace` is the process-wide NSWorkspace and
+            //         `accessibilityDisplayShouldReduceMotion` takes no arguments and returns BOOL.
             let reduced: bool = unsafe {
                 msg_send![
                     &NSWorkspace::sharedWorkspace(),
@@ -97,6 +99,9 @@ impl Registry {
             state.busy.set(true);
             crate::events::emit(id, 6, 0., String::new());
             let fade = node.navigation_transition == 2;
+            // SAFETY: `container`, `to` and `from` are live NSViews;
+            //         `addSubview:positioned:relativeTo:` takes a view, an NSWindowOrderingMode (1,
+            //         above) and an optional sibling that is already a subview of `container`.
             unsafe {
                 let _: () = msg_send![container, addSubview: if forward || fade { &**to } else { &**from }, positioned: 1isize, relativeTo: std::ptr::null::<NSView>()];
             }
@@ -119,6 +124,8 @@ impl Registry {
                 animation.setTimingFunction(Some(&timing));
                 animation.setRemovedOnCompletion(false);
                 animation.setFillMode(&NSString::from_str("both"));
+                // SAFETY: `animation` is the live CABasicAnimation created above; both values are
+                //         retained NSNumbers that live for the call.
                 unsafe {
                     animation.setFromValue(Some(&NSNumber::new_f64(start)));
                     animation.setToValue(Some(&NSNumber::new_f64(end)));
@@ -135,6 +142,9 @@ impl Registry {
             CATransaction::setDisableActions(true);
             let finished_from = from_layer.clone();
             let finished_to = to_layer.clone();
+            // SAFETY: The completion block is `'static` (it owns clones of the layers and views it
+            //         touches) and runs on the main thread inside the enclosing CATransaction,
+            //         which retains it until it fires.
             unsafe {
                 CATransaction::setCompletionBlock(Some(&RcBlock::new(move || {
                     let _transaction = NoAnimations::new();

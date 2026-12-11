@@ -7,6 +7,10 @@ pub(in crate::platform::macos) fn perform(actions: Vec<Action>, host: &NSView) {
             Action::ShowDialog(dialog) => show_dialog(dialog, host),
             Action::DismissDialog(request) => {
                 if let Some(alert) = DIALOGS.with(|d| d.borrow_mut().remove(&request)) {
+                    // SAFETY: `alert` is the NSAlert removed from the table above and still
+                    //         retained here; `window`, `sheetParent` and `endSheet:returnCode:` are
+                    //         NSAlert and NSWindow methods whose receivers and arguments are the
+                    //         live objects obtained in this block.
                     unsafe {
                         let sheet: Option<Retained<AnyObject>> = msg_send![&*alert, window];
                         let parent: Option<Retained<AnyObject>> =
@@ -39,6 +43,8 @@ pub(in crate::platform::macos) fn perform(actions: Vec<Action>, host: &NSView) {
                         );
                         return;
                     }
+                    // SAFETY: WebKit passes a null `result` or a valid object that lives for the
+                    //         duration of the completion handler.
                     let json = unsafe { result.as_ref() }
                         .and_then(|value| value.downcast_ref::<NSString>())
                         .map(|s| s.to_string())
@@ -59,6 +65,9 @@ pub(in crate::platform::macos) fn perform(actions: Vec<Action>, host: &NSView) {
                 argument,
             } => {
                 let Some(view) = web_view(id) else { continue };
+                // SAFETY: `view` is the live WKWebView for `id`; the navigation selectors take no
+                //         arguments (`load` takes the approved URL text) and run on the main
+                //         thread.
                 unsafe {
                     match command {
                         nc::WEB_BACK => drop(view.goBack()),
@@ -81,6 +90,7 @@ pub(super) fn show_dialog(dialog: Dialog, host: &NSView) {
     };
     let mtm = host.mtm();
     let class = AnyClass::get(c"NSAlert").expect("NSAlert");
+    // SAFETY: `class` is NSAlert and `new` returns a retained, initialised instance.
     let alert: Retained<AnyObject> = unsafe { msg_send![class, new] };
     let accessory: Option<Retained<NSTextField>> = dialog.input.then(|| {
         let frame = CGRect::new(CGPoint::ZERO, CGSize::new(260., 24.));
@@ -96,6 +106,9 @@ pub(super) fn show_dialog(dialog: Dialog, host: &NSView) {
         field.setPlaceholderString(Some(&NSString::from_str(&dialog.placeholder)));
         field
     });
+    // SAFETY: `alert` is the live NSAlert created above; each selector takes live NSString,
+    //         NSButton or NSView arguments created in this block, `setHasDestructiveAction:` is
+    //         sent only after a `respondsToSelector` check, and the main thread owns all of it.
     unsafe {
         // Sheets show a title; an action sheet without one uses its message.
         let (title, detail) = if dialog.title.is_empty() {
@@ -141,6 +154,9 @@ pub(super) fn show_dialog(dialog: Dialog, host: &NSView) {
         nc::emit_dialog(request, value, &text);
     });
     DIALOGS.with(|d| d.borrow_mut().insert(request, alert.clone()));
+    // SAFETY: `alert`, `window` and `handler` are live for the call and the sheet retains the
+    //         handler block; `beginSheetModalForWindow:completionHandler:` takes exactly these two
+    //         objects, and `accessory` is a live NSTextField.
     unsafe {
         let _: () =
             msg_send![&*alert, beginSheetModalForWindow: &*window, completionHandler: &*handler];

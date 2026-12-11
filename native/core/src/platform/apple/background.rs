@@ -29,8 +29,12 @@ pub(crate) fn sync(parent: &CALayer, node: &Node, entry: &mut Option<Background>
         let image =
             crate::platform::macos::decoded_image(&asset).expect("preflighted background image");
         #[cfg(target_os = "ios")]
+        // SAFETY: `image` is the live decoded UIImage held by this entry; `CGImage` and `size` are plain getters
+        //         and every adapter entry point runs on the main thread (`bind_thread`).
         let (cg, size) = unsafe { (image.CGImage(), image.size()) };
         #[cfg(target_os = "macos")]
+        // SAFETY: `image` is the live decoded NSImage held by this entry; null rect, context and hints are the
+        //         documented "no hint" arguments, and the call runs on the main thread (`bind_thread`).
         let (cg, size) = unsafe {
             (
                 image.CGImageForProposedRect_context_hints(std::ptr::null_mut(), None, None),
@@ -47,6 +51,8 @@ pub(crate) fn sync(parent: &CALayer, node: &Node, entry: &mut Option<Background>
                 objc2_core_graphics::CGImage::width(Some(&cg)) as f64 / size.width.max(1.),
             );
             // Core Animation accepts a CGImage as its retained contents object.
+            // SAFETY: `layer` is the live CALayer created above and `cg` a retained CGImage. CGImage is toll-free
+            //         bridged to an Objective-C object, `cg` outlives the borrow, and the layer retains its contents.
             unsafe {
                 layer.setContents(Some(
                     &*((&*cg as *const _) as *const objc2::runtime::AnyObject),
@@ -63,6 +69,8 @@ pub(crate) fn sync(parent: &CALayer, node: &Node, entry: &mut Option<Background>
     super::box_layers::clip(&background.layer, node, true);
     let fits =
         background.size.width <= bounds.size.width && background.size.height <= bounds.size.height;
+    // SAFETY: `background.layer` is a live CALayer owned by the entry; the gravity values are
+    //         process-lifetime framework constants; main thread only.
     unsafe {
         background
             .layer

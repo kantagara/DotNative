@@ -15,9 +15,13 @@ impl Registry {
             });
             if let Some(mode) = mode {
                 let appearance = match mode {
+                    // SAFETY: `NSAppearanceNameAqua` is an immutable AppKit string constant that is
+                    //         valid for the process lifetime.
                     1 => objc2_app_kit::NSAppearance::appearanceNamed(unsafe {
                         objc2_app_kit::NSAppearanceNameAqua
                     }),
+                    // SAFETY: `NSAppearanceNameDarkAqua` is an immutable AppKit string constant
+                    //         that is valid for the process lifetime.
                     2 => objc2_app_kit::NSAppearance::appearanceNamed(unsafe {
                         objc2_app_kit::NSAppearanceNameDarkAqua
                     }),

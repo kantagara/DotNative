@@ -13,6 +13,9 @@ define_class!(
         fn exited(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(self.ivars(),false);}
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `updateTrackingAreas` is declared by the superclass with exactly these
+            //         argument and return types.
             unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
             update_tracking_area(self, self.ivars());
         }
@@ -27,6 +30,9 @@ impl NativeField {
             hovered: std::cell::Cell::new(false),
         });
         let field: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated),initWithFrame:CGRect::ZERO] };
         Retained::into_super(field)
     }
@@ -62,7 +68,14 @@ define_class!(
 impl FieldEvents {
     pub(super) fn attach(id: u32, field: &NSTextField, mtm: MainThreadMarker) -> Retained<Self> {
         let delegate: Retained<Self> =
+            // SAFETY: `Self::alloc(mtm)` allocates on the main thread (proved by `mtm`) and
+            //         `set_ivars` initialises the only ivar, so `init` is the valid next step on
+            //         the allocated instance.
             unsafe { msg_send![super(Self::alloc(mtm).set_ivars(id)), init] };
+        // SAFETY: `field` is a live NSTextField and `delegate` a live FieldEvents implementing the
+        //         text-field delegate methods. The delegate reference is unretained, but the caller
+        //         (`Entry::field_events`) stores the returned delegate next to the field, so it
+        //         outlives the field.
         unsafe {
             let _: () = msg_send![field, setDelegate: &*delegate];
         }
@@ -83,22 +96,33 @@ define_class!(
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &objc2_app_kit::NSEvent) {
             // Knob dragging runs a modal tracking loop that swallows mouseExited.
+            // SAFETY: `self` is the live receiver of this overridden method and `mouseDown:` is
+            //         declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
             reconcile_hover(self, self.ivars());
         }
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `updateTrackingAreas` is declared by the superclass with exactly these
+            //         argument and return types.
             unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
             update_tracking_area(self, self.ivars());
         }
         #[unsafe(method(becomeFirstResponder))]
         fn become_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `becomeFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if accepted { crate::events::emit(self.ivars().id, 4, 1., String::new()); }
             accepted
         }
         #[unsafe(method(resignFirstResponder))]
         fn resign_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `resignFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), resignFirstResponder] };
             if accepted { crate::events::emit(self.ivars().id, 4, 0., String::new()); }
             accepted
@@ -115,7 +139,13 @@ impl NativeToggle {
             hovered: std::cell::Cell::new(false),
         });
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated),initWithFrame:CGRect::ZERO] };
+        // SAFETY: `view` is the live NSControl just initialised; target and action are unretained,
+        //         and the target is the view itself, so it cannot outlive its target.
+        //         `dotnativeValue:` is implemented by this class.
         unsafe {
             view.setTarget(Some(&view));
             view.setAction(Some(sel!(dotnativeValue:)));
@@ -138,22 +168,33 @@ define_class!(
         fn mouse_down(&self, event: &objc2_app_kit::NSEvent) {
             // AppKit does not always route the final un-highlight through
             // setHighlighted:, so release the pressed state here explicitly.
+            // SAFETY: `self` is the live receiver of this overridden method and `mouseDown:` is
+            //         declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
             finish_button_tracking(self, self.ivars());
         }
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `updateTrackingAreas` is declared by the superclass with exactly these
+            //         argument and return types.
             unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
             update_tracking_area(self, self.ivars());
         }
         #[unsafe(method(becomeFirstResponder))]
         fn become_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `becomeFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if accepted { crate::events::emit(self.ivars().id, 4, 1., String::new()); }
             accepted
         }
         #[unsafe(method(resignFirstResponder))]
         fn resign_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `resignFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), resignFirstResponder] };
             if accepted { crate::events::emit(self.ivars().id, 4, 0., String::new()); }
             accepted
@@ -170,7 +211,13 @@ impl NativeRadio {
             hovered: std::cell::Cell::new(false),
         });
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        // SAFETY: `view` is the live NSButton just initialised; the cell is retained by the button,
+        //         and the target is the view itself, so it cannot outlive its target.
+        //         `dotnativeValue:` is implemented by this class.
         unsafe {
             view.setCell(Some(&NativeButtonCell::make(id, mtm)));
             view.setButtonType(objc2_app_kit::NSButtonType::Radio);
@@ -202,22 +249,33 @@ define_class!(
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &objc2_app_kit::NSEvent) {
             // Knob dragging runs a modal tracking loop that swallows mouseExited.
+            // SAFETY: `self` is the live receiver of this overridden method and `mouseDown:` is
+            //         declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
             reconcile_hover(self, self.ivars());
         }
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `updateTrackingAreas` is declared by the superclass with exactly these
+            //         argument and return types.
             unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
             update_tracking_area(self, self.ivars());
         }
         #[unsafe(method(becomeFirstResponder))]
         fn become_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `becomeFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if accepted { crate::events::emit(self.ivars().id, 4, 1., String::new()); }
             accepted
         }
         #[unsafe(method(resignFirstResponder))]
         fn resign_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `resignFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), resignFirstResponder] };
             if accepted { crate::events::emit(self.ivars().id, 4, 0., String::new()); }
             accepted
@@ -234,7 +292,12 @@ impl NativeRange {
             hovered: std::cell::Cell::new(false),
         });
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated),initWithFrame:CGRect::ZERO] };
+        // SAFETY: `view` is the live control just initialised; the target is the view itself, so it
+        //         cannot outlive its target. `dotnativeValue:` is implemented by this class.
         unsafe {
             view.setTarget(Some(&view));
             view.setAction(Some(sel!(dotnativeValue:)));
@@ -267,16 +330,23 @@ define_class!(
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &objc2_app_kit::NSEvent) {
             // Segment tracking is modal and swallows mouseExited.
+            // SAFETY: `self` is the live receiver of this overridden method and `mouseDown:` is
+            //         declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), mouseDown: event]; }
             reconcile_hover(self, self.ivars());
         }
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `updateTrackingAreas` is declared by the superclass with exactly these
+            //         argument and return types.
             unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
             update_tracking_area(self, self.ivars());
         }
         #[unsafe(method(dotnativeSelect:))]
         fn selected(&self, _sender: &objc2::runtime::AnyObject) {
+            // SAFETY: `self` is the NSSegmentedControl subclass this method runs on;
+            //         `selectedSegment` takes no arguments and returns NSInteger, matching `isize`.
             let index: isize = unsafe { msg_send![self, selectedSegment] };
             if index >= 0 { crate::events::emit(self.ivars().id, 3, index as f32, String::new()); }
         }
@@ -290,7 +360,14 @@ impl NativeSegments {
             hovered: Cell::new(false),
         });
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        // SAFETY: `view` is the NSSegmentedControl just initialised; tracking mode takes an
+        //         NSUInteger (0 is select-one), distribution an NSInteger (2 is fill-equally), and
+        //         the target is the view itself, so it cannot outlive its target.
+        //         `dotnativeSelect:` is implemented by this class.
         unsafe {
             // NSSegmentSwitchTrackingSelectOne, NSSegmentDistributionFillEqually.
             let _: () = msg_send![&view, setTrackingMode: 0usize];
@@ -305,6 +382,10 @@ impl NativeSegments {
 pub(super) fn configure_segments(control: &objc2_app_kit::NSControl, node: &Node) {
     const SYMBOLS: [&str; 5] = ["house", "magnifyingglass", "star", "person", "gearshape"];
     let items = &node.bottom_navigation.items;
+    // SAFETY: `control` is the live NSSegmentedControl created by `make`; every selector here is an
+    //         NSSegmentedControl method taking NSInteger indexes below the segment count set first
+    //         (at most 5, validated by the engine), and the label and image arguments are live for
+    //         the call.
     unsafe {
         let _: () = msg_send![control, setSegmentCount: items.len() as isize];
         for (index, (icon, label)) in items.iter().enumerate() {
@@ -338,6 +419,8 @@ pub(super) fn configure_field(field: &NSTextField, node: &Node, echo_id: Option<
         let editor = field.currentEditor();
         let marked = editor
             .as_ref()
+            // SAFETY: `e` is the live field editor returned by `currentEditor`, an NSText that
+            //         implements `hasMarkedText` (BOOL return).
             .is_some_and(|e| unsafe { msg_send![e, hasMarkedText] });
         let apply = match echo_id {
             Some(id) => crate::platform::text_echo::should_apply_for(id, &current, &node.text),
@@ -360,6 +443,8 @@ pub(super) fn configure_field(field: &NSTextField, node: &Node, echo_id: Option<
         field.setPlaceholderAttributedString(Some(&attributed_text(&placeholder)));
     }
     if let Some(editor) = field.currentEditor() {
+        // SAFETY: `editor` is the live field editor, which AppKit implements as an NSTextView;
+        //         `setAutomaticSpellingCorrectionEnabled:` takes one BOOL.
         unsafe {
             let _: () = msg_send![&editor, setAutomaticSpellingCorrectionEnabled: node.text_input.autocorrect()];
         }
@@ -379,6 +464,8 @@ define_class!(
         #[unsafe(method_id(hitTest:))]
         fn hit_test(&self, point: CGPoint) -> Option<Retained<NSView>> {
             if self.ivars().hit_test.get() { Some(Retained::into_super(self.retain())) }
+            // SAFETY: `self` is the live receiver of this overridden method and `hitTest:` is
+            //         declared by the superclass with exactly these argument and return types.
             else { unsafe { msg_send![super(self), hitTest: point] } }
         }
         #[unsafe(method(isFlipped))]
@@ -389,16 +476,24 @@ define_class!(
         fn update_layer(&self) { self.restore_transform(); }
         #[unsafe(method(layout))]
         fn layout(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and `layout` is
+            //         declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), layout]; }
             self.restore_transform();
         }
         #[unsafe(method_id(accessibilityChildren))]
         fn accessibility_children(&self) -> Option<Retained<objc2_foundation::NSArray>> {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `accessibilityChildren` is declared by the superclass with exactly these
+            //         argument and return types.
             accessibility::children(self).unwrap_or_else(|| unsafe { msg_send![super(self), accessibilityChildren] })
         }
         #[unsafe(method(isAccessibilitySelectorAllowed:))]
         fn accessibility_selector_allowed(&self, selector: objc2::runtime::Sel) -> bool {
             accessibility::selector_allowed(self, selector)
+                // SAFETY: `self` is the live receiver of this overridden method and
+                //         `isAccessibilitySelectorAllowed:` is declared by the superclass with
+                //         exactly these argument and return types.
                 .unwrap_or_else(|| unsafe { msg_send![super(self), isAccessibilitySelectorAllowed: selector] })
         }
         #[unsafe(method(accessibilityPerformPress))]
@@ -438,6 +533,9 @@ impl FlippedView {
     }
 
     pub(super) fn make(mtm: MainThreadMarker) -> Retained<NSView> {
+        // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+        //         designated initialiser `initWithFrame:` is the required next step; it returns the
+        //         initialised instance.
         let view: Retained<Self> = unsafe {
             msg_send![super(Self::alloc(mtm).set_ivars(FlippedViewState {
                 hit_test: Rc::new(Cell::new(false)),

@@ -24,6 +24,9 @@ pub(super) fn update_tracking_area(view: &NSView, state: &MacInteractionState) {
     if inside {
         options |= O::AssumeInside;
     }
+    // SAFETY: `NSTrackingArea::alloc()` returns an unretained allocation consumed by the
+    //         initialiser; `view` is the live owner for the whole call and the options value is a
+    //         valid NSTrackingAreaOptions mask. The area is retained by the view once added.
     let area = unsafe {
         NSTrackingArea::initWithRect_options_owner_userInfo(
             NSTrackingArea::alloc(),

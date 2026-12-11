@@ -12,6 +12,8 @@ pub(crate) fn apply_gradient(parent: &objc2_quartz_core::CALayer, node: &Node) {
         kCAGradientLayerAxial, kCAGradientLayerConic, kCAGradientLayerRadial, CAGradientLayer,
     };
     // CALayer hierarchy is confined to the UI thread; these are framework-owned decoration layers.
+    // SAFETY: `parent` is a live CALayer borrowed from the caller; `sublayers` returns a retained
+    //         snapshot. Main thread only.
     let existing = unsafe { parent.sublayers() }.and_then(|layers| {
         layers.iter().find(|l| {
             l.name()
@@ -40,6 +42,8 @@ pub(crate) fn apply_gradient(parent: &objc2_quartz_core::CALayer, node: &Node) {
     let colors: Vec<_> = g
         .stops
         .iter()
+        // SAFETY: `color(*c)` is a live platform color for the duration of the call; `CGColor` returns a
+        //         retained CGColor that `colors` keeps alive.
         .map(|(_, c)| unsafe { color(*c).CGColor() })
         .collect();
     let objects: Vec<&objc2::runtime::AnyObject> = colors
@@ -53,6 +57,8 @@ pub(crate) fn apply_gradient(parent: &objc2_quartz_core::CALayer, node: &Node) {
         .iter()
         .map(|(offset, _)| NSNumber::new_f32(*offset))
         .collect();
+    // SAFETY: `objects` borrows the CGColors held in `colors` (alive until the end of the function),
+    //         which is what CAGradientLayer.colors expects; the layer retains its own copy.
     unsafe {
         layer.setColors(Some(&NSArray::from_slice(&objects)));
     }
@@ -70,6 +76,7 @@ pub(crate) fn apply_gradient(parent: &objc2_quartz_core::CALayer, node: &Node) {
         CGPoint::new(g.end[0] as _, g.end[1] as _)
     };
     layer.setEndPoint(end);
+    // SAFETY: `layer` is a live CAGradientLayer and the type values are framework constants.
     unsafe {
         layer.setType(match g.kind {
             2 => kCAGradientLayerRadial,

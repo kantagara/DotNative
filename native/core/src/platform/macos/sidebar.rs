@@ -63,6 +63,9 @@ impl SidebarList {
         ));
         text.setAutoresizingMask(objc2_app_kit::NSAutoresizingMaskOptions::ViewWidthSizable);
         cell.addSubview(&text);
+        // SAFETY: `cell` is the live NSTableCellView built above and `text` a live NSTextField
+        //         already added as its subview, which is what the unretained `textField` outlet
+        //         expects.
         unsafe {
             cell.setTextField(Some(&text));
         }
@@ -99,6 +102,9 @@ impl SidebarList {
                 view.setImageScaling(objc2_app_kit::NSImageScaling::ScaleNone);
                 view.setImage(Some(&image));
                 cell.addSubview(&view);
+                // SAFETY: `cell` is the live NSTableCellView built above and `view` a live
+                //         NSImageView already added as its subview, which is what the unretained
+                //         `imageView` outlet expects.
                 unsafe {
                     cell.setImageView(Some(&view));
                 }
@@ -117,7 +123,13 @@ impl SidebarList {
             updating: Cell::new(false),
         });
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        // SAFETY: `view` is the live NSTableView subclass just initialised and is its own data
+        //         source and delegate (it implements both protocols), so the unretained references
+        //         cannot outlive it.
         unsafe {
             view.setDataSource(Some(ProtocolObject::from_ref(&*view)));
             view.setDelegate(Some(ProtocolObject::from_ref(&*view)));
@@ -187,9 +199,13 @@ impl Sidebar {
     pub fn sync(&self, node: &Node, width: f64, height: f64) {
         let data = &node.desktop_navigation;
         let appearance = match data.theme {
+            // SAFETY: `NSAppearanceNameAqua` is an immutable AppKit string constant that is valid
+            //         for the process lifetime.
             1 => objc2_app_kit::NSAppearance::appearanceNamed(unsafe {
                 objc2_app_kit::NSAppearanceNameAqua
             }),
+            // SAFETY: `NSAppearanceNameDarkAqua` is an immutable AppKit string constant that is
+            //         valid for the process lifetime.
             2 => objc2_app_kit::NSAppearance::appearanceNamed(unsafe {
                 objc2_app_kit::NSAppearanceNameDarkAqua
             }),
@@ -241,6 +257,7 @@ impl Sidebar {
                     false,
                 );
             } else {
+                // SAFETY: `self.list` is the live NSTableView; `deselectAll:` accepts a nil sender.
                 unsafe {
                     self.list.deselectAll(None);
                 }

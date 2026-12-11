@@ -33,6 +33,9 @@ impl ToolbarButton {
         mtm: MainThreadMarker,
     ) -> Retained<Self> {
         let allocated = Self::alloc(mtm).set_ivars(Action { node, index });
+        // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+        //         designated initialiser `initWithFrame:` is the required next step; it returns the
+        //         initialised instance.
         let button: Retained<Self> = unsafe {
             msg_send![super(allocated), initWithFrame: objc2_core_foundation::CGRect::ZERO]
         };
@@ -40,6 +43,8 @@ impl ToolbarButton {
         button.setFont(Some(&NSFont::systemFontOfSize(13.)));
         button.setBezelStyle(NSBezelStyle::Toolbar);
         button.setBordered(true);
+        // SAFETY: `button` is the live NSButton just initialised; the target is the button itself,
+        //         so it cannot outlive its target, and `invoke:` is implemented by this class.
         unsafe {
             button.setTarget(Some(&button));
             button.setAction(Some(sel!(invoke:)));
@@ -103,6 +108,8 @@ impl NativeToolbar {
             id,
             node: node.clone(),
         });
+        // SAFETY: `allocated` comes from `alloc` with ivars initialised; `initWithIdentifier:` is
+        //         NSToolbar's designated initialiser and takes a live NSString.
         let toolbar: Retained<Self> = unsafe {
             msg_send![super(allocated), initWithIdentifier: &*NSString::from_str("DotNative.Screen")]
         };
@@ -121,6 +128,8 @@ impl NativeToolbar {
         for index in 0..header.leading {
             ids.push(NSString::from_str(&format!("action-{index}")));
         }
+        // SAFETY: `NSToolbarFlexibleSpaceItemIdentifier` is an immutable AppKit string constant
+        //         that is valid for the process lifetime.
         ids.push(unsafe { NSToolbarFlexibleSpaceItemIdentifier }.retain());
         for index in header.leading..header.actions.len() {
             ids.push(NSString::from_str(&format!("action-{index}")));

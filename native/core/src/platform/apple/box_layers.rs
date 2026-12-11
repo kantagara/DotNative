@@ -34,6 +34,8 @@ use objc2_quartz_core::{
 fn path(commands: &Path) -> CFRetained<CGMutablePath> {
     let path = CGMutablePath::new();
     for command in commands {
+        // SAFETY: `path` is the live CGMutablePath created above and each command's numbers are plain
+        //         floats; a null transform is the documented identity.
         unsafe {
             match *command {
                 Segment::Move(x, y) => {
@@ -67,6 +69,8 @@ fn color(c: [u8; 4]) -> CFRetained<CGColor> {
     )
 }
 fn named(parent: &CALayer, name: &str) -> Option<Retained<CALayer>> {
+    // SAFETY: `parent` is a live CALayer borrowed from the caller; `sublayers` returns a retained
+    //         array snapshot, and the call runs on the main thread.
     unsafe { parent.sublayers() }.and_then(|layers| {
         layers
             .iter()
@@ -91,10 +95,13 @@ pub(crate) fn clip(layer: &CALayer, node: &Node, enabled: bool) {
         let g = BoxGeometry::new(node, bounds.size.width as f32, bounds.size.height as f32);
         let shape = mask(&g.outer);
         shape.setFrame(bounds);
+        // SAFETY: `layer` is a live CALayer borrowed from the caller and `shape` outlives the call; CALayer
+        //         retains its mask. Main thread only.
         unsafe {
             layer.setMask(if enabled { Some(&shape) } else { None });
         }
     } else {
+        // SAFETY: `layer` is a live CALayer borrowed from the caller; a `None` mask clears it. Main thread only.
         unsafe {
             layer.setMask(None);
         }
@@ -143,6 +150,8 @@ pub(crate) fn apply(parent: &CALayer, node: &Node) {
     border.setName(Some(&NSString::from_str("DotNativeBorders")));
     border.setFrame(bounds);
     let ring_mask = mask(&g.ring);
+    // SAFETY: `ring_mask` and `border` are live layers created above; `kCAFillRuleEvenOdd` is a
+    //         framework constant and CALayer retains its mask. Main thread only.
     unsafe {
         ring_mask.setFillRule(kCAFillRuleEvenOdd);
         border.setMask(Some(&ring_mask));
@@ -158,6 +167,7 @@ pub(crate) fn apply(parent: &CALayer, node: &Node) {
         ));
         if side.style == 0 {
             edge.setPath(Some(&path(&g.ring)));
+            // SAFETY: `edge` is a live CAShapeLayer created above and `kCAFillRuleEvenOdd` a framework constant.
             unsafe {
                 edge.setFillRule(kCAFillRuleEvenOdd);
             }
@@ -173,6 +183,7 @@ pub(crate) fn apply(parent: &CALayer, node: &Node) {
                 NSNumber::new_f32(2. * w),
             ];
             edge.setLineDashPattern(Some(&NSArray::from_retained_slice(&dash)));
+            // SAFETY: `edge` is a live CAShapeLayer created above; both line-cap values are framework constants.
             unsafe {
                 edge.setLineCap(if side.style == 2 {
                     kCALineCapRound
@@ -181,6 +192,7 @@ pub(crate) fn apply(parent: &CALayer, node: &Node) {
                 });
             }
         }
+        // SAFETY: `edge` is a live layer created above and the mask layer outlives the call; CALayer retains it.
         unsafe {
             edge.setMask(Some(&mask(&g.wedges[i])));
         }

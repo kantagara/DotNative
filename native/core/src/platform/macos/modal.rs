@@ -63,9 +63,16 @@ impl SheetWindow {
         });
         let rect = CGRect::new(CGPoint::ZERO, CGSize::new(400., 300.));
         // NSWindowStyleMaskTitled, NSBackingStoreBuffered.
+        // SAFETY: `allocated` comes from `alloc` with ivars initialised;
+        //         `initWithContentRect:styleMask:backing:defer:` is NSWindow's designated
+        //         initialiser, taking a CGRect, NSUInteger style (1, titled) and backing store (2,
+        //         buffered), and a BOOL.
         let window: Retained<Self> = unsafe {
             msg_send![super(allocated), initWithContentRect: rect, styleMask: 1usize, backing: 2usize, defer: false]
         };
+        // SAFETY: `window` is the live NSWindow just initialised. Disabling release-on-close is
+        //         required because this `Retained` owns the reference; otherwise closing would
+        //         over-release it.
         unsafe { window.setReleasedWhenClosed(false) };
         let content = FlippedView::make(mtm);
         content.addSubview(root);
@@ -158,6 +165,9 @@ pub(super) fn sync(
                 }
                 ended.orderOut(None);
             });
+            // SAFETY: `parent` is the live NSWindow hosting the sheet and `sheet` and `completion`
+            //         live for the call; `beginSheet:completionHandler:` takes a window and a
+            //         block, and AppKit retains the block until dismissal.
             unsafe {
                 let _: () =
                     msg_send![&parent, beginSheet: &**sheet, completionHandler: &*completion];

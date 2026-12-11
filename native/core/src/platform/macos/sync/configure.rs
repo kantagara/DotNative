@@ -28,6 +28,8 @@ impl Registry {
                 e.extra.as_deref(),
             ];
             for view in views.into_iter().flatten() {
+                // SAFETY: `view` is a live NSView and `setUserInterfaceLayoutDirection:` takes one
+                //         NSInteger, the type of `direction`.
                 unsafe {
                     let _: () = msg_send![view, setUserInterfaceLayoutDirection: direction];
                 }
@@ -52,6 +54,8 @@ impl Registry {
             let appearance = (alpha == 255)
                 .then(|| {
                     let light = 299 * r as u32 + 587 * g as u32 + 114 * b as u32 >= 128_000;
+                    // SAFETY: `NSAppearanceNameAqua` and `NSAppearanceNameDarkAqua` are immutable
+                    //         AppKit string constants that are valid for the process lifetime.
                     objc2_app_kit::NSAppearance::appearanceNamed(unsafe {
                         if light {
                             objc2_app_kit::NSAppearanceNameAqua

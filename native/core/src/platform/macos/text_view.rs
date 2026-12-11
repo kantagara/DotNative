@@ -27,17 +27,26 @@ define_class!(
         fn exited(&self, _event:&objc2_app_kit::NSEvent) {set_hovered(&self.ivars().interaction,false);}
         #[unsafe(method(updateTrackingAreas))]
         fn update_tracking(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `updateTrackingAreas` is declared by the superclass with exactly these
+            //         argument and return types.
             unsafe { let _:()=msg_send![super(self),updateTrackingAreas]; }
             update_tracking_area(self, &self.ivars().interaction);
         }
         #[unsafe(method(becomeFirstResponder))]
         fn become_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `becomeFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if accepted { crate::events::emit(self.ivars().interaction.id, 4, 1., String::new()); }
             accepted
         }
         #[unsafe(method(resignFirstResponder))]
         fn resign_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `resignFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), resignFirstResponder] };
             if accepted { crate::events::emit(self.ivars().interaction.id, 4, 0., String::new()); }
             accepted
@@ -45,6 +54,8 @@ define_class!(
         // Sent for user edits (including IME composition), never for setString:.
         #[unsafe(method(didChangeText))]
         fn did_change_text(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and `didChangeText` is
+            //         declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), didChangeText]; }
             let text = self.text();
             crate::platform::text_echo::record(self.ivars().interaction.id, &text);
@@ -55,6 +66,8 @@ define_class!(
             if self.ivars().action.get() != 0 && !self.has_marked_text() {
                 crate::events::emit(self.ivars().interaction.id, 9, 0., self.text());
             } else {
+                // SAFETY: `insertNewline:` takes one nullable id; `sender` is the
+                //         `Option<&AnyObject>` this override received from AppKit.
                 unsafe { let _: () = msg_send![super(self), insertNewline: sender]; }
             }
         }
@@ -71,7 +84,13 @@ impl NativeTextView {
             action: Cell::new(0),
         });
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        // SAFETY: `view` is the NativeTextView (an NSTextView subclass) just initialised; every
+        //         selector below is an NSTextView or NSText property setter taking one BOOL, enum
+        //         or size argument of the type passed.
         unsafe {
             let _: () = msg_send![&view, setRichText: false];
             let _: () = msg_send![&view, setImportsGraphics: false];
@@ -92,10 +111,13 @@ impl NativeTextView {
         view
     }
     pub(super) fn text(&self) -> String {
+        // SAFETY: `self` is a live NSTextView; `string` takes no arguments and returns a non-null
+        //         NSString.
         let text: Retained<NSString> = unsafe { msg_send![self, string] };
         text.to_string()
     }
     pub(super) fn has_marked_text(&self) -> bool {
+        // SAFETY: `self` is a live NSTextView; `hasMarkedText` takes no arguments and returns BOOL.
         unsafe { msg_send![self, hasMarkedText] }
     }
     pub(super) fn configure(&self, node: &Node) {
@@ -107,6 +129,9 @@ impl NativeTextView {
         if !self.has_marked_text()
             && crate::platform::text_echo::should_apply_for(id, &self.text(), &node.text)
         {
+            // SAFETY: `self` is a live NSTextView; `selectedRange` returns an NSRange and
+            //         `setString:` takes a live NSString. The restored selection is clamped to the
+            //         new UTF-16 length, so `setSelectedRange:` receives an in-bounds range.
             unsafe {
                 let selection: NSRange = msg_send![self, selectedRange];
                 let _: () = msg_send![self, setString: &*NSString::from_str(&node.text)];
@@ -117,6 +142,9 @@ impl NativeTextView {
             }
         }
         let foreground = color(node.style.foreground);
+        // SAFETY: `self` is a live NSTextView; font, colour and alignment setters take objects that
+        //         live for the call (`foreground`, the styled font) or a value of the declared
+        //         type, and the spell-check setters take one BOOL.
         unsafe {
             let _: () = msg_send![self, setFont: &*styled_font(node)];
             let _: () = msg_send![self, setTextColor: &*foreground];
@@ -136,6 +164,9 @@ impl NativeTextView {
             placeholder.style.foreground =
                 node.text_input.placeholder_color.unwrap_or([r, g, b, 150]);
             placeholder.text_runs = std::sync::Arc::from([]);
+            // SAFETY: `self` responds to `setPlaceholderAttributedString:` (checked just above with
+            //         `respondsToSelector`), which takes one NSAttributedString that lives for the
+            //         call.
             unsafe {
                 let _: () = msg_send![self, setPlaceholderAttributedString: &*attributed_text(&placeholder)];
             }
@@ -143,6 +174,8 @@ impl NativeTextView {
         }
     }
     pub(super) fn set_enabled(&self, enabled: bool) {
+        // SAFETY: `self` is a live NSTextView; `setEditable:` and `setSelectable:` each take one
+        //         BOOL.
         unsafe {
             let _: () = msg_send![self, setEditable: enabled];
             let _: () = msg_send![self, setSelectable: enabled];
@@ -169,6 +202,8 @@ pub(super) fn fit_multiline(scroll: &NSView, text: &NativeTextView) {
         return;
     };
     let visible = scroll.contentSize();
+    // SAFETY: `text` is the live NSTextView document view of `scroll`; `setMinSize:` takes one
+    //         NSSize.
     unsafe {
         let _: () = msg_send![text, setMinSize: CGSize::new(0., visible.height)];
     }
@@ -179,6 +214,7 @@ pub(super) fn fit_multiline(scroll: &NSView, text: &NativeTextView) {
             frame.size.height.max(visible.height),
         ));
     }
+    // SAFETY: `text` is the live NSTextView document view; `sizeToFit` takes no arguments.
     unsafe {
         let _: () = msg_send![text, sizeToFit];
     }
