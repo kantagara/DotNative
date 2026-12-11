@@ -26,6 +26,11 @@
       >false</InvariantGlobalization>
     <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
     <EventSourceSupport>false</EventSourceSupport>
+    <!-- Fold identical method bodies (not only generic ones): -1.1 MB in the Android library of
+         the FNI slice, cold start unchanged. Code with the same body shares one address, so
+         stack traces name one of the twins; set false to keep every method distinct. -->
+    <IlcFoldIdenticalMethodBodies Condition="'$(IlcFoldIdenticalMethodBodies)' == ''"
+      >true</IlcFoldIdenticalMethodBodies>
   </PropertyGroup>
   <PropertyGroup Condition="'$(DotNativeBindingsPlatform)' == 'android'">
     <NativeLib>Shared</NativeLib>
