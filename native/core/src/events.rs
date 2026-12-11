@@ -232,11 +232,13 @@ pub(crate) fn take_for_test() -> Option<(u32, u32, f32, String)> {
 /// Called on the UI thread. text points to length UTF-8 bytes for the duration of this call.
 #[no_mangle]
 pub unsafe extern "C" fn dotnative_open_activation(kind: u32, text: *const u8, length: usize) {
-    if !matches!(kind, EVENT_OPEN_URI | EVENT_OPEN_NOTIFICATION) || text.is_null() || length > 16384
-    {
+    if !matches!(kind, EVENT_OPEN_URI | EVENT_OPEN_NOTIFICATION) || crate::bind_thread().is_err() {
         return;
     }
-    if let Ok(value) = std::str::from_utf8(unsafe { std::slice::from_raw_parts(text, length) }) {
+    let Some(bytes) = (unsafe { crate::ffi::borrow_bytes(text, length, 16384) }) else {
+        return;
+    };
+    if let Ok(value) = std::str::from_utf8(bytes) {
         emit(0, kind, 0., value.to_owned());
     }
 }

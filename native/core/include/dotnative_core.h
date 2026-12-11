@@ -12,13 +12,20 @@
  * every command batch carries its protocol version in the DNTV header.
  *
  * Conventions unless stated otherwise:
- *  - "UI thread": the OS main thread that first touched the engine. Calls from
- *    any other thread are rejected (-1) or abort, as documented per function.
+ *  - "UI thread": the OS main thread that owns the engine. On Android it is the
+ *    thread that ran NativeHost.start (calls before that are rejected); on other
+ *    targets the first thread to touch the engine becomes the owner, so do not
+ *    call dotnative_register_channel or dotnative_register_platform_view from a
+ *    background thread before initialization. Calls from any other thread are
+ *    rejected (-1 / 0 / ignored) or abort, as documented per function.
  *  - Pointer + length arguments are borrowed only for the duration of the call;
  *    the core copies what it keeps and never retains the pointer.
  *  - Output buffers: pass `capacity` writable bytes; when too small, the
  *    required length is returned and nothing is consumed.
- *  - No Rust panic unwinds across this boundary.
+ *  - Panics: release builds are compiled with panic=abort, so a Rust panic
+ *    aborts the process. dotnative_flush returns 2 for errors after the batch
+ *    was committed; debug builds may additionally report a caught panic as 2.
+ *    Nothing else on this boundary reports panics through a status code.
  */
 #ifndef DOTNATIVE_CORE_H
 #define DOTNATIVE_CORE_H
@@ -30,7 +37,7 @@ extern "C" {
 
 /* ---- Versioning (any thread, pure, callable before initialization) ---- */
 
-/* Wire/ABI protocol version spoken by this core (currently 2). */
+/* Wire/ABI protocol version spoken by this core (currently 3). */
 #define DOTNATIVE_PROTOCOL_VERSION 3u
 uint32_t dotnative_protocol_version(void);
 /* Oldest batch/managed protocol version this core still accepts (currently 1). */
@@ -68,20 +75,24 @@ size_t dotnative_poll_event(uint8_t *buffer, size_t capacity);
  * Discards non-click events. */
 uint32_t dotnative_poll_click(void);
 /* OS activation handoff (kind 20 = open URI, 21 = open notification); `text` is `length` UTF-8
- * bytes (<= 16384). Invalid input is ignored. UI thread. */
+ * bytes (<= 16384). Invalid input, or a call from a thread other than the UI
+ * thread, is ignored. UI thread. */
 void dotnative_open_activation(uint32_t kind, const uint8_t *text, size_t length);
 /* Locale report for hosts without a built-in observer: `text` is `length` UTF-8
  * bytes of newline-separated BCP-47 tags (formatting locale first, then
  * preferred languages); direction 0 auto, 1 LTR, 2 RTL. Queues event kind 56
- * when the report changed. Returns 0, or -1 for invalid input. UI thread. */
+ * when the report changed. Returns 0, or -1 for invalid input (including a
+ * call from a thread other than the UI thread). UI thread. */
 int32_t dotnative_report_locale(const uint8_t *text, size_t length, int32_t direction);
 /* Latest locale report as [direction u8][UTF-8 tags]. Returns the required
- * size (nothing written if `capacity` is smaller) or 0 before any report. */
+ * size (nothing written if `capacity` is smaller) or 0 before any report or
+ * when called from a thread other than the UI thread. UI thread. */
 size_t dotnative_current_locale(uint8_t *buffer, size_t capacity);
 
 /* ---- Application assets ---- */
 
-/* Opens the packaged asset `name` (UTF-8). Android: an APK asset, read through
+/* Opens the packaged asset `name` (UTF-8, `name_len` <= 4096 bytes; longer
+ * names return NULL / 0). Android: an APK asset, read through
  * AAssetManager (mapped when stored uncompressed, inflated once otherwise). Other
  * platforms have no asset store and return NULL. On success sets *data and *length
  * to the whole asset, valid until dotnative_asset_close. NULL when missing.
@@ -108,14 +119,19 @@ int32_t dotnative_plugins_reset(void);
  * 0 = ok, -1 = rejected. */
 int32_t dotnative_send_plugin(const uint8_t *bytes, size_t len);
 /* Any thread. Native -> managed reply, copied into a bounded queue.
- * 0 = ok, 2 = accepted but queue is overloaded, -1 = rejected. */
+ * 0 = ok, 1 = ignored (no pending request with that id, for example already
+ * answered or cancelled), 2 = accepted but queue is overloaded (an error reply
+ * is queued instead), -1 = rejected. */
 int32_t dotnative_plugin_reply(const uint8_t *bytes, size_t len);
 /* Any thread. Pops one queued reply; same size contract as poll_event. */
 size_t dotnative_poll_plugin(uint8_t *buffer, size_t capacity);
 
 /* ---- Platform views (UI thread) ---- */
 
-/* Returns the native view (a UIView or NSView pointer) for node `id`, or NULL. */
+/* Returns the native view (a UIView or NSView pointer) for node `id`, or NULL.
+ * The returned view is +1 retained: ownership passes to the core, which hands
+ * it back to `detach` and then releases it. Return an owning reference, not an
+ * autoreleased or borrowed one. */
 typedef void *(*dotnative_platform_view_create)(uint32_t id, void *context);
 typedef void (*dotnative_platform_view_detach)(uint32_t id, void *view, void *context);
 typedef void (*dotnative_platform_view_rebind)(uint32_t old_id, uint32_t new_id, void *view,

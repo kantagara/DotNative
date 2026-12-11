@@ -208,7 +208,7 @@ public sealed partial class App : Application
     public static void NotInDemo() => Toast(SliceData.NotInDemo(Lang));
 
     /// <summary>A short message near the bottom that fades after two seconds.</summary>
-    public static void Toast(string message) => Services.Toast.Show(host, message);
+    public static void Toast(string message) => Services.Toast.Show(root, message);
 
     private static void ApplyWindowColor() =>
         root.Background = new SolidColorBrush(

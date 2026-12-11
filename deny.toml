@@ -20,15 +20,7 @@ all-features = true
 # dependencies; add reviewed exceptions here with a reason and an expiry plan.
 unmaintained = "all"
 yanked = "deny"
-ignore = [
-  # im 15.1.0 and its internals are archived/unmaintained (2026-05). native/core
-  # only uses im::HashMap; the unsound path is OrdSet insertion, which is not
-  # used. Replace im (e.g. with imbl) and drop these entries.
-  { id = "RUSTSEC-2023-0126", reason = "im::OrdSet is not used; only im::HashMap" },
-  { id = "RUSTSEC-2026-0247", reason = "bitmaps via im; replacement of im tracked" },
-  { id = "RUSTSEC-2026-0248", reason = "im unmaintained; replacement tracked" },
-  { id = "RUSTSEC-2026-0251", reason = "sized-chunks via im; replacement of im tracked" },
-]
+ignore = []
 
 [licenses]
 # Every shipped binary is MIT. Keep this list to licenses compatible with that
@@ -39,7 +31,7 @@ allow = [
   "Zlib",
   "Unlicense",
   "Unicode-3.0",
-  # im, sized-chunks, bitmaps (file-level copyleft; unmodified sources).
+  # imbl, imbl-sized-chunks (file-level copyleft; unmodified sources).
   "MPL-2.0",
   # target-lexicon (build-time only, via system-deps for the optional GTK host).
   "Apache-2.0 WITH LLVM-exception",

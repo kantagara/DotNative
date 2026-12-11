@@ -4,6 +4,8 @@ Checklist = the rows of shared-update-3. A tick means the row was exercised at r
 build (iOS simulator iPhone 17 Pro class device, dark system theme; Android emulator 1080x2400 with the R8 Release APK,
 dark system theme). "(-)" means not exercised on that platform.
 
+Every Android dash in this first table was closed by the full Android walk (2026-12-11) at the end of this file, where all rows are exercised.
+
 | Row | iOS | Android |
 |---|---|---|
 | Toast "Not part of this demo" (pill, 2 s): Landing Register | x | x |
@@ -94,3 +96,36 @@ found, no code changes needed.
 | Profile rows in order, Language inline flags, flag switches and stores | ✓ | sr, ru, en all switched |
 | Sign out -> Landing; relaunch shows Landing | ✓ | |
 | Relaunch: session, language, theme persist; sign-ups and sent messages do not | ✓ | My games empty after relaunch |
+
+## Android walk (2026-12-11)
+
+Emulator `FNI_Walk` (Pixel-class 1080x2400, API 36.1, 4 GB RAM), only this app installed, Release build. A tick means the
+row was exercised.
+
+| Row | Result | Notes |
+|---|---|---|
+| Language card on first launch (light and dark system theme), flag switches the card at once | ✓ |  |
+| Apply without a flag: card returns on relaunch | ✓ |  |
+| Landing, Register toast, Sign in opens Login | ✓ |  |
+| Login: wrong password toast, right password opens Home | ✓ | demo@fni.app / demo1234 |
+| Login: eye toggle, Sign in dimmed while empty | ✓ |  |
+| Login: Forgot, Google, Apple toasts | ✓ |  |
+| Login: form and Sign in reachable with the soft keyboard up | ✓ |  |
+| Home: list scroll, sport dropdown, five sorts (asc 800/200, desc 7200/900, earliest 4 Jan 08:00, latest 2 Feb 20:00) | ✓ |  |
+| Home: filter Apply (closes, filters on per-player price), Reset (clears fields, panel stays), Cancel (closes) | ✓ |  |
+| Home: card tap and Sign up button open Details; share, organizer chip, Players overview, See on map toasts | ✓ |  |
+| Details: Sign up (missing minus 1, DP chip, button gone, game on My games) | ✓ |  |
+| Home, My games and Chats "+" toasts | ✓ |  |
+| My games: Upcoming and Finished | ✓ |  |
+| Chats: list, search, open room at newest, group header icon toast | ✓ |  |
+| Chats: send (field clears, bubble at the bottom, room moves to top) | ✓ |  |
+| Profile: pencil badge and Add sport, Edit info, Terms, Privacy, Ad privacy toasts | ✓ |  |
+| Theme: follows the system on first launch (light and dark), Dark mode switch, kept on relaunch | ✓ |  |
+| Language: inline flags on Profile switch and are stored on relaunch | ✓ |  |
+| Sign out then relaunch shows Landing; relaunch while signed in opens Home | ✓ |  |
+| System bars follow the theme | ✓ |  |
+
+Notes
+- Release APK (R8), fresh install; first-launch language card seen under light and dark system theme.
+- Row icon circles and card buttons are black in the light theme, as on DotNative; "PONEDELJAK" wraps like DotNative.
+- iOS "Save Password?" sheet: entries now use a one-time-code content type (verified on the iOS simulator).

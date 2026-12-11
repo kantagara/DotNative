@@ -55,7 +55,7 @@ args = [str(toolchain / 'bin/aarch64-linux-android30-clang'), '-shared', '--unwi
         '-Wl,--whole-archive', str(out / f'{name}.a'), str(core), '-Wl,--no-whole-archive']
 args += ['-Wl,--start-group'] + [str(p) for p in libs if p != core] + ['-Wl,--end-group']
 args += [str(sysroot / 'libc++_static.a'), str(sysroot / 'libc++abi.a'),
-         '-ldl', '-lm', '-llog', '-lz', '-latomic', '-o', str(dest)]
+         '-ldl', '-lm', '-llog', '-landroid', '-lz', '-latomic', '-o', str(dest)]
 subprocess.run(args, check=True)
 PY
     # Maven Central answers shared CI IPs with HTTP 429 under load; retry

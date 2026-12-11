@@ -4,6 +4,8 @@ Behaviour list: `shared-update-3` (one toast for everything outside the seven sc
 Ticks mean "exercised at runtime with the Release build": iOS = simulator 1B61135C (iOS 26.5), Android =
 emulator-5554, Release APK with R8 (`AndroidLinkTool=r8`; `r8.json` is produced, classes.dex is minified).
 
+Every Android dash in this first table was closed by the full Android walk (2026-12-11) at the end of this file, where all rows are exercised.
+
 | Row | iOS | Android |
 |---|---|---|
 | First launch: language card (English selected), flag tap switches and stores `selected_local`, Apply only closes | x | x |
@@ -112,3 +114,37 @@ Fixed in this walk:
 - Language card: centred on the whole screen like `LandingScreen.cs` (it was centred inside the safe area, 15pt low); Apply label regular weight (the reference renders ExtraBold as regular).
 
 Checked against FaliNamIgrac: filter Reset only clears the draft and the panel stays open; after a sort or sport change `ListView.SetItems` keeps the scroll offset (anchored on the first visible key, else the old offset clamped), it does not scroll to top. Avalonia keeps its offset as well. Maui and Uno also keep Reset open (read in code); their list scroll after sort/sport change was not run.
+
+## Android walk (2026-12-11)
+
+Emulator `FNI_Walk` (Pixel-class 1080x2400, API 36.1, 4 GB RAM), only this app installed, Release build. A tick means the
+row was exercised.
+
+| Row | Result | Notes |
+|---|---|---|
+| Language card on first launch (light and dark system theme), flag switches the card at once | ✓ |  |
+| Apply without a flag: card returns on relaunch | ✓ |  |
+| Landing, Register toast, Sign in opens Login | ✓ |  |
+| Login: wrong password toast, right password opens Home | ✓ | demo@fni.app / demo1234 |
+| Login: eye toggle, Sign in dimmed while empty | ✓ |  |
+| Login: Forgot, Google, Apple toasts | ✓ |  |
+| Login: form and Sign in reachable with the soft keyboard up | ✓ |  |
+| Home: list scroll, sport dropdown, five sorts (asc 800/200, desc 7200/900, earliest 4 Jan 08:00, latest 2 Feb 20:00) | ✓ |  |
+| Home: filter Apply (closes, filters on per-player price), Reset (clears fields, panel stays), Cancel (closes) | ✓ |  |
+| Home: card tap and Sign up button open Details; share, organizer chip, Players overview, See on map toasts | ✓ |  |
+| Details: Sign up (missing minus 1, DP chip, button gone, game on My games) | ✓ |  |
+| Home, My games and Chats "+" toasts | ✓ |  |
+| My games: Upcoming and Finished | ✓ |  |
+| Chats: list, search, open room at newest, group header icon toast | ✓ |  |
+| Chats: send (field clears, bubble at the bottom, room moves to top) | ✓ |  |
+| Profile: pencil badge and Add sport, Edit info, Terms, Privacy, Ad privacy toasts | ✓ |  |
+| Theme: follows the system on first launch (light and dark), Dark mode switch, kept on relaunch | ✓ |  |
+| Language: inline flags on Profile switch and are stored on relaunch | ✓ |  |
+| Sign out then relaunch shows Landing; relaunch while signed in opens Home | ✓ |  |
+| System bars follow the theme | ✓ |  |
+
+Notes
+- Walk done on the first Release APK; the later fixes were re-checked on the rebuilt APK (toast and flags).
+- Fixed in this pass: toast now outside the design-unit scaler (14 and 120 dp, matches DotNative); language flags spaced
+  like DotNative. The selected flag has the tinted ring; the label stays regular as on DotNative.
+- Tapping the eye hides the soft keyboard; the other three keep it.

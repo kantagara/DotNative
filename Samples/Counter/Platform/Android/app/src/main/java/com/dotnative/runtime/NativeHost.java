@@ -271,8 +271,9 @@ private void publishActivation(android.content.Intent intent) {
 
     // Called synchronously by Rust JNI on this Activity's main thread. The Rust
     // registry holds GlobalRefs; Java's ViewGroup owns attached children as usual.
-    public View create(int id,int kind){return create(id,kind,false);}
-    public View create(int id,int kind,boolean virtualized){return new NodeView(this,id,kind,virtualized);}
+    // final: the Rust bridge caches jmethodIDs against NodeView and verifies the result type; an override could not be trusted.
+    public final View create(int id,int kind){return create(id,kind,false);}
+    public final View create(int id,int kind,boolean virtualized){return new NodeView(this,id,kind,virtualized);}
     public void virtualList(View view,View[] rows,float[] offsets){((NativeCollection)((NodeView)view).content).update(rows,offsets);}
     public void remove(View view){ModalSheet sheet=modalFor(view);if(sheet!=null){dropModal(sheet);return;}if(view.getParent()!=null)((ViewGroup)view.getParent()).removeView(view);}
     public void children(View view,View[] children){
@@ -416,7 +417,7 @@ private void publishActivation(android.content.Intent intent) {
         }
         int lines=maxLines<0?(kind==2?0:1):maxLines;
         text.setSingleLine(lines==1);text.setMaxLines(lines==0?Integer.MAX_VALUE:lines);
-        text.setGravity(android.view.Gravity.CENTER_VERTICAL|(alignment==1?android.view.Gravity.CENTER_HORIZONTAL:alignment==2?android.view.Gravity.RIGHT:android.view.Gravity.LEFT));
+        text.setGravity(android.view.Gravity.CENTER_VERTICAL|(kind==3&&alignment!=2?android.view.Gravity.CENTER_HORIZONTAL:alignment==1?android.view.Gravity.CENTER_HORIZONTAL:alignment==2?android.view.Gravity.RIGHT:android.view.Gravity.LEFT));
         text.setJustificationMode(alignment==3?android.text.Layout.JUSTIFICATION_MODE_INTER_WORD:android.text.Layout.JUSTIFICATION_MODE_NONE);
         int mode=overflow==0?(kind==2?1:5):overflow;
         text.setEllipsize(mode==3?android.text.TextUtils.TruncateAt.START:mode==4?android.text.TextUtils.TruncateAt.MIDDLE:mode==5?android.text.TextUtils.TruncateAt.END:null);
@@ -788,6 +789,10 @@ private void publishActivation(android.content.Intent intent) {
         catch(java.security.NoSuchAlgorithmException error){throw new IllegalStateException(error);}
         android.graphics.Bitmap bitmap=decodedImages.get(key);
         if(bitmap==null){
+            // Decompression-bomb guard: read the header first and refuse oversized images before any pixel allocation.
+            android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+            android.graphics.BitmapFactory.decodeByteArray(data,0,data.length,bounds);
+            if(bounds.outWidth>16384 || bounds.outHeight>16384 || (long)bounds.outWidth*(long)bounds.outHeight>64_000_000L)throw new IllegalArgumentException("Image dimensions exceed limit");
             bitmap=android.graphics.BitmapFactory.decodeByteArray(data,0,data.length);
             if(bitmap==null)throw new IllegalArgumentException("Invalid encoded image");
             int orientation=imageOrientation(data);
@@ -1420,11 +1425,36 @@ private void publishActivation(android.content.Intent intent) {
             dateSelected(id,chosen.getTimeInMillis());
         },base.get(java.util.Calendar.HOUR_OF_DAY),base.get(java.util.Calendar.MINUTE),android.text.format.DateFormat.is24HourFormat(this)).show();
     }
-    /** The only object exposed to page JavaScript: one method, main-thread delivery, policy-checked. */
+    private static final java.security.SecureRandom secureRandom=new java.security.SecureRandom();
+    private static String randomHex(){byte[] b=new byte[16];secureRandom.nextBytes(b);StringBuilder h=new StringBuilder(32);for(byte x:b)h.append(Character.forDigit((x>>4)&15,16)).append(Character.forDigit(x&15,16));return h.toString();}
+    private static String jsString(String s){
+        StringBuilder o=new StringBuilder("\"");
+        for(int i=0;i<s.length();i++){char c=s.charAt(i);if(c=='"'||c=='\\'){o.append('\\').append(c);}else if(c<0x20||c==0x2028||c==0x2029||c=='<'||c=='>'){o.append(String.format("\\u%04x",(int)c));}else o.append(c);}
+        return o.append('"').toString();
+    }
+    /**
+     * The only object exposed to page JavaScript: one method, main-thread delivery, policy-checked.
+     * addJavascriptInterface publishes the object to EVERY frame, including cross-origin iframes, and androidx.webkit
+     * (addWebMessageListener, which can restrict frames) is not a dependency of the template. So the raw interface is
+     * registered under an unguessable name and its only method needs a per-page token. The token is generated in
+     * onPageStarted (main frame only) and handed solely to a main-frame script (see installScript) that keeps it in a
+     * closure and exposes window.<bridgeName>. Limitation: a subframe can still enumerate its window and find the raw
+     * interface name, but without the token every call is rejected; the token never leaves the main-frame closure.
+     */
     private static final class WebMessageBridge {
         private final java.lang.ref.WeakReference<android.webkit.WebView> view;private final int id;
-        WebMessageBridge(android.webkit.WebView view,int id){this.view=new java.lang.ref.WeakReference<>(view);this.id=id;}
-        @android.webkit.JavascriptInterface public void postMessage(String message){
+        final String rawName="dn_"+randomHex();final String appName;volatile String token;
+        WebMessageBridge(android.webkit.WebView view,int id,String appName){this.view=new java.lang.ref.WeakReference<>(view);this.id=id;this.appName=appName;}
+        /** Rotates the token; called at the start of every main-frame load. */
+        String newToken(){String t=randomHex();token=t;return t;}
+        /** Runs in the main frame only (evaluateJavascript). The script is idempotent for one token. */
+        String installScript(String t){
+            return "(function(){try{var r=window["+jsString(rawName)+"];if(!r)return;var t="+jsString(t)+";window["+jsString(appName)+"]=Object.freeze({postMessage:function(m){r.postMessage(t,String(m));}});}catch(e){}})();";
+        }
+        void revoke(){token=null;}
+        @android.webkit.JavascriptInterface public void postMessage(String presented,String message){
+            String current=token;
+            if(current==null || presented==null || !java.security.MessageDigest.isEqual(current.getBytes(java.nio.charset.StandardCharsets.UTF_8),presented.getBytes(java.nio.charset.StandardCharsets.UTF_8)))return;
             if(message==null || message.length()>512*1024)return;
             mainHandler.post(()->{
                 android.webkit.WebView web=view.get();
@@ -1450,8 +1480,17 @@ private void publishActivation(android.content.Intent intent) {
                 if(!request.isForMainFrame())return false;
                 return !webNavigation(id,request.getUrl().toString());
             }
-            @Override public void onPageStarted(android.webkit.WebView view,String url,android.graphics.Bitmap icon){emit(id,48,0,url==null?"":url);}
-            @Override public void onPageFinished(android.webkit.WebView view,String url){emit(id,49,0,url==null?"":url);}
+            @Override public void onPageStarted(android.webkit.WebView view,String url,android.graphics.Bitmap icon){
+                WebMessageBridge bridge=node.bridge;
+                // onPageStarted is main-frame only; the new token belongs to this document. Injected again in onPageFinished in case this ran before the new document existed.
+                if(bridge!=null)view.evaluateJavascript(bridge.installScript(bridge.newToken()),null);
+                emit(id,48,0,url==null?"":url);
+            }
+            @Override public void onPageFinished(android.webkit.WebView view,String url){
+                WebMessageBridge bridge=node.bridge;String token=bridge==null?null:bridge.token;
+                if(token!=null)view.evaluateJavascript(bridge.installScript(token),null);
+                emit(id,49,0,url==null?"":url);
+            }
             @Override public void onReceivedError(android.webkit.WebView view,android.webkit.WebResourceRequest request,android.webkit.WebResourceError error){
                 if(request.isForMainFrame())emit(id,50,error.getErrorCode(),request.getUrl()+"\n"+error.getDescription());
             }
@@ -1471,9 +1510,9 @@ private void publishActivation(android.content.Intent intent) {
     public void webBridge(View view,String name){
         NodeView n=(NodeView)view;android.webkit.WebView web=web(view);
         if(name.equals(n.bridgeName))return;
-        if(!n.bridgeName.isEmpty())web.removeJavascriptInterface(n.bridgeName);
+        if(n.bridge!=null){web.removeJavascriptInterface(n.bridge.rawName);n.bridge.revoke();n.bridge=null;}
         n.bridgeName=name;
-        if(!name.isEmpty())web.addJavascriptInterface(new WebMessageBridge(web,n.nodeId),name);
+        if(!name.isEmpty()){n.bridge=new WebMessageBridge(web,n.nodeId,name);web.addJavascriptInterface(n.bridge,n.bridge.rawName);}
     }
     public void webEvaluate(View view,int request,String script){
         int id=((NodeView)view).nodeId;
@@ -1494,7 +1533,7 @@ private void publishActivation(android.content.Intent intent) {
         NodeView n=(NodeView)view;
         if(n.content instanceof android.webkit.WebView web){
             remove(n);n.removeView(web);
-            if(!n.bridgeName.isEmpty())web.removeJavascriptInterface(n.bridgeName);
+            if(n.bridge!=null){web.removeJavascriptInterface(n.bridge.rawName);n.bridge.revoke();n.bridge=null;}
             web.stopLoading();web.setWebViewClient(new android.webkit.WebViewClient());web.destroy();
         }
     }
@@ -2155,7 +2194,7 @@ private void publishActivation(android.content.Intent intent) {
         // DatePicker: mode, values in Unix milliseconds (minutes*60000 for time) and label.
         int dateMode;long dateValue,dateMin,dateMax;boolean dateHasMin,dateHasMax;String dateLabel="";
         // WebView: current JavaScript interface name ("" = none).
-        String bridgeName="";
+        String bridgeName="";WebMessageBridge bridge;
         boolean updating;int focusRevision;
         private android.graphics.Rect scrollClip;
         int scrollRevision=0,requestedScroll=0;

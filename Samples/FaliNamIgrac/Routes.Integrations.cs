@@ -23,7 +23,16 @@ public sealed partial class AppRoutes
         );
         home.FeedAd = mobileAds.Banner;
         home.OpenAdPrivacy = () => _ = mobileAds.ShowPrivacyAsync();
+#if FNI_SLICE
+        // The comparison slice has no ad SDK; the other three apps show the static map image here.
+        Host.Details.Advertisement = () =>
+            new Image(FniAssets.Image("images/map.jpg"))
+                .Fit(ImageFit.Cover)
+                .WidthPercent(100)
+                .HeightPercent(100);
+#else
         Host.Details.Advertisement = () => mobileAds.Banner(6);
+#endif
     }
 
     private DeviceTokenNotifier? deviceTokens;

@@ -4,6 +4,8 @@ Checked against `shared-update-3` at runtime. iOS: Release simulator build (AOT)
 599E7E9A. Android: Release APK (R8, JIT), emulator-5554, dark system theme.
 x = exercised at runtime on that platform, - = not exercised.
 
+Every Android dash in this first table was closed by the full Android walk (2026-12-11) at the end of this file, where all rows are exercised.
+
 | Item | iOS | Android |
 |---|---|---|
 | Language card on first launch; flag tap stores language and switches UI at once | x | x |
@@ -91,3 +93,37 @@ Xamarin.AndroidX.AppCompat (dependency of the Android runtime), Xamarin.AndroidX
 
 `AndroidLinkTool=r8` is set for Release. `AndroidEnableResourceShrinking` does not exist in
 Microsoft.Android.Sdk, so resources are not shrunk. Release APK: see the audit line in the report.
+
+## Android walk (2026-12-11)
+
+Emulator `FNI_Walk` (Pixel-class 1080x2400, API 36.1, 4 GB RAM), only this app installed, Release build. A tick means the
+row was exercised.
+
+| Row | Result | Notes |
+|---|---|---|
+| Language card on first launch (light and dark system theme), flag switches the card at once | ✓ |  |
+| Apply without a flag: card returns on relaunch | ✓ |  |
+| Landing, Register toast, Sign in opens Login | ✓ |  |
+| Login: wrong password toast, right password opens Home | ✓ | demo@fni.app / demo1234 |
+| Login: eye toggle, Sign in dimmed while empty | ✓ |  |
+| Login: Forgot, Google, Apple toasts | ✓ |  |
+| Login: form and Sign in reachable with the soft keyboard up | ✓ |  |
+| Home: list scroll, sport dropdown, five sorts (asc 800/200, desc 7200/900, earliest 4 Jan 08:00, latest 2 Feb 20:00) | ✓ |  |
+| Home: filter Apply (closes, filters on per-player price), Reset (clears fields, panel stays), Cancel (closes) | ✓ |  |
+| Home: card tap and Sign up button open Details; share, organizer chip, Players overview, See on map toasts | ✓ |  |
+| Details: Sign up (missing minus 1, DP chip, button gone, game on My games) | ✓ |  |
+| Home, My games and Chats "+" toasts | ✓ |  |
+| My games: Upcoming and Finished | ✓ |  |
+| Chats: list, search, open room at newest, group header icon toast | ✓ |  |
+| Chats: send (field clears, bubble at the bottom, room moves to top) | ✓ |  |
+| Profile: pencil badge and Add sport, Edit info, Terms, Privacy, Ad privacy toasts | ✓ |  |
+| Theme: follows the system on first launch (light and dark), Dark mode switch, kept on relaunch | ✓ |  |
+| Language: inline flags on Profile switch and are stored on relaunch | ✓ |  |
+| Sign out then relaunch shows Landing; relaunch while signed in opens Home | ✓ |  |
+| System bars follow the theme | ✓ |  |
+
+Notes
+- Release APK (R8, JIT); cold start about 12 s on the emulator.
+- Fixed in this pass: toast hosted outside the scaled root (14 and 120 dp, matches DotNative, re-checked after the
+  rebuild); weekday wraps ("PONEDELJA K") instead of being clipped.
+- Hardware Tab and select-all key events do not move focus or select in the text boxes (typing and taps are fine).

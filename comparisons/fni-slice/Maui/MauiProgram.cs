@@ -28,6 +28,9 @@ public static class MauiProgram
                 handler.PlatformView.SetPadding(0, 0, 0, 0);
 #elif IOS
                 handler.PlatformView.BorderStyle = UIKit.UITextBorderStyle.None;
+                // No password-manager integration (the other apps have none): a one-time-code field
+                // is never offered "Save Password?" after sign-in.
+                handler.PlatformView.TextContentType = UIKit.UITextContentType.OneTimeCode;
 #endif
             }
         );

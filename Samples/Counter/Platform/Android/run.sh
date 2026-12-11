@@ -21,7 +21,7 @@ exports.write_text('DOTNATIVE_1 { global: Java_com_dotnative_runtime_NativeHost_
 args=[str(toolchain/'bin/aarch64-linux-android30-clang'),'-shared','--unwindlib=none','-Wl,-z,max-page-size=16384','-Wl,--no-undefined','-Wl,--version-script='+str(exports),
       '-Wl,--whole-archive',str(out/'Counter.a'),str(core),'-Wl,--no-whole-archive']
 args += ['-Wl,--start-group']+[str(p) for p in libs if p!=core]+['-Wl,--end-group']
-args += [str(toolchain/'sysroot/usr/lib/aarch64-linux-android/libc++_static.a'),str(toolchain/'sysroot/usr/lib/aarch64-linux-android/libc++abi.a'),'-ldl','-lm','-llog','-lz','-latomic','-o',str(dest)]
+args += [str(toolchain/'sysroot/usr/lib/aarch64-linux-android/libc++_static.a'),str(toolchain/'sysroot/usr/lib/aarch64-linux-android/libc++abi.a'),'-ldl','-lm','-llog','-landroid','-lz','-latomic','-o',str(dest)]
 subprocess.run(args,check=True)
 PY
 (cd "$runner" && bash ./gradlew --console=plain assembleDebug)

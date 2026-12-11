@@ -16,6 +16,22 @@ fn activation_export_retains_launch_and_rejects_invalid_input() {
 }
 
 #[test]
+fn off_thread_activation_is_rejected_and_queues_nothing() {
+    super::EVENTS.with(|q| q.borrow_mut().clear());
+    let link = b"https://example.test/x";
+    {
+        let _foreign = crate::ForeignThread::enter();
+        unsafe { super::dotnative_open_activation(20, link.as_ptr(), link.len()) };
+    }
+    assert!(super::take_for_test().is_none());
+    let dangling = std::ptr::NonNull::<u8>::dangling().as_ptr();
+    unsafe { super::dotnative_open_activation(20, dangling, 16385) };
+    assert!(super::take_for_test().is_none());
+    unsafe { super::dotnative_open_activation(20, link.as_ptr(), link.len()) };
+    assert!(super::take_for_test().is_some());
+}
+
+#[test]
 fn text_changes_coalesce_only_when_adjacent() {
     super::EVENTS.with(|q| q.borrow_mut().clear());
     super::emit(3, 2, 0., "a".into());

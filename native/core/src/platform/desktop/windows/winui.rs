@@ -409,7 +409,7 @@ impl Renderer {
         let deleted: Vec<_> = self
             .applied
             .keys()
-            .filter(|id| !next.contains_key(id))
+            .filter(|id| !next.contains_key(*id))
             .copied()
             .collect();
         let mut packet = Vec::new();

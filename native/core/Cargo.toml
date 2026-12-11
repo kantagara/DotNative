@@ -27,7 +27,7 @@ required-features = ["desktop", "dev-host"]
 embed-manifest = "=1.5.0"
 
 [dependencies]
-im = "=15.1.0"
+im = { package = "imbl", version = "=7.0.2" }
 taffy = { version = "=0.11.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid"] }
 
 [profile.release]

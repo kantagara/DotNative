@@ -38,11 +38,24 @@ impl Default for WebSpec {
     }
 }
 
-/// Lowercased host of an absolute hierarchical URL (`scheme://[user@]host[:port]/…`).
+/// Lowercased host of an absolute hierarchical URL (`scheme://host[:port]/…`).
+///
+/// Returns `None` for URLs that WHATWG parsers and this simple splitter could
+/// read differently: any backslash, ASCII control character or whitespace
+/// anywhere in the URL, and userinfo (an `@` in the authority). Such URLs never
+/// match an allow-list.
 pub fn host(url: &str) -> Option<String> {
+    if url
+        .chars()
+        .any(|c| c == '\\' || c.is_ascii_control() || c.is_whitespace())
+    {
+        return None;
+    }
     let (_, rest) = url.split_once("://")?;
     let authority = rest.split(['/', '?', '#']).next()?;
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    if authority.contains('@') {
+        return None;
+    }
     let host = if let Some(stripped) = authority.strip_prefix('[') {
         stripped.split_once(']')?.0
     } else {
@@ -55,8 +68,10 @@ fn scheme(url: &str) -> String {
     url.split(':').next().unwrap_or("").to_ascii_lowercase()
 }
 
-/// Whether `url` matches the node's host allow-list. Unrestricted views allow
-/// everything; restricted views always allow `about:` and `data:` documents.
+/// Whether `url` may be navigated to. Unrestricted views allow everything.
+/// Restricted views always allow `about:` and `data:` documents; `http(s)` URLs
+/// must have a host (see [`host`]: backslashes, control characters, whitespace
+/// and userinfo make it `None`, which is denied) that matches the allow-list.
 pub fn policy_allows(spec: &WebSpec, url: &str) -> bool {
     if !spec.restrict {
         return true;
@@ -125,8 +140,15 @@ pub fn decide_navigation(id: u32, url: &str) -> bool {
     }
     allowed
 }
-/// Whether a page currently at `url` may use the message bridge.
+/// Whether a page currently at `url` may use the message bridge. Only
+/// `http`/`https` pages with a well-formed host (see [`host`]) that satisfy the
+/// view's allow-list qualify (unrestricted views allow any such page);
+/// `data:` and `about:` documents never get the bridge, even though restricted
+/// views may navigate to them.
 pub fn bridge_allows(id: u32, url: &str) -> bool {
+    if !matches!(scheme(url).as_str(), "http" | "https") || host(url).is_none() {
+        return false;
+    }
     POLICIES.with(|p| {
         p.borrow()
             .specs

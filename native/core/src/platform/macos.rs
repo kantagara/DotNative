@@ -1507,9 +1507,12 @@ impl Registry {
                     if let Some(pointer) =
                         crate::platform_view::create(id, n.platform_view.as_ref())
                     {
-                        let child =
-                            unsafe { Retained::<NSView>::from_raw(pointer.as_ptr().cast()) }
-                                .expect("platform view");
+                        // SAFETY: plugin contract: create returns a +1 retained NSView (dotnative_core.h); the NonNull proves it is non-null.
+                        let Some(child) =
+                            (unsafe { Retained::<NSView>::from_raw(pointer.as_ptr().cast()) })
+                        else {
+                            continue;
+                        };
                         child.setAutoresizingMask(
                             objc2_app_kit::NSAutoresizingMaskOptions::ViewWidthSizable
                                 | objc2_app_kit::NSAutoresizingMaskOptions::ViewHeightSizable,
@@ -2078,6 +2081,16 @@ impl Registry {
         Ok(())
     }
 }
+/// Tells each plugin that its hosted view is going away. `Registry::drop` calls
+/// this before the views are removed so plugins release per-node state.
+fn detach_hosted<'a>(
+    views: impl Iterator<Item = (u32, &'a str, *const std::ffi::c_void)>,
+    mut detach: impl FnMut(u32, &str, *const std::ffi::c_void),
+) {
+    for (id, type_name, view) in views {
+        detach(id, type_name, view);
+    }
+}
 impl Drop for Registry {
     fn drop(&mut self) {
         for sheet in self.sheets.values() {
@@ -2090,6 +2103,13 @@ impl Drop for Registry {
                 window.setToolbar(None);
             }
         }
+        detach_hosted(
+            self.entries.iter().filter_map(|(id, e)| {
+                let view = e.extra.as_ref().filter(|_| !e.hosted_type.is_empty())?;
+                Some((*id, e.hosted_type.as_str(), Retained::as_ptr(view).cast()))
+            }),
+            crate::platform_view::detach,
+        );
         for e in self.entries.values() {
             e.view.removeFromSuperview();
         }
@@ -2284,8 +2304,11 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
     {
         return -1;
     }
-    REGISTRY.with(|r| {
-        *r.borrow_mut() = Some(Registry {
+    let status = REGISTRY.with(|r| {
+        let Ok(mut r) = r.try_borrow_mut() else {
+            return -1;
+        };
+        *r = Some(Registry {
             toolbar: None,
             navigation: HashMap::new(),
             sheets: HashMap::new(),
@@ -2295,8 +2318,12 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
             frames: HashMap::new(),
             root: 0,
             mtm,
-        })
+        });
+        0
     });
+    if status != 0 {
+        return status;
+    }
     super::apple_locale::observe(mtm);
     0
 }
@@ -2406,5 +2433,33 @@ mod font_tests {
                     < 0.01
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod detach_tests {
+    // Registering a factory (`dotnative_register_platform_view`) and building a
+    // `Registry` both require the OS main thread, which cargo's test threads are
+    // not, so this exercises the helper `Registry::drop` uses, with a counting
+    // callback in place of `platform_view::detach`.
+    #[test]
+    fn detach_hosted_calls_back_once_per_view() {
+        let (a, b) = (1u8, 2u8);
+        let mut seen = Vec::new();
+        super::detach_hosted(
+            [
+                (7, "one", std::ptr::from_ref(&a).cast()),
+                (9, "two", std::ptr::from_ref(&b).cast()),
+            ]
+            .into_iter(),
+            |id, name, view| seen.push((id, name.to_string(), view as usize)),
+        );
+        assert_eq!(
+            seen,
+            [
+                (7, "one".to_string(), std::ptr::from_ref(&a) as usize),
+                (9, "two".to_string(), std::ptr::from_ref(&b) as usize)
+            ]
+        );
     }
 }
