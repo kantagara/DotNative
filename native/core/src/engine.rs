@@ -16,6 +16,7 @@ mod style;
 use style::layout_style;
 mod measure;
 pub use measure::{Frame, Measure, RequireNativeMeasure};
+mod apply;
 mod model;
 mod tree;
 use model::{at, Model};
