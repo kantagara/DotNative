@@ -25,9 +25,9 @@ unless marked otherwise.
 | Login: eye toggles password visibility | ✓ | |
 | Login: wrong password toast "The request failed." (no inline text) | ✓ | Served in Serbian ("Zahtev nije uspeo.") while language was sr. |
 | Login: right password opens Home, session stored | ✓ | demo@fni.app / demo1234. |
-| Login: form stays visible above the keyboard | ✗ not exercised | The simulator keeps a hardware keyboard attached, `set_keyboard show` reports the software keyboard stays hidden, so no keyboard ever came up. Code handles it (`Insets.Keyboard` in LoginScreen). |
+| Login: form stays visible above the keyboard | ✓ | Software keyboard up (hardware keyboard disconnected: `ConnectHardwareKeyboard` false, and `AutomaticMinimizationEnabled` false in the device's `com.apple.keyboard.preferences`, then device rebooted). The form scrolls to its end: email, password and Sign in (y 355-415) sit above the keyboard (top y 583); Sign in reachable and works with a single tap. |
 | Home: list scrolls (virtualized) | ✓ | |
-| Home: sport dropdown | ✗ partly | Opens and filtering works (All sports, Tennis tried), but the list only shows the first 5 sports and does not scroll with touch drags, so the other 10 sports cannot be chosen on iOS. See below. |
+| Home: sport dropdown | ✓ | Opens, scrolls with touch drags to the last sport (Board games, 14th); choosing it filters the list to the Board games game. Fixed in the framework (see below). |
 | Home: sort, five options | ✓ | Closest (default), price ascending (800/200 first), price descending (7200/900 first), earliest (4 Jan 08:00 first), latest (2 Feb 20:00 first). Panel matches `10-sort.png`. |
 | Home: filter Apply / Reset / Cancel | ✓ | Panel matches `11-filter.png`. Apply 500-600 filtered to the 550 RSD games; Cancel closed and kept the filter; Reset cleared the fields. |
 | Home: card tap and "Sign up" button open Details (button does not sign up) | ✓ | |
@@ -53,11 +53,17 @@ unless marked otherwise.
 | Relaunch after sign out opens Landing | ✓ | |
 | Relaunch while signed in opens Home | ✓ | |
 
-## Open items (iOS)
+## iOS framework fixes found while walking (2026-12-11)
 
-- Sport dropdown (Home and My games, `HomeFilters.SportMenu`): a `ScrollView` with a fixed
-  height of 260 inside the page; touch drags (slow, fast, from the row, from the left edge) do
-  not scroll it on iOS, so sports 6 to 14 are unreachable. This is the behaviour of
-  `Samples/FaliNamIgrac` plus the DotNative framework, so it was not changed here.
-- After typing into a login field the first tap on "Sign in" did not register (two runs); the
-  second tap did. Observed, cause not investigated.
+- Sport dropdown did not scroll: `UIScrollView` never cancels a touch held by a `UIControl`,
+  and every dropdown row is covered by a `UIButton` while DotNative turns `delaysContentTouches`
+  off, so a drag never began scrolling. `NativeScroll` (`native/core/src/platform/ios/scroll.rs`)
+  now overrides `touchesShouldCancelInContentView:` for buttons, as `NativeCollection` already
+  did. Applies to any ScrollView with button content. The macOS adapter uses NSScrollView, which
+  has no such rule, so it was not changed for this.
+- First tap on Sign in lost after typing: typing into the email field flipped the inline
+  validation message (a sibling swap in the form's child list), and the iOS reconcile
+  (`native/core/src/platform/ios.rs`, child list sync) removed and re-added every child view,
+  including the focused text field. Removing a view from its window resigns first responder, so
+  the keyboard dropped mid-typing and the layout jumped under the next tap. Only dropped
+  children are detached now; the same change was applied to `macos.rs`.
