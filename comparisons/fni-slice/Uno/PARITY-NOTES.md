@@ -22,11 +22,42 @@ x = exercised at runtime on that platform, - = not exercised.
 | Login form stays above the keyboard | - | x |
 | R8 on, all screens run | n/a | x |
 
+## iOS walk (2026-12-11)
+
+Release AOT simulator build, FNI-Uno (599E7E9A), every row exercised on device. Fixes: the My games
+Upcoming/Finished switch drew as an ellipse (`CornerRadius="100"` is not clamped on a non-square
+border in Uno); radii set to 26/24 and re-checked after a rebuild.
+
+| Item | Result | Note |
+|---|---|---|
+| Language select (first launch, flag switches UI, Apply, stored on relaunch) | ✓ | matches 01-language |
+| Apply without a flag: card returns on relaunch | ✓ | fresh install |
+| Landing; Register toast | ✓ | |
+| Login: wrong password toast, right password to Home, eye toggle, Sign in disabled when empty | ✓ | |
+| Login: Forgot, Google, Apple toasts | ✓ | |
+| Login: Sign in reachable with keyboard up | ✓ | form scrolls above the keyboard |
+| Home list scroll | ✓ | |
+| Sort: Closest, Price asc/desc, Earliest, Latest | ✓ | scroll position not reset to top after sorting (minor) |
+| Sport dropdown | ✓ | |
+| Filter Apply / Reset / Cancel | ✓ | Reset clears the draft, Apply then applies (as Avalonia); panel ~3-8 pt lower than reference |
+| Card tap to details; details actions (share, organizer, Players overview, See on map toasts) | ✓ | |
+| Sign up in details (missing -1, button disappears, avatar chip +1) | ✓ | list card button keeps "Sign up" |
+| My games Upcoming / Finished | ✓ | pill shape fixed |
+| Home + and Chats + toasts | ✓ | |
+| Chats list, search, open room at newest | ✓ | Chats "+" ~6 pt above reference |
+| Group-room header icon toast | ✓ | group rooms have no avatar and a pencil icon by design |
+| Send message: appears, field clears, room moves to top of Chats | ✓ | |
+| Profile rows and out-of-scope toasts (pencil, sport, info, Terms, Privacy, Ad privacy) | ✓ | |
+| Theme light/dark via switch; stored on relaunch | ✓ | |
+| Theme follows system when never set (light system, fresh install) | ✓ | |
+| Language inline flags, stored on relaunch | ✓ | |
+| Sign out to Landing; relaunch after sign out shows Landing | ✓ | |
+| Relaunch keeps session when signed in | ✓ | opens Home |
+| Dark system theme look | ✓ | |
+
 ## Deviations
 
-- A sent message does not move its room to the top of Chats. Shared fixtures use a fixed "now" of
-  2027-01-03 and `SliceStore.Send` stamps `DateTime.Now`, so the sent message sorts below the
-  fixtures. This needs a Shared change (use max(now, newest fixture time)); not changed here.
+- (Resolved) A sent message now moves its room to the top of Chats; verified in the iOS walk.
 - Sign-ups are in memory (Shared store), so Upcoming is empty after a relaunch.
 - Android Release uses JIT (no AOT); cold start is a few seconds on an idle host and much longer
   when the host is overloaded.
