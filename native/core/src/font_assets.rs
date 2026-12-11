@@ -143,9 +143,16 @@ pub fn ensure(
     node: &Node,
     register: impl FnOnce(&FontAsset) -> Result<Box<dyn Any>>,
 ) -> Result<()> {
-    let Some(asset) = &node.font_asset else {
-        return Ok(());
-    };
+    match &node.font_asset {
+        Some(asset) => ensure_asset(asset, register),
+        None => Ok(()),
+    }
+}
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+pub fn ensure_asset(
+    asset: &FontAsset,
+    register: impl FnOnce(&FontAsset) -> Result<Box<dyn Any>>,
+) -> Result<()> {
     FONTS.with(|fonts| {
         let mut fonts = fonts.borrow_mut();
         let key = asset.face.to_string();
