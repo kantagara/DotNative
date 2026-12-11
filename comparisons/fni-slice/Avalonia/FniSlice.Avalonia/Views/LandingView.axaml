@@ -23,9 +23,6 @@
             <Setter Property="CornerRadius" Value="23" />
             <Setter Property="ClipToBounds" Value="True" />
         </Style>
-        <Style Selector="TextBlock.flag.selected">
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
         <Style Selector="TextBlock.flag">
             <Setter Property="FontSize" Value="14" />
             <Setter Property="TextAlignment" Value="Center" />
@@ -136,9 +133,9 @@
                                         />
                                     </Border>
                                 </Button>
-                                <TextBlock Classes="flag" Classes.selected="{Binding Shell.IsSr}" Text="Srpski" />
+                                <TextBlock Classes="flag" Text="Srpski" />
                             </StackPanel>
-                            <StackPanel Grid.Column="3" Margin="{s:Pad 32,0}">
+                            <StackPanel Grid.Column="3" Margin="{s:Pad 15,0}">
                                 <Button
                                     Classes="flag"
                                     Classes.selected="{Binding Shell.IsEn}"
@@ -151,7 +148,7 @@
                                         />
                                     </Border>
                                 </Button>
-                                <TextBlock Classes="flag" Classes.selected="{Binding Shell.IsEn}" Text="English" />
+                                <TextBlock Classes="flag" Text="English" />
                             </StackPanel>
                             <StackPanel Grid.Column="5">
                                 <Button
@@ -166,7 +163,7 @@
                                         />
                                     </Border>
                                 </Button>
-                                <TextBlock Classes="flag" Classes.selected="{Binding Shell.IsRu}" Text="Русский" />
+                                <TextBlock Classes="flag" Text="Русский" />
                             </StackPanel>
                         </Grid>
                         <Button
