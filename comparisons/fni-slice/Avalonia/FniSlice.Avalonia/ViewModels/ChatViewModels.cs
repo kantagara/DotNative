@@ -4,92 +4,93 @@ using FniSlice.Shared;
 
 namespace FniSlice.Avalonia.ViewModels;
 
-/// <summary>Chats tab: the 60 rooms from Shared, filtered by the search box.</summary>
+/// <summary>Chats tab: the rooms from Shared SliceStore, newest message first, filtered by the search box.</summary>
 public sealed class ChatsTabViewModel : ObservableObject
 {
-    private readonly ShellViewModel shell;
-    private readonly List<ChatRowViewModel> all;
-    private List<ChatRowViewModel> visible;
+    private IReadOnlyList<ChatRowViewModel> visible = [];
     private string search = "";
 
     public ChatsTabViewModel(ShellViewModel shell)
     {
-        this.shell = shell;
-        all = Fixtures.Chats.Select(c => new ChatRowViewModel(c, shell)).ToList();
-        visible = all;
-        Add = new Command(() => shell.ShowToast("Creating chats is not part of this demo"));
+        Shell = shell;
+        Add = new Command(() => shell.ShowNotInDemo());
+        SliceStore.Changed += Rebuild;
+        Rebuild();
     }
+
+    public ShellViewModel Shell { get; }
 
     public Command Add { get; }
 
     public IReadOnlyList<ChatRowViewModel> Visible => visible;
 
-    public string SearchText
+    public string Search
     {
         get => search;
         set
         {
             if (SetProperty(ref search, value))
-                Filter();
+                Rebuild();
         }
     }
 
-    private void Filter()
+    /// <summary>Sign out: this Home is gone.</summary>
+    public void Detach() => SliceStore.Changed -= Rebuild;
+
+    private void Rebuild()
     {
-        var term = search.Trim();
-        visible = term.Length == 0
-            ? all
-            : all.Where(c => c.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        visible = SliceStore
+            .Chats(search)
+            .Select(chat => new ChatRowViewModel(chat, Shell))
+            .ToList();
         OnPropertyChanged(nameof(Visible));
     }
 }
 
-public sealed class ChatRowViewModel
+public sealed class ChatRowViewModel(Chat chat, ShellViewModel shell)
 {
-    private readonly Chat chat;
-
-    public ChatRowViewModel(Chat chat, ShellViewModel shell)
-    {
-        this.chat = chat;
-        Open = new Command(() => shell.Push(new ChatRoomViewModel(shell, chat)));
-    }
-
     public string Name => chat.Name;
 
-    public string Initials => chat.Initials;
+    public string Initials => chat.Initials.ToUpperInvariant();
 
     public string LastMessage => chat.LastMessage.Text;
 
     public string Time => chat.LastMessage.SentAt.ToString("dd.MM HH:mm");
 
-    public Command Open { get; }
+    public Command Open { get; } = new(() => shell.Push(new ChatRoomViewModel(shell, chat)));
 }
 
-public sealed class MessageViewModel(string text, bool mine, string initials)
+public sealed class MessageViewModel(ChatMessage message)
 {
-    public string Text { get; } = text;
+    public string Text => message.Text;
 
-    public string Initials { get; } = initials;
+    public string Initials { get; } = Format.Initials(message.Author);
 
-    public bool IsOutgoing { get; } = mine;
+    public bool Mine { get; } = message.Author == SliceData.Me;
 
-    public bool IsIncoming => !mine;
+    public bool Theirs => !Mine;
 }
 
 /// <summary>One chat room: the message history from Shared and a composer that appends messages.</summary>
 public sealed class ChatRoomViewModel : ObservableObject
 {
+    private readonly Chat chat;
     private string draft = "";
 
     public ChatRoomViewModel(ShellViewModel shell, Chat chat)
     {
+        Shell = shell;
         Name = chat.Name;
-        Initials = chat.Initials;
-        foreach (var message in SliceData.Messages(chat))
-            Messages.Add(new MessageViewModel(message.Text, message.Author == SliceData.Me, Initials));
+        Initials = chat.Initials.ToUpperInvariant();
+        this.chat = chat;
+        foreach (var message in SliceStore.Messages(chat))
+            Messages.Add(new MessageViewModel(message));
         Back = new Command(() => shell.Back());
-        Send = new Command(SendDraft);
+        Info = new Command(shell.ShowNotInDemo);
+        Send = new Command(SendDraft, () => !string.IsNullOrWhiteSpace(draft));
     }
+
+    public ShellViewModel Shell { get; }
 
     public string Name { get; }
 
@@ -99,6 +100,13 @@ public sealed class ChatRoomViewModel : ObservableObject
 
     public Command Back { get; }
 
+    /// <summary>Group rooms: the icon at the right of the header, in place of the avatar at the left.</summary>
+    public Command Info { get; }
+
+    public bool IsGroup => chat.IsGroup;
+
+    public bool IsDirect => !chat.IsGroup;
+
     public Command Send { get; }
 
     /// <summary>Raised after a message is appended so the view can scroll to the newest.</summary>
@@ -107,15 +115,16 @@ public sealed class ChatRoomViewModel : ObservableObject
     public string Draft
     {
         get => draft;
-        set => SetProperty(ref draft, value);
+        set
+        {
+            if (SetProperty(ref draft, value))
+                Send.RaiseCanExecuteChanged();
+        }
     }
 
     private void SendDraft()
     {
-        var text = draft.Trim();
-        if (text.Length == 0)
-            return;
-        Messages.Add(new MessageViewModel(text, true, Initials));
+        Messages.Add(new MessageViewModel(SliceStore.Send(chat, draft.Trim())));
         Draft = "";
         MessageAdded?.Invoke();
     }

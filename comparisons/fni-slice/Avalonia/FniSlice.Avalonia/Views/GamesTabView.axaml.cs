@@ -18,34 +18,32 @@ public partial class GamesTabView : UserControl
         Loaded += (_, _) => StartBenchWhenReady();
     }
 
-    /// <summary>A tap on a card (not on its Sign up button) opens the details.</summary>
-    private void OnCardSelected(object? sender, SelectionChangedEventArgs e)
-    {
-        if (e.AddedItems.Count == 0 || DataContext is not GamesTabViewModel vm)
-            return;
-        if (e.AddedItems[0] is GameCardViewModel card)
-            vm.OpenCard(card);
-        if (sender is ListBox list)
-            list.SelectedItem = null;
-    }
-
     /// <summary>Scroll benchmark (FNI_BENCH=scroll): once the all-games list has content, scroll it through ScrollBench.</summary>
     private void StartBenchWhenReady()
     {
-        if (benchStarted || !AppServices.ScrollBenchRequested || AppServices.RunScrollBench is null)
+        if (
+            benchStarted
+            || !AppServices.ScrollBenchRequested
+            || AppServices.RunScrollBench is not { } run
+        )
             return;
-        if (DataContext is not GamesTabViewModel { Title: "Available games" })
+        if (DataContext is not GamesTabViewModel { Mine: false })
             return;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000) };
         timer.Tick += (_, _) =>
         {
-            if (benchStarted || this.FindControl<ListBox>("GamesList")!.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is not { } scroll
-                || DataContext is not GamesTabViewModel vm || vm.Visible.Count == 0)
+            var list = this.FindControl<ListBox>("GamesList")!;
+            if (
+                benchStarted
+                || list.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault()
+                    is not { } scroll
+            )
                 return;
             benchStarted = true;
             timer.Stop();
-            var maxOffset = Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height);
-            AppServices.RunScrollBench!(offset => scroll.Offset = new Vector(0, offset), maxOffset);
+            // ScrollBench counts in screen points; the list is laid out in design units (points / Scale.R).
+            var maxOffset = Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height) * Scale.R;
+            run(offset => scroll.Offset = new Vector(0, offset / Scale.R), maxOffset);
         };
         timer.Start();
     }

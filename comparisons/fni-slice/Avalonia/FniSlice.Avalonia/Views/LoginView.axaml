@@ -1,53 +1,107 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FniSlice.Avalonia.ViewModels"
+             xmlns:s="using:FniSlice.Avalonia.Services"
              x:Class="FniSlice.Avalonia.Views.LoginView"
+             x:DataType="vm:LoginViewModel"
              Background="{DynamicResource BgBrush}">
-  <ScrollViewer x:Name="LoginScroll">
-    <StackPanel Margin="16,0,16,24" Spacing="0">
-      <Button Classes="plain" Command="{Binding Back}" HorizontalAlignment="Left" Margin="4,16,0,0" Width="44" Height="44">
-        <TextBlock Classes="icon" Text="&#xf570;" FontSize="26" VerticalAlignment="Center" />
-      </Button>
-
-      <Image Source="avares://FniSlice.Avalonia/Assets/images/login.png" Width="340" Height="119" Margin="0,16,0,0" />
-
-      <TextBlock Text="Sign in" FontSize="34" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,12,0,0" />
-      <TextBlock Text="Welcome back! Sign in to your account." FontSize="16" Classes="muted"
-                 HorizontalAlignment="Center" Margin="0,4,0,0" />
-
-      <TextBox x:Name="EmailBox" Watermark="Email" Text="{Binding Email}" Height="56" Margin="0,32,0,0" />
-
-      <Grid Margin="0,16,0,0" Height="56">
-        <TextBox x:Name="PasswordBox" Watermark="Password" Text="{Binding Password}" PasswordChar="&#x2022;"
-                 Height="56" Padding="20,16,64,0" />
-        <Button Classes="plain" Command="{Binding TogglePassword}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                Margin="0,0,18,0" Width="36" Height="36">
-          <TextBlock Classes="icon" Text="{Binding EyeGlyph}" FontSize="24" />
+  <UserControl.Styles>
+    <Style Selector="TextBox.field">
+      <Setter Property="Height" Value="{s:H 56}" />
+      <Setter Property="FontSize" Value="{s:W 16}" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderThickness" Value="{s:PxPad 1,1}" />
+    </Style>
+    <Style Selector="TextBox.field /template/ TextBlock#PART_Watermark">
+      <Setter Property="Foreground" Value="{DynamicResource HintBrush}" />
+    </Style>
+    <Style Selector="TextBox.field.password">
+      <Setter Property="BorderBrush" Value="#F6F6F6" />
+    </Style>
+    <Style Selector="TextBox.field.error">
+      <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="TextBox.field.fill">
+      <Setter Property="Background" Value="{DynamicResource ErrorSurfaceBrush}" />
+    </Style>
+    <Style Selector="TextBox.field:focus">
+      <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+    </Style>
+    <Style Selector="TextBlock.warning">
+      <Setter Property="FontSize" Value="{s:W 12}" />
+      <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+      <Setter Property="Margin" Value="{s:PxPad 12,8}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Button.submit">
+      <Setter Property="Background" Value="{DynamicResource DimPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.submit.valid">
+      <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.social">
+      <Setter Property="Width" Value="{s:W 56}" />
+      <Setter Property="Height" Value="{s:H 56}" />
+      <Setter Property="Margin" Value="{s:PxPad 4,4}" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    </Style>
+    <Style Selector="Arc.busy">
+      <Style.Animations>
+        <Animation Duration="0:0:1.333" IterationCount="INFINITE">
+          <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </UserControl.Styles>
+  <!-- The bottom margin grows with the keyboard, so the form scrolls above it. -->
+  <DockPanel Margin="{Binding Shell.SafeArea}">
+    <Button DockPanel.Dock="Top" Command="{Binding Back}" Width="{s:Px 56}" Height="{s:Px 56}" HorizontalAlignment="Left">
+      <TextBlock Classes="icon" Text="{Binding BackGlyph}" FontSize="{s:Px 24}" />
+    </Button>
+    <ScrollViewer>
+      <StackPanel Margin="{s:Pad 16,0}">
+        <!-- Four pictures slide out from behind the logo: built and animated in LoginView.axaml.cs. -->
+        <Panel x:Name="Header" Height="{s:H 122}" />
+        <TextBlock Text="{s:T signIn}" FontWeight="Bold" FontSize="{s:W 32}" TextAlignment="Center" Margin="{s:Pad 0,24,0,0}" />
+        <TextBlock Text="{s:T loginBody}" FontSize="{s:W 14}" Foreground="#808080" TextAlignment="Center"
+                   TextWrapping="Wrap" Margin="{s:Pad 0,8,0,24}" />
+        <TextBox x:Name="EmailBox" Classes="field" Classes.error="{Binding EmailError}" Classes.fill="{Binding EmailFillError}"
+                 Text="{Binding Email}" Watermark="{s:T email}" Padding="{s:Pad 16,0}"
+                 TextInputOptions.ContentType="Email" TextInputOptions.AutoCapitalization="False" />
+        <TextBlock Classes="warning" Text="{s:T emailError}" IsVisible="{Binding EmailError}" />
+        <Panel Height="{s:H 56}" Margin="{s:Pad 0,32,0,0}">
+          <TextBox Classes="field password" Text="{Binding Password}" Watermark="{s:T password}" Padding="{s:Pad 16,0,56,0}"
+                   PasswordChar="•" RevealPassword="{Binding ShowPassword}" />
+          <Button Command="{Binding TogglePassword}" Width="{s:W 48}" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+            <TextBlock Classes="icon" Text="{Binding EyeGlyph}" FontSize="{s:W 24}" />
+          </Button>
+        </Panel>
+        <Button Command="{Binding NotInDemo}" Height="{s:Px 48}" Margin="{s:Pad 0,16,0,0}" HorizontalAlignment="Center">
+          <TextBlock Text="{s:T forgotPassword}" FontSize="{s:W 16}" Foreground="{DynamicResource PrimaryBrush}" />
         </Button>
-      </Grid>
-
-      <TextBlock Text="{Binding Error}" Foreground="{DynamicResource ErrorBrush}" FontSize="15"
-                 HorizontalAlignment="Center" Margin="0,12,0,0" IsVisible="{Binding HasError}" />
-
-      <Button Classes="link" Content="Forgot your password?" Command="{Binding ForgotPassword}"
-              HorizontalAlignment="Center" FontWeight="Normal" Margin="0,20,0,0" FontSize="18" />
-
-      <Button Classes="primary" Command="{Binding SignInCommand}" Margin="0,24,0,0">
-        <StackPanel Orientation="Horizontal" Spacing="22" HorizontalAlignment="Center">
-          <TextBlock Text="Sign in" FontSize="18" Foreground="{DynamicResource OnPrimaryBrush}" VerticalAlignment="Center" />
-          <TextBlock Classes="icon" Text="&#xe09b;" FontSize="22" Foreground="{DynamicResource OnPrimaryBrush}" VerticalAlignment="Center" />
+        <Button Classes="submit" Classes.valid="{Binding Valid}" Command="{Binding SignIn}" Height="{s:H 56}"
+                Margin="{s:Pad 0,16,0,0}" CornerRadius="16">
+          <StackPanel Orientation="Horizontal" Spacing="{s:W 20}">
+            <TextBlock Text="{s:T signIn}" FontWeight="Medium" FontSize="{s:W 14}" Foreground="White" VerticalAlignment="Center" />
+            <s:Icon Source="icons/arrow_right.png" Tint="White" Width="{s:W 24}" Height="{s:H 24}" IsVisible="{Binding !Busy}" />
+            <Arc Classes="busy" IsVisible="{Binding Busy}" Width="{s:W 24}" Height="{s:W 24}" Stroke="White"
+                 StrokeThickness="2.5" StartAngle="-45" SweepAngle="270" />
+          </StackPanel>
+        </Button>
+        <TextBlock Text="{s:T orSignUpWith}" FontWeight="Medium" FontSize="{s:W 16}" TextAlignment="Center" Margin="{s:Pad 0,16}" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="{s:W 16}">
+          <Button Classes="social" Command="{Binding NotInDemo}">
+            <s:Icon Source="icons/google.png" Width="{s:W 24}" Height="{s:H 24}" />
+          </Button>
+          <Button Classes="social" Command="{Binding NotInDemo}">
+            <s:Icon Source="icons/apple.png" Tint="{DynamicResource TextBrush}" Width="{s:W 24}" Height="{s:H 20}" />
+          </Button>
         </StackPanel>
-      </Button>
-
-      <TextBlock Text="or sign in with" FontSize="18" Classes="muted" HorizontalAlignment="Center" Margin="0,24,0,16" />
-
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="24">
-        <Button Classes="surface" Width="88" Height="88" CornerRadius="24" Command="{Binding SocialSignIn}">
-          <TextBlock Text="G" FontSize="36" FontWeight="Bold" Foreground="#4285F4" />
-        </Button>
-        <Button Classes="surface" Width="88" Height="88" CornerRadius="24" Command="{Binding SocialSignIn}">
-          <TextBlock Text="&#xf8ff;" FontSize="36" />
-        </Button>
       </StackPanel>
-    </StackPanel>
-  </ScrollViewer>
+    </ScrollViewer>
+  </DockPanel>
 </UserControl>

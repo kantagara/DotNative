@@ -1,37 +1,46 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FniSlice.Avalonia.ViewModels"
+             xmlns:s="using:FniSlice.Avalonia.Services"
              x:Class="FniSlice.Avalonia.Views.ChatsTabView"
-             Background="{DynamicResource ScreenBrush}">
-  <Grid RowDefinitions="Auto,Auto,*" Margin="16,0,16,96">
-    <Grid Grid.Row="0" Margin="0,40,0,24" ColumnDefinitions="*,Auto">
-      <TextBlock Text="Chats" FontSize="34" FontWeight="Bold" VerticalAlignment="Center" />
-      <Button Grid.Column="1" Classes="plain" Command="{Binding Add}" Width="48" Height="48">
-        <TextBlock Classes="icon" Text="&#xe047;" FontSize="28" />
-      </Button>
-    </Grid>
+             x:DataType="vm:ChatsTabViewModel">
+  <Panel Margin="{Binding Shell.TopInset}">
+    <DockPanel Margin="{s:Pad 16,16}">
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
+        <TextBlock Text="{s:T chats}" FontWeight="Bold" FontSize="{s:W 32}" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Command="{Binding Add}" Width="48" Height="48">
+          <TextBlock Text="+" FontSize="24" />
+        </Button>
+      </Grid>
 
-    <Grid Grid.Row="1" Margin="0,0,0,16">
-      <TextBox Text="{Binding SearchText}" Watermark="Search" Height="56" Padding="20,16,56,0" />
-      <TextBlock Classes="icon" Text="&#xe567;" FontSize="24" HorizontalAlignment="Right" VerticalAlignment="Center"
-                 Margin="0,0,20,0" IsHitTestVisible="False" />
-    </Grid>
+      <!-- Search: filters the rooms by name while typing. -->
+      <Border DockPanel.Dock="Top" Margin="{s:Pad 0,36}" Padding="2" CornerRadius="16" Background="{DynamicResource SearchBrush}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox Text="{Binding Search}" Watermark="{s:T search}" FontSize="16" Padding="16,0" Height="{s:H 48}" />
+          <Border Grid.Column="1" Width="{s:W 48}" Height="{s:H 48}" CornerRadius="14" Background="#262626">
+            <TextBlock Classes="icon" Text="&#xe567;" FontSize="24" Foreground="White" />
+          </Border>
+        </Grid>
+      </Border>
 
-    <ListBox Grid.Row="2" ItemsSource="{Binding Visible}" SelectionChanged="OnRowSelected" x:Name="ChatsList">
-      <ListBox.ItemTemplate>
-        <DataTemplate>
-          <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,22">
-            <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource InitialsBrush}">
-              <TextBlock Text="{Binding Initials}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <StackPanel Grid.Column="1" Margin="14,0,8,0" Spacing="4" VerticalAlignment="Center">
-              <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{Binding LastMessage}" FontSize="16" Classes="muted" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <TextBlock Grid.Column="2" Text="{Binding Time}" FontSize="14" Classes="muted" VerticalAlignment="Top" />
-          </Grid>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
-  </Grid>
+      <!-- The 60 rooms in a virtualized list. -->
+      <ListBox ItemsSource="{Binding Visible}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ChatRowViewModel">
+            <Button Command="{Binding Open}" Margin="0,0,0,4" Padding="0,12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
+                <Border Grid.RowSpan="2" Classes="initials" Width="40" Height="40" CornerRadius="20" Margin="0,0,12,0">
+                  <TextBlock Text="{Binding Initials}" FontSize="14.4" />
+                </Border>
+                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="Bold" FontSize="16" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{Binding Time}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="8,0,0,0" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding LastMessage}" FontSize="14"
+                           Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+              </Grid>
+            </Button>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+  </Panel>
 </UserControl>

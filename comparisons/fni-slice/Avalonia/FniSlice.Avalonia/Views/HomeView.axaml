@@ -1,38 +1,52 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FniSlice.Avalonia.ViewModels"
+             xmlns:s="using:FniSlice.Avalonia.Services"
              x:Class="FniSlice.Avalonia.Views.HomeView"
-             Background="{DynamicResource ScreenBrush}">
-  <Grid>
-    <!-- The content runs to the bottom of the screen; the tab bar overlays it. -->
-    <ContentControl Content="{Binding Content}" />
-
-    <!-- Bottom tab bar: rounded top, four tabs and a round "+" in the middle. -->
-    <Grid Height="96" VerticalAlignment="Bottom">
-      <!-- Bar with rounded top corners. On the games tabs a circle in the screen colour cuts a
-           round notch into its top edge around the "+" button. -->
-      <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="32,32,0,0" Height="80" VerticalAlignment="Bottom" />
-      <Ellipse Width="84" Height="84" Fill="{DynamicResource ScreenBrush}" HorizontalAlignment="Center"
-               VerticalAlignment="Top" Margin="0,-12,0,0" IsVisible="{Binding ShowPlus}" />
-      <Grid Height="80" VerticalAlignment="Bottom" ColumnDefinitions="*,*,*,*,*" Margin="8,0">
-        <Button Grid.Column="0" Classes="plain" Command="{Binding ShowGames}" HorizontalAlignment="Center" Width="64" Height="64">
-          <TextBlock Classes="icon" Text="&#xe23e;" FontSize="28" Opacity="{Binding GamesOpacity}" />
+             x:DataType="vm:HomeViewModel">
+  <UserControl.Styles>
+    <Style Selector="Panel.page">
+      <Setter Property="Background" Value="{DynamicResource SecondaryBrush}" />
+    </Style>
+    <Style Selector="Panel.page.chats">
+      <Setter Property="Background" Value="{DynamicResource BgBrush}" />
+    </Style>
+    <Style Selector="Button.tab">
+      <Setter Property="Height" Value="64" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+  </UserControl.Styles>
+  <Panel Classes="page" Classes.chats="{Binding IsChats}">
+    <DockPanel>
+      <!-- Tab bar: 98 high plus the bottom inset; the notch art shows on the two games tabs, under the "+". -->
+      <Panel DockPanel.Dock="Bottom" ZIndex="1">
+        <Border Background="{DynamicResource TabBarBrush}" IsVisible="{Binding !ShowPlus}" />
+        <Border Background="{DynamicResource TabBarNotchBrush}" IsVisible="{Binding ShowPlus}" />
+        <StackPanel>
+          <Grid Height="98" Margin="8,0" ColumnDefinitions="*,*,56,*,*">
+            <Button Classes="tab" Command="{Binding ShowGames}">
+              <s:Icon Source="{DynamicResource TabHome}" Width="24" Height="24" Opacity="{Binding GamesOpacity}" />
+            </Button>
+            <Button Grid.Column="1" Classes="tab" Command="{Binding ShowMyGames}">
+              <s:Icon Source="{DynamicResource TabGames}" Width="24" Height="24" Opacity="{Binding MyGamesOpacity}" />
+            </Button>
+            <Button Grid.Column="3" Classes="tab" Command="{Binding ShowChats}">
+              <s:Icon Source="{DynamicResource TabChat}" Width="24" Height="24" Opacity="{Binding ChatsOpacity}" />
+            </Button>
+            <Button Grid.Column="4" Classes="tab" Command="{Binding ShowProfile}">
+              <Border Classes="initials" Width="28" Height="28" CornerRadius="14" Opacity="{Binding ProfileOpacity}">
+                <TextBlock Text="{Binding ProfileInitial}" FontSize="10.08" />
+              </Border>
+            </Button>
+          </Grid>
+          <Border Height="{Binding Shell.Bottom}" />
+        </StackPanel>
+        <Button Command="{Binding Plus}" IsVisible="{Binding ShowPlus}" Width="56" Height="56" CornerRadius="28"
+                Background="{DynamicResource PrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-28,0,0">
+          <TextBlock Text="+" FontWeight="Bold" FontSize="32" Foreground="White" />
         </Button>
-        <Button Grid.Column="1" Classes="plain" Command="{Binding ShowMyGames}" HorizontalAlignment="Center" Width="64" Height="64">
-          <TextBlock Classes="icon" Text="&#xe23f;" FontSize="28" Opacity="{Binding MyGamesOpacity}" />
-        </Button>
-        <Button Grid.Column="3" Classes="plain" Command="{Binding ShowChats}" HorizontalAlignment="Center" Width="64" Height="64">
-          <TextBlock Classes="icon" Text="&#xe154;" FontSize="28" Opacity="{Binding ChatsOpacity}" />
-        </Button>
-        <Button Grid.Column="4" Classes="plain" Command="{Binding ShowProfile}" HorizontalAlignment="Center" Width="64" Height="64">
-          <Border Width="36" Height="36" CornerRadius="18" Background="{DynamicResource InitialsBrush}" Opacity="{Binding ProfileOpacity}">
-            <TextBlock Text="{Binding ProfileInitial}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#111111" />
-          </Border>
-        </Button>
-      </Grid>
-      <Button Classes="plain" Command="{Binding Plus}" Width="60" Height="60" CornerRadius="30" IsVisible="{Binding ShowPlus}"
-              Background="{DynamicResource PrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Top">
-        <TextBlock Classes="icon" Text="&#xe047;" FontSize="30" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
-      </Button>
-    </Grid>
-  </Grid>
+      </Panel>
+      <ContentControl Content="{Binding Content}" />
+    </DockPanel>
+  </Panel>
 </UserControl>

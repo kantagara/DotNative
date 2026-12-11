@@ -1,50 +1,42 @@
-using Avalonia.Media.Imaging;
 using FniSlice.Avalonia.Services;
 using FniSlice.Shared;
 
 namespace FniSlice.Avalonia.ViewModels;
 
-public sealed class ProfileRowViewModel(string title, Command command)
-{
-    public string Title { get; } = title;
-
-    public Command Command { get; } = command;
-}
-
 public sealed class ProfileTabViewModel : ObservableObject
 {
-    private readonly ShellViewModel shell;
-    private Bitmap? photo;
+    private bool showLanguages;
 
     public ProfileTabViewModel(ShellViewModel shell)
     {
-        this.shell = shell;
-        FirstRows =
-        [
-            new ProfileRowViewModel("Add or change a sport", new Command(() => shell.ShowToast("Not part of this demo"))),
-            new ProfileRowViewModel("Edit your information", new Command(() => shell.ShowToast("Not part of this demo"))),
-        ];
-        LastRows =
-        [
-            new ProfileRowViewModel("Language", new Command(shell.OpenLanguage)),
-            new ProfileRowViewModel("Terms of service", new Command(() => _ = OpenUrlAsync(TermsUrl))),
-            new ProfileRowViewModel("Privacy policy", new Command(() => _ = OpenUrlAsync(PrivacyUrl))),
-            new ProfileRowViewModel("Ad privacy settings", new Command(() => shell.ShowToast("Not part of this demo"))),
-            new ProfileRowViewModel("Sign out", new Command(SignOut)),
-        ];
+        Shell = shell;
+        NotInDemo = new Command(() => shell.ShowNotInDemo());
+        ToggleDark = new Command(() =>
+        {
+            shell.DarkMode = !shell.DarkMode;
+            OnPropertyChanged(nameof(DarkMode));
+        });
+        ToggleLanguages = new Command(() => ShowLanguages = !ShowLanguages);
+        SignOut = new Command(() =>
+        {
+            shell.Session.Remove("token");
+            (shell.Current as HomeViewModel)?.Detach();
+            shell.Replace(new LandingViewModel(shell));
+        });
     }
 
-    private const string TermsUrl = "https://fali-nam-igrac-documents-new.s3.amazonaws.com/FNI_Uslovi_koriscenja.pdf";
-    private const string PrivacyUrl = "https://fali-nam-igrac-documents-new.s3.amazonaws.com/FNI_Politika_privatnosti.pdf";
+    public ShellViewModel Shell { get; }
 
-    /// <summary>Set by the view: opens a URL in the system browser.</summary>
-    public Func<string, Task>? OpenUrl { get; set; }
+    /// <summary>The edit badge, Add or change a sport, Edit your information, Terms, Privacy policy, Ad privacy settings.</summary>
+    public Command NotInDemo { get; }
 
-    public IReadOnlyList<ProfileRowViewModel> FirstRows { get; }
+    public Command ToggleDark { get; }
 
-    public IReadOnlyList<ProfileRowViewModel> LastRows { get; }
+    public Command ToggleLanguages { get; }
 
-    public string Greeting => "Hello, " + SliceData.FirstName;
+    public Command SignOut { get; }
+
+    public string Greeting => $"{Loc.Instance["hello"]}, {SliceData.FirstName}";
 
     public string Nickname => SliceData.Nickname;
 
@@ -52,38 +44,14 @@ public sealed class ProfileTabViewModel : ObservableObject
 
     public string Initials => SliceData.ProfileInitials;
 
-    /// <summary>Picked photo; null shows the initials.</summary>
-    public Bitmap? Photo
+    public bool DarkMode => Shell.DarkMode;
+
+    /// <summary>The three flags under the Language row.</summary>
+    public bool ShowLanguages
     {
-        get => photo;
-        set
-        {
-            if (SetProperty(ref photo, value))
-                OnPropertyChanged(nameof(HasNoPhoto));
-        }
+        get => showLanguages;
+        private set => SetProperty(ref showLanguages, value);
     }
 
-    public bool HasNoPhoto => photo is null;
-
-    public bool DarkMode
-    {
-        get => shell.DarkMode;
-        set
-        {
-            shell.DarkMode = value;
-            OnPropertyChanged();
-        }
-    }
-
-    private async Task OpenUrlAsync(string url)
-    {
-        if (OpenUrl is not null)
-            await OpenUrl(url);
-    }
-
-    private void SignOut()
-    {
-        shell.Platform.SecureStore.Remove("token");
-        shell.Replace(new LandingViewModel(shell));
-    }
+    public void Relocalize() => OnPropertyChanged(nameof(Greeting));
 }
