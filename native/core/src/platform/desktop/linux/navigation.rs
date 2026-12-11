@@ -1,4 +1,5 @@
 use super::*;
+use crate::Kind;
 use std::rc::Rc;
 
 #[derive(Default)]

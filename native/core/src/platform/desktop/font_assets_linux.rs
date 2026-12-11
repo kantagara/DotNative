@@ -26,7 +26,10 @@ impl Drop for FontFile {
 }
 pub(super) fn register(node: &Node) -> Result<()> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    font_assets::ensure(node, |asset| {
+    let Some(asset) = &node.font_asset else {
+        return Ok(());
+    };
+    font_assets::ensure_asset(asset, |asset| {
         let mut created = None;
         for _ in 0..1024 {
             let path = std::env::temp_dir().join(format!(
@@ -54,9 +57,12 @@ pub(super) fn register(node: &Node) -> Result<()> {
         drop(file);
         let name = CString::new(path.0.as_os_str().as_bytes())
             .map_err(|_| Error::Measurement("invalid font cache path"))?;
+        // SAFETY: `name` is a NUL-terminated path that outlives the call; fontconfig
+        // copies it and the current config is process-global.
         if unsafe { FcConfigAppFontAddFile(FcConfigGetCurrent(), name.as_ptr().cast()) } == 0 {
             return Err(Error::Measurement("fontconfig rejected font"));
         }
+        // SAFETY: the default pangocairo font map is a fontconfig map owned by pango.
         unsafe {
             pango_fc_font_map_config_changed(pango_cairo_font_map_get_default());
         }

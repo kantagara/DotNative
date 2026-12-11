@@ -252,6 +252,8 @@ fn configure_node(entry: &mut Entry, id: &u32, node: &Arc<Node>, changed: bool) 
             }
             entry.hosted_type = node.platform_view.to_string();
             entry.control = crate::platform_view::create(*id, node.platform_view.as_ref()).map(
+                // SAFETY: the platform-view factory contract on GTK returns an owned
+                // (full) reference to a GtkWidget; `from_glib_full` takes it over.
                 |pointer| unsafe {
                     use gtk::glib::translate::FromGlibPtrFull;
                     gtk::Widget::from_glib_full(pointer.as_ptr().cast())

@@ -45,6 +45,8 @@ pub(super) fn configure_control(widget: &gtk::Widget, node: &Node) {
         let current = field.text();
         // SAFETY: TEXT_ECHO is only ever set to a TextEchoRef in native_control.
         let apply = match unsafe { field.data::<TextEchoRef>(TEXT_ECHO) } {
+            // SAFETY: `echo` points at the TextEchoRef stored under TEXT_ECHO and is
+            // not outlived by `field`, which this block keeps borrowed.
             Some(echo) => unsafe { echo.as_ref() }
                 .borrow_mut()
                 .should_apply(current.as_str(), &node.text),

@@ -64,12 +64,14 @@ fn find_css_node(widget: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
 fn placeholder_color(field: &gtk::Entry, color: Option<[u8; 4]>) {
     // SAFETY: PLACEHOLDER_CSS is only ever set to a CssProvider below.
     let existing = unsafe { field.data::<gtk::CssProvider>(PLACEHOLDER_CSS) }
+        // SAFETY: the stored pointer is a CssProvider owned by `field`, alive for this call.
         .map(|provider| unsafe { provider.as_ref() }.clone());
     let provider = match (existing, color) {
         (Some(provider), _) => provider,
         (None, None) => return,
         (None, Some(_)) => {
             let provider = gtk::CssProvider::new();
+            // SAFETY: PLACEHOLDER_CSS always holds a CssProvider (see the read above).
             unsafe { field.set_data(PLACEHOLDER_CSS, provider.clone()) };
             provider
         }
@@ -84,6 +86,7 @@ fn placeholder_color(field: &gtk::Entry, color: Option<[u8; 4]>) {
             label
                 .style_context()
                 .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+            // SAFETY: the marker key only stores a bool (see the read above).
             unsafe { label.set_data(PLACEHOLDER_CSS, true) };
         }
     }
