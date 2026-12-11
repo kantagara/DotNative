@@ -19,6 +19,9 @@
     <PackageReference Include="Avalonia.Android" Version="11.3.23" />
   </ItemGroup>
   <ItemGroup>
+    <ProguardConfiguration Include="proguard.cfg" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="..\..\Shared\Bench\ScrollBench.cs" Link="Bench\ScrollBench.cs" />
   </ItemGroup>
   <ItemGroup>

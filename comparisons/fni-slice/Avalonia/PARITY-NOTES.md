@@ -1,32 +1,71 @@
 # Parity notes: Avalonia (FNI slice)
 
-Status (iOS simulator, iOS 26.5, UDID 1B61135C): language card (screen 1) renders and matches the reference layout. Screens 2 to 11 were written and build, but were NOT verified on the simulator: the simulator tool had no access grant, so taps could not be sent and the walk-through was not run.
+Behaviour list: `shared-update-3` (one toast for everything outside the seven screens, real behaviour list).
+Ticks mean "exercised at runtime with the Release build": iOS = simulator 1B61135C (iOS 26.5), Android =
+emulator-5554, Release APK with R8 (`AndroidLinkTool=r8`; `r8.json` is produced, classes.dex is minified).
 
-Build: iOS Release (iossimulator-arm64) succeeded; Android Release (android-arm64) succeeded.
+| Row | iOS | Android |
+|---|---|---|
+| First launch: language card (English selected), flag tap switches and stores `selected_local`, Apply only closes | x | x |
+| Stored language skips the card on the next launch (card without a stored language comes back: first-launch state seen, Apply-without-flag not tried) | x | x |
+| Theme follows the system until the Dark mode switch is used; choice stored; light and dark both look right | x | x |
+| Landing: orbit animation, Sign in to Login | x | x |
+| Landing "Register" toast | x | x |
+| Login: back, eye toggle, Sign in disabled until both fields filled | x | x |
+| Login: wrong password toast `requestFailed`, no inline text | x | x |
+| Login: right password to Home, session stored | x | x |
+| Login form stays visible above the keyboard (both fields; the Sign in button is reached by scrolling) | x | x |
+| Login "Forgot your password?", Google, Apple toast | - | x |
+| Home list (virtualized), card opens details, card "Sign up" opens details and does not sign up | x | x |
+| Home sport dropdown | - | - |
+| Home sort panel (5 options, Closest default) | x | - |
+| Home filter panel | - | - |
+| Home "+" toast | x | - |
+| My games: Upcoming / Finished, Finished empty text, button reads "Details" | x | - |
+| Game details content, Sign up: DP avatar, missing down by one (also on the card), game in My games, button gone | x | x |
+| Details: "See on map" toast | - | x |
+| Details: share icon, organizer chip, Players overview toast | - | - |
+| Chats: search filters by name | x | - |
+| Chats "+" toast | x | - |
+| Chat room: opened at newest, send enabled/clears field, message appears at the bottom, composer above keyboard | x | x |
+| Group room header icon toast | x | - |
+| Room moves to top of list after send | not 1:1, see below | - |
+| Profile rows in order, Terms toast | x | x |
+| Dark mode switch | x | x |
+| Language row expands inline flags, flag switches and stores | x | x |
+| Sign out returns to Landing, clears session | x | x |
+| Relaunch: language, theme, session persist | x | x |
+| Pencil badge, Add or change a sport, Edit your information, Privacy policy, Ad privacy settings toast | - | - |
 
-Scroll benchmark: `FNI_BENCH=scroll` launch printed `FNI_SCROLL frames=600 expected_ms=16.67 p50_ms=16.67 p95_ms=16.67 p99_ms=16.67 max_ms=16.67 hitches=0 hitch_ms_per_s=0.0`. Android was not run (it only prints a line).
+Rows marked `-` use the same `ShowNotInDemo` command as a row that was exercised, but were not tapped on that platform.
 
-## Known differences from the reference
+## Not 1:1 / open
 
-- Language card: the Srpski and English flags work and change the sport names (Shared has Serbian for them). Русский is stored but Shared has no Russian text, so UI stays English.
-- Icons: the real app uses PNG icons. Here the MaterialIcons glyphs were looked up by name in `Shared/Assets/fonts/MaterialIcons-Regular.otf` (the font's glyph names, e.g. `schedule_baseline` = `&#xe556;`). Visual weight differs slightly from the PNG icons.
-- Google and Apple sign-in buttons: a text "G" and the Apple logo U+F8FF. Whether the Apple glyph renders depends on the system font fallback.
-- Bottom tab bar: the round "+" floats over a flat bar. The notch cut-out of the real bar is not drawn.
-- All-sports icon uses the football PNG (the reference shows a mixed ball).
-- Distance for "Closest location" and the 0–200 km filter is measured from central Belgrade (44.8125, 20.4612); the Shared games are all within a few km of it.
-- Game details "Field type" shows the label only (the reference shows no value either).
-- Missing players: the reference shows "4 (-1 missing)"; this build clamps missing at 0.
-- Sign-ups are kept in memory for the session (`CatalogState`), so they reset on relaunch.
-- Profile rows "Add or change a sport", "Edit your information" and "Ad privacy settings" show a toast; the spec only names the Ad privacy toast.
-- Terms and Privacy open the real FNI PDF URLs in the system browser (`TopLevel.Launcher`).
-- Share sends "<sport> - <place>" text through the platform share sheet.
-- Map image: `images/map.jpg` is shown as a static image. The reference shows a blank area there, so this differs from the reference screenshot.
+- **Room moves to the top after send**: `SliceStore.Chats` sorts by `LastMessage.SentAt`, and `SliceStore.Send` stamps
+  `DateTime.Now`. The fixtures are dated January 2027, newer than the device clock (Dec 2026 here), so a sent message
+  does not outrank them and the room stays where it was. This is in Shared (needs a send timestamp later than every
+  fixture or fixtures in the past); the Avalonia app only displays what `SliceStore.Chats` returns.
+- Russian group label "Настройки конфиденциальности рекламы" is clipped on one line (no wrap), like a one-line label.
+- Language card: the real app only shows the English ring on the selected flag; same here.
+- The password field has a light border at rest (`#F6F6F6`), copied from the real login form.
 
-## Fixed during bring-up
+## Fixed in this pass
 
-- M PLUS Rounded 1c loads by its real family name, "Rounded Mplus 1c" (the file's name table), not "M PLUS Rounded 1c".
-- Named XAML controls are looked up with FindControl in code-behind (fields are not generated).
+- Keyboard: `InputPane.OccludedRect` kept its value after the keyboard closed on iOS and the page stayed shrunk;
+  now the inset is taken only while `InputPane.State == Open`.
+- Android back: `OnBackPressed` is not called with targetSdk 36, so Back left the app from Details; now handled
+  through `TopLevel.BackRequested` in `ShellView`.
+- Android R8: AppCompat layout classes (`FitWindowsLinearLayout`) were removed and the app crashed on start;
+  `proguard.cfg` keeps view classes with the (Context, AttributeSet) constructor.
+- Send button takes no focus (`Focusable=False`), so one tap sends while the keyboard is open.
+- No platform integrations remain (share, maps, photo picker, browser, secure storage); everything outside the seven
+  screens shows `SliceData.NotInDemo`.
 
 ## Platform notes
 
-- Scroll benchmark: `Shared/Bench/ScrollBench.cs` is linked into both heads. `FNI_BENCH=scroll` (iOS) or the marker file (Android) skips the language card and login, opens Home on the games tab, and runs `ScrollBench.Run` on the games list once it has content.
+- Scroll benchmark: `Shared/Bench/ScrollBench.cs` is linked into both heads. `FNI_BENCH=scroll` (iOS) or the marker
+  file (Android) skips the language card and login, opens Home on the games tab and runs `ScrollBench.Run`.
+- Cold start on iOS Release takes a few seconds before the first screen; `FNI_FIRST_FRAME unix_ms=` is printed.
+- M PLUS Rounded 1c loads by its real family name, "Rounded Mplus 1c".
+- Icons are the shared PNGs; MaterialIcons glyphs (font linked from Shared) are used for a few chevrons and the
+  send/pencil icons.
