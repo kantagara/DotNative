@@ -18,6 +18,11 @@ public static partial class AppAssets
     /// <summary>True when the asset exists in the platform asset store or the assembly.</summary>
     public static bool Exists(Assembly assembly, string name)
     {
+        ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        // The APK check reads nothing, so a compressed asset is not inflated to answer it.
+        if (OperatingSystem.IsAndroid() && AssetStream.Exists(name))
+            return true;
         using var stream = TryOpen(assembly, name);
         return stream is not null;
     }
@@ -58,6 +63,23 @@ public static partial class AppAssets
         private AssetStream(byte* data, long length, nint handle)
             : base(data, length) => this.handle = handle;
 
+        internal static bool Exists(string name)
+        {
+            if (name.Contains('\0') || name.StartsWith('/'))
+                return false;
+            var utf8 = System.Text.Encoding.UTF8.GetBytes(name);
+            try
+            {
+                fixed (byte* path = utf8)
+                    return Exists(path, (nuint)utf8.Length) != 0;
+            }
+            catch (Exception error)
+                when (error is DllNotFoundException or EntryPointNotFoundException)
+            {
+                return false;
+            }
+        }
+
         internal static AssetStream? TryOpen(string name)
         {
             if (name.Contains('\0') || name.StartsWith('/'))
@@ -89,6 +111,10 @@ public static partial class AppAssets
         [LibraryImport("core", EntryPoint = "dotnative_asset_open")]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
         private static partial nint Open(byte* name, nuint nameLength, byte** data, ulong* length);
+
+        [LibraryImport("core", EntryPoint = "dotnative_asset_exists")]
+        [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+        private static partial int Exists(byte* name, nuint nameLength);
 
         [LibraryImport("core", EntryPoint = "dotnative_asset_close")]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

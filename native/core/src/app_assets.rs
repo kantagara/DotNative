@@ -33,6 +33,16 @@ pub unsafe extern "C" fn dotnative_asset_open(
     }
 }
 
+/// 1 when the asset `name` exists, else 0. Unlike `dotnative_asset_open` it reads nothing, so
+/// a compressed asset is not inflated.
+///
+/// # Safety
+/// `name` is readable for `name_len` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn dotnative_asset_exists(name: *const u8, name_len: usize) -> i32 {
+    i32::from(!name.is_null() && imp::exists(unsafe { std::slice::from_raw_parts(name, name_len) }))
+}
+
 /// Releases a handle returned by `dotnative_asset_open`; its bytes become invalid.
 ///
 /// # Safety
@@ -60,6 +70,7 @@ mod imp {
     struct AAsset {
         _private: [u8; 0],
     }
+    const AASSET_MODE_STREAMING: i32 = 2;
     const AASSET_MODE_BUFFER: i32 = 3;
     #[link(name = "android")]
     extern "C" {
@@ -141,6 +152,24 @@ mod imp {
         }
     }
 
+    pub(super) fn exists(name: &[u8]) -> bool {
+        let Some(store) = STORE.get() else {
+            return false;
+        };
+        let Ok(name) = std::ffi::CString::new(name) else {
+            return false;
+        };
+        // SAFETY: the manager is live. STREAMING mode opens the entry without reading it.
+        unsafe {
+            let asset = AAssetManager_open(store.manager, name.as_ptr(), AASSET_MODE_STREAMING);
+            if asset.is_null() {
+                return false;
+            }
+            AAsset_close(asset);
+            true
+        }
+    }
+
     pub(super) fn close(handle: *mut c_void) {
         // SAFETY: the caller passes a handle from `open` exactly once.
         unsafe { AAsset_close(handle.cast()) };
@@ -152,6 +181,9 @@ mod imp {
     use std::ffi::c_void;
     pub(super) fn open(_name: &[u8]) -> Option<(*mut c_void, *const u8, u64)> {
         None
+    }
+    pub(super) fn exists(_name: &[u8]) -> bool {
+        false
     }
     pub(super) fn close(_handle: *mut c_void) {}
 }
