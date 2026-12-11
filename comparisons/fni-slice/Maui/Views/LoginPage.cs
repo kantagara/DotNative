@@ -171,14 +171,14 @@ public sealed class LoginPage : ContentPage
         page.Add(back);
         var scroll = new ScrollView { Content = form };
         page.Add(scroll, 0, 1);
-        // Keeps the focused field (and the Sign in button below it) above the keyboard.
-        void Reveal(View field) =>
+        // With the keyboard up the form scrolls to its end: the fields and the Sign in button stay in view.
+        void Reveal() =>
             Dispatcher.DispatchDelayed(
                 TimeSpan.FromMilliseconds(350),
-                () => _ = scroll.ScrollToAsync(field, ScrollToPosition.Center, true)
+                () => _ = scroll.ScrollToAsync(0, scroll.ContentSize.Height, true)
             );
-        _email.Focused += (_, _) => Reveal(_emailBox);
-        _password.Focused += (_, _) => Reveal(passwordRow);
+        _email.Focused += (_, _) => Reveal();
+        _password.Focused += (_, _) => Reveal();
         Ui.Root(this, Theme.Background, page);
 
         _email.TextChanged += (_, _) => Validate();
