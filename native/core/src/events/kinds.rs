@@ -51,6 +51,8 @@ pub const EVENT_WEB_SCRIPT: u32 = 53;
 pub const EVENT_WEB_MESSAGE: u32 = 54;
 pub const EVENT_DIALOG: u32 = 55;
 
+/// Locale reports. Value is 1 (LTR) or 2 (RTL); text is the newline-separated
+/// list `locale\npreferred-1\npreferred-2...` of BCP-47 tags.
 pub const EVENT_LOCALE_CHANGED: u32 = 56;
 
 /// Gesture phase carried in the event value for continuous reports.

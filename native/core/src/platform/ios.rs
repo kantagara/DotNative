@@ -45,7 +45,6 @@ use objc2::{
 };
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSInteger, NSString};
-use objc2_quartz_core::CATransaction;
 use objc2_ui_kit::{
     UIButton, UIButtonType, UIColor, UIControlEvents, UIControlState, UIEdgeInsets, UIFont,
     UILabel, UIView, UIViewAutoresizing,

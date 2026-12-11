@@ -10,6 +10,7 @@ mod frames;
 mod post;
 mod rebind;
 use super::*;
+use crate::platform::apple::transaction::NoLayerAnimations;
 
 impl NativeRegistry {
     /// Call only after Engine::flush succeeds. Returns before UIKit draws the
@@ -47,18 +48,5 @@ impl NativeRegistry {
             self.post_layout(engine);
         });
         Ok(())
-    }
-}
-struct NoLayerAnimations;
-impl NoLayerAnimations {
-    fn new() -> Self {
-        CATransaction::begin();
-        CATransaction::setDisableActions(true);
-        Self
-    }
-}
-impl Drop for NoLayerAnimations {
-    fn drop(&mut self) {
-        CATransaction::commit();
     }
 }

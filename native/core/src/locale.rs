@@ -1,11 +1,9 @@
 //! Locale handoff. Platforms report the current formatting locale, the user's
 //! preferred UI languages and the system layout direction; the managed side
 //! receives one `LocaleChanged` (56) event with node ID 0 per actual change.
+use crate::events::kinds::EVENT_LOCALE_CHANGED;
 use std::cell::RefCell;
 
-/// Event kind for locale reports. Value is 1 (LTR) or 2 (RTL); text is the
-/// newline-separated list `locale\npreferred-1\npreferred-2...` of BCP-47 tags.
-pub(crate) const LOCALE_CHANGED: u32 = 56;
 const MAX_TAGS: usize = 16;
 const MAX_TAG: usize = 85;
 
@@ -78,7 +76,7 @@ pub(crate) fn publish<'a>(
         true
     });
     if changed {
-        crate::events::emit(0, LOCALE_CHANGED, direction as f32, text);
+        crate::events::emit(0, EVENT_LOCALE_CHANGED, direction as f32, text);
     }
     changed
 }
@@ -241,12 +239,12 @@ mod tests {
         assert!(!publish("ar_EG", ["ar-EG", "en-US"], None));
         assert_eq!(
             crate::events::take_for_test(),
-            Some((0, LOCALE_CHANGED, 2., "ar-EG\nar-EG\nen-US".into()))
+            Some((0, EVENT_LOCALE_CHANGED, 2., "ar-EG\nar-EG\nen-US".into()))
         );
         assert!(publish("sr_Latn_RS", Vec::<&str>::new(), Some(false)));
         assert_eq!(
             crate::events::take_for_test(),
-            Some((0, LOCALE_CHANGED, 1., "sr-Latn-RS\nsr-Latn-RS".into()))
+            Some((0, EVENT_LOCALE_CHANGED, 1., "sr-Latn-RS\nsr-Latn-RS".into()))
         );
         assert!(!publish("C", ["en"], None));
         let text = b"he-IL\nhe\nen";
@@ -256,7 +254,7 @@ mod tests {
         );
         assert_eq!(
             crate::events::take_for_test(),
-            Some((0, LOCALE_CHANGED, 2., "he-IL\nhe\nen".into()))
+            Some((0, EVENT_LOCALE_CHANGED, 2., "he-IL\nhe\nen".into()))
         );
         for (bytes, direction) in [(&b"he"[..], 3), (&b"\xff"[..], 0), (&b"bad tag"[..], 0)] {
             assert_eq!(
@@ -275,7 +273,7 @@ mod tests {
         }));
         assert_eq!(
             crate::events::take_for_test(),
-            Some((0, LOCALE_CHANGED, 1., "fr-FR\nfr\nde\nfr-FR".into()))
+            Some((0, EVENT_LOCALE_CHANGED, 1., "fr-FR\nfr\nde\nfr-FR".into()))
         );
         assert!(crate::events::take_for_test().is_none());
         let mut small = [0u8; 4];
