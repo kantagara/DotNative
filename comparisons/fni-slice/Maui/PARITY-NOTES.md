@@ -7,20 +7,20 @@ dark system theme). "(-)" means not exercised on that platform.
 | Row | iOS | Android |
 |---|---|---|
 | Toast "Not part of this demo" (pill, 2 s): Landing Register | x | x |
-| Toast: Login Forgot password / Google / Apple | x (Forgot) | (-) |
+| Toast: Login Forgot password / Google / Apple | x | (-) |
 | Toast: Home round "+" | x | x |
-| Toast: Details share, organizer chip, Players overview, See on map | x | x (share, chip, Players overview; See on map see below) |
+| Toast: Details share, organizer chip, Players overview, See on map | x | x (share, chip, Players overview), (-) See on map |
 | Toast: Chats "+", group room header icon | x | x |
 | Toast: Profile pencil badge, Add or change a sport, Edit your information, Terms, Privacy, Ad privacy | x | x (pencil only) |
-| First launch language card, flag tap switches and stores `selected_local`, Apply only closes it | x | x |
+| First launch language card, flag tap switches and stores `selected_local`, Apply only closes it | x | x (card, English + Apply; flag switching seen on Profile), (-) switching on the card |
 | Card shown again while no language is stored | x | x |
 | Theme follows system until Dark mode switch, choice stored, both themes look right | x | x |
 | Landing: orbit animation, Sign in | x | x |
 | Login: back, wrong password -> `requestFailed` toast, right password -> Home, session stored | x | x |
-| Login: eye toggle, Sign in disabled until both fields filled | x | x |
+| Login: eye toggle, Sign in disabled until both fields filled | x (eye; disabled state seen as dimmed button) | (-) eye; dimmed button seen |
 | Login: form stays visible above the keyboard | x | x |
 | Home list (virtualized), sport dropdown, sort panel, filter panel | x | x |
-| Card body or its "Sign up" button opens Details (button never signs up) | x | x (button) |
+| Card body or its "Sign up" button opens Details (button never signs up) | x | x (button), (-) body |
 | Card rows (sport, place, "N (M missing)", 1hr, terrain - venue, total and per player) | x | x |
 | My games: Upcoming / Finished, empty texts, card button "Details" | x | x |
 | Details: summary chip, avatars, rows, comment, Sign up; Sign up drops missing, adds "DP", game under My games, button gone | x | x |
@@ -37,6 +37,7 @@ dark system theme). "(-)" means not exercised on that platform.
   message with `DateTime.Now`, so it sorts below the fixtures. The MAUI list is refreshed from `SliceStore.Changed`
   and uses `SliceStore.Chats` unchanged, so every app that uses Shared shows this until the clock passes the fixture
   date. Needs a change in Shared (stamp the message after the newest fixture message), not done here.
+- Android: the emulator is shared and was overloaded (host load average above 20, Pixel Launcher and the app both showed ANR dialogs, system services restarted twice and wiped the app data), so the last Android checks (See on map, Login Forgot/Google/Apple toasts, eye, Chats search, card body tap, flag switching on the card) could not be run. They share code with the rows that passed on Android and with iOS.
 - Android emulator: a few runs hit "FNI Slice isn't responding" or an unresponsive first second while the host was
   running other builds (load average above 20); the app was responsive in every run once started, first frame
   after about 5 s on the loaded emulator. Not reproducible as an app fault, not proven either way.
