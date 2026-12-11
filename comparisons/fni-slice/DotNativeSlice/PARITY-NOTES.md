@@ -106,3 +106,13 @@ Notes
 - A toast shown while the soft keyboard is up (wrong password) is hidden behind the keyboard; it shows after the
   keyboard is dismissed.
 - The area above the organizer chip on Details is empty (the real app draws a native map there).
+
+## Details top card (2026-12-11)
+
+The Game details top card used to be empty: the real app puts an AdMob banner there
+(`Host.Details.Advertisement = () => mobileAds.Banner(6)`) and the slice has no ad SDK. Now
+`Samples/FaliNamIgrac/Routes.Integrations.cs` wires `Details.Advertisement` under `#if FNI_SLICE` to
+`new Image(FniAssets.Image("images/map.jpg"))` with cover fit, 100% width and height, so the card shows the
+same static map image as the other three apps (width = screen - 32, height = width / 1.2, radius 16, info chip on
+top). The only change outside the slice folder; the non-slice build is unchanged. Verified by screenshot on the
+iOS simulator and the Android emulator (Release builds).

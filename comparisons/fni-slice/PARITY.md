@@ -321,9 +321,10 @@ theme stored across relaunch, session kept, sign out then relaunch. Per-app tabl
   Avalonia 3 to 58 per head, Uno's SDK adds the Uno.WinUI family, SkiaSharp, HarfBuzzSharp, AppCompat and
   SplashScreen. DotNative has none besides Microsoft.Extensions.DependencyInjection.
 - R8 and resource shrinking are not the same everywhere (table above); DotNative has no R8 because it ships native code.
-- Details top area: DotNative (the real FaliNamIgrac screen) leaves the area above the organizer chip empty, because the
-  real app draws a native map there and the slice has none; MAUI, Avalonia and Uno draw the static `images/map.jpg`
-  placeholder, as the spec lists. Not changed: that would need a change in the real app screen.
+- Details top area: the real app draws an AdMob banner there (the reference screenshot shows it empty). DotNative
+  (the real FaliNamIgrac screen) now shows the static `images/map.jpg` too, like MAUI, Avalonia and Uno: under
+  `#if FNI_SLICE`, `Routes.Integrations.cs` wires `Details.Advertisement` to a cover-fit `Image`. Checked on iOS
+  and Android (2026-12-11).
 - DotNative Android: a toast shown while the soft keyboard is up (wrong password) is covered by the keyboard; it appears
   above the keyboard only after it is dismissed.
 - Uno: the page height differs by a few dp on Android (chat input bar and tab icons sit slightly lower); the language card
