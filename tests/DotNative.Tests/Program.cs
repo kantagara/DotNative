@@ -79,6 +79,10 @@ var tests = new (string Name, Action Run)[]
         NativeControlTests.Run
     ),
     (
+        "WebView.FromHtml with OnMessage requires an http(s) base URL",
+        NativeControlTests.WebHtmlBridge
+    ),
+    (
         "Localization: catalogs, CLDR plurals, locale events, language switch and RTL",
         LocalizationTests.Run
     ),

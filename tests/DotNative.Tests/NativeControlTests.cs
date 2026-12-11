@@ -351,6 +351,46 @@ internal static class NativeControlTests
         }
     }
 
+    internal static void WebHtmlBridge()
+    {
+        var html = "<p>hi</p>";
+        Action<string> handler = _ => { };
+        var https = new Uri("https://app.local/");
+        var url = new Uri("https://example.com/");
+
+        // Either order of configuration: validation sees the finished node.
+        var plain = WebView.FromHtml(html);
+        Throws<ArgumentException>(() => (plain with { OnMessage = handler }).Validate());
+        Throws<ArgumentException>(() =>
+            (plain with { OnMessage = handler, AllowedHosts = ["app.local"] }).Validate()
+        );
+        Throws<ArgumentException>(() =>
+            (plain with { AllowedHosts = ["app.local"], OnMessage = handler }).Validate()
+        );
+        try
+        {
+            (plain with { OnMessage = handler }).Validate();
+            Check(false);
+        }
+        catch (ArgumentException e)
+        {
+            Check(
+                e.Message.Contains("requires an http(s) base URL")
+                    && e.Message.Contains("https://app.local/")
+            );
+        }
+
+        // The check also runs when the node is mounted.
+        Throws<ArgumentException>(() => Mount(() => plain with { OnMessage = handler }));
+
+        (WebView.FromHtml(html, https) with { OnMessage = handler }).Validate();
+        plain.Validate();
+        (plain with { AllowedHosts = ["app.local"] }).Validate();
+        new WebView(url) { OnMessage = handler }.Validate();
+        var (host, _, _) = Mount(() => new WebView(url) { OnMessage = handler });
+        host.Dispose();
+    }
+
     private static void DialogFlow()
     {
         var (host, dispatcher, native) = Mount(() =>

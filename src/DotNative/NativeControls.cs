@@ -227,7 +227,13 @@ public sealed record WebView : Node, ILayoutable, IVisualBox
     /// <summary>Global name of the page's message bridge: <c>window.&lt;name&gt;.postMessage(string)</c>.</summary>
     public string BridgeName { get; init; } = "dotnative";
 
-    /// <summary>Receives bridge messages. The bridge exists only while this is set.</summary>
+    /// <summary>
+    /// Receives bridge messages. The bridge exists only while this is set. A web view
+    /// from <see cref="FromHtml"/> needs an http(s) base URL to use it: pages without
+    /// one load as <c>about:blank</c> and never get the bridge, so mounting such a view
+    /// throws <see cref="ArgumentException"/>. If <see cref="AllowedHosts"/> is set,
+    /// the page's host must also be allowed or the native side denies the bridge.
+    /// </summary>
     public Action<string>? OnMessage { get; init; }
     public Action<Uri>? OnNavigationStarted { get; init; }
     public Action<Uri>? OnNavigationFinished { get; init; }
@@ -255,6 +261,11 @@ public sealed record WebView : Node, ILayoutable, IVisualBox
         (Html, BaseUrl) = (html, baseUrl);
     }
 
+    /// <summary>
+    /// A web view that shows an HTML string. Pass an http(s) <paramref name="baseUrl"/>
+    /// if the page needs the <see cref="OnMessage"/> bridge; without one the page is
+    /// <c>about:blank</c> and the bridge is never provided.
+    /// </summary>
     public static WebView FromHtml(string html, Uri? baseUrl = null)
     {
         ArgumentNullException.ThrowIfNull(html);
@@ -308,6 +319,11 @@ public sealed record WebView : Node, ILayoutable, IVisualBox
                         nameof(AllowedHosts)
                     );
         }
+        if (OnMessage is not null && Html is not null && BaseUrl is null)
+            throw new ArgumentException(
+                "WebView.FromHtml with OnMessage requires an http(s) base URL: pages without one load as about:blank and never get the message bridge. Pass one, e.g. WebView.FromHtml(html, new Uri(\"https://app.local/\")).",
+                nameof(OnMessage)
+            );
         if (!ValidBridgeName(BridgeName ?? ""))
             throw new ArgumentException(
                 "BridgeName must be a JavaScript identifier.",

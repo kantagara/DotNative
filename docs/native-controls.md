@@ -131,9 +131,16 @@ string json = await web.EvaluateJavaScriptAsync("document.title"); // "\"Docs\""
   userinfo) that `AllowedHosts` allows; without `AllowedHosts`, any such page
   qualifies. `about:` and `data:` documents never get the bridge, restricted
   or not. A page from `WebView.FromHtml(html)` without a base URL has the URL
-  `about:blank`, so its messages are dropped. To let an HTML-string page post
-  messages, pass an `http`/`https` base URL (`FromHtml(html, baseUrl)`) whose
-  host `AllowedHosts` allows. Never put secrets on a page that loads untrusted scripts.
+  `about:blank`, so its messages would be dropped. DotNative therefore rejects
+  that combination: building or mounting a `WebView` made by `FromHtml` without
+  a base URL that has `OnMessage` set throws `ArgumentException` ("WebView.FromHtml
+  with OnMessage requires an http(s) base URL ..."), whatever order the
+  properties were set in. Pass an `http`/`https` base URL
+  (`FromHtml(html, new Uri("https://app.local/"))`). URL web views and `FromHtml`
+  without `OnMessage` are not affected. If `AllowedHosts` is set, the base URL's
+  host must also be allowed; this is not checked in C#, and the native side
+  silently denies the bridge otherwise. Never put secrets on a page that loads
+  untrusted scripts.
 - `JavaScriptEnabled = false` turns scripting off.
 - Android web views never get file or content access.
 - WebKit apps must link `WebKit.framework`. The CLI adds it to Apple link lists.
