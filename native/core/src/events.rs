@@ -12,7 +12,7 @@ pub(crate) use bindings::retain_bindings;
 #[cfg(test)]
 use bindings::Bindings;
 use bindings::BINDINGS;
-#[cfg(not(target_os = "windows"))]
+#[cfg(any(test, not(target_os = "windows")))]
 pub(crate) use bindings::{is_interacting, rebind};
 use kinds::*;
 use std::{cell::RefCell, collections::VecDeque};
@@ -23,7 +23,7 @@ struct Event {
     text: String,
 }
 thread_local! {static EVENTS:RefCell<VecDeque<Event>>=const{RefCell::new(VecDeque::new())};}
-#[cfg(not(target_os = "windows"))]
+#[cfg(any(test, not(target_os = "windows")))]
 pub(crate) fn enqueue(id: u32) {
     emit(id, EVENT_CLICK, 0., String::new());
 }

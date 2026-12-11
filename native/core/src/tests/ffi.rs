@@ -16,6 +16,7 @@ fn ffi_valid_container_batch() {
         .padding(1, 10.)
         .root(1)
         .finish();
+    // SAFETY: `b` is a live Vec, so the pointer is valid for `b.len()` bytes for this call.
     unsafe {
         flush_commands(b.as_ptr(), b.len());
     }
@@ -57,6 +58,7 @@ fn status_flush_commits_valid_batch() {
         .root(1)
         .finish();
     assert_eq!(
+        // SAFETY: `valid` is a live Vec, so the pointer is valid for `valid.len()` bytes.
         unsafe { crate::dotnative_flush(valid.as_ptr(), valid.len()) },
         crate::FLUSH_OK
     );

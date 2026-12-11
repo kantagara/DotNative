@@ -2,6 +2,17 @@
 // Rust 1.94's Android TLS macro emits an internal initializer that triggers this
 // lint even though our thread_local declarations already use const initializers.
 #![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
+// A build without any platform adapter (the plain host build on Linux or Windows,
+// used for the engine tests) has no caller for the presentation-side helpers.
+#![cfg_attr(
+    not(any(
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "android",
+        feature = "desktop"
+    )),
+    allow(dead_code, unused_imports)
+)]
 #[cfg(all(feature = "dev-host", feature = "managed-host"))]
 compile_error!("Use either dev-host or managed-host, not both.");
 mod accessibility;
