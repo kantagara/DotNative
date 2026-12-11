@@ -1047,6 +1047,8 @@ public sealed partial class RenderHost : IDisposable
         try
         {
             _transport.Flush(_buffer.WrittenSpan);
+            if (_pendingFonts.Count != 0)
+                FontSource.PrefetchDeclared();
         }
         catch (NativeEngineException error) when (error.StateUnchanged)
         {
