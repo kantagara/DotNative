@@ -133,7 +133,7 @@ fn family_descriptor(
         #[cfg(target_os = "ios")]
         {
             let _ = fallback;
-            return PlatformFontDescriptor::fontDescriptorWithFontAttributes(&attributes);
+            PlatformFontDescriptor::fontDescriptorWithFontAttributes(&attributes)
         }
         #[cfg(target_os = "macos")]
         {
@@ -144,7 +144,7 @@ fn family_descriptor(
                 objc2::class!(NSFontDescriptor),
                 fontDescriptorWithFontAttributes: &*attributes
             ];
-            return descriptor.unwrap_or(fallback);
+            descriptor.unwrap_or(fallback)
         }
     }
 }
