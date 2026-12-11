@@ -6,6 +6,8 @@ mod linux;
 #[cfg(target_os = "windows")]
 mod windows;
 
+#[cfg(feature = "dev-host")]
+use crate::testing::BatchBuilder;
 #[cfg(target_os = "linux")]
 use crate::{Engine, Frame, Kind, Result};
 
@@ -116,69 +118,25 @@ fn require(status: i32) {
 /// the production wire protocol; platform tests click the actual native button.
 #[cfg(feature = "dev-host")]
 fn smoke_commands() -> Vec<u8> {
-    let mut commands = Vec::new();
-    let mut count = 0u32;
-    let mut push = |opcode: u8, payload: &[u8]| {
-        commands.push(opcode);
-        commands.extend((payload.len() as u32).to_le_bytes());
-        commands.extend(payload);
-        count += 1;
-    };
+    let mut batch = BatchBuilder::default();
     for (id, kind) in [(1u32, 1u8), (2, 2), (3, 3)] {
-        let mut payload = id.to_le_bytes().to_vec();
-        payload.push(kind);
-        push(1, &payload);
+        batch.create(id, kind);
     }
-    for (id, text) in [(2u32, "Desktop smoke"), (3, "Increment")] {
-        let mut payload = id.to_le_bytes().to_vec();
-        // Text payload includes its UTF-8 byte length.
-        payload.extend((text.len() as u32).to_le_bytes());
-        payload.extend(text.as_bytes());
-        push(2, &payload);
-    }
-    let mut children = 1u32.to_le_bytes().to_vec();
-    children.extend(2u32.to_le_bytes());
-    children.extend(2u32.to_le_bytes());
-    children.extend(3u32.to_le_bytes());
-    push(4, &children);
-    push(5, &1u32.to_le_bytes());
-    let mut viewport = 640f32.to_le_bytes().to_vec();
-    viewport.extend(480f32.to_le_bytes());
-    push(7, &viewport);
-    let mut bytes = b"DNTV".to_vec();
-    bytes.extend(1u16.to_le_bytes());
-    bytes.extend(16u16.to_le_bytes());
-    bytes.extend(((16 + commands.len()) as u32).to_le_bytes());
-    bytes.extend(count.to_le_bytes());
-    bytes.extend(commands);
-    bytes
+    batch.text(2, "Desktop smoke");
+    batch.text(3, "Increment");
+    batch.children(1, &[2, 3]);
+    batch.root(1);
+    batch.viewport(640., 480.);
+    batch.finish()
 }
 
 #[cfg(feature = "dev-host")]
 fn smoke_commands_update() -> Vec<u8> {
-    let mut commands = Vec::new();
-    let mut push = |opcode: u8, payload: &[u8]| {
-        commands.push(opcode);
-        commands.extend((payload.len() as u32).to_le_bytes());
-        commands.extend(payload);
-    };
-    let text = b"Count: 1";
-    let mut payload = 2u32.to_le_bytes().to_vec();
-    payload.extend((text.len() as u32).to_le_bytes());
-    payload.extend(text);
-    push(2, &payload);
-    let mut children = 1u32.to_le_bytes().to_vec();
-    children.extend(1u32.to_le_bytes());
-    children.extend(2u32.to_le_bytes());
-    push(4, &children);
-    push(6, &3u32.to_le_bytes());
-    let mut bytes = b"DNTV".to_vec();
-    bytes.extend(1u16.to_le_bytes());
-    bytes.extend(16u16.to_le_bytes());
-    bytes.extend(((16 + commands.len()) as u32).to_le_bytes());
-    bytes.extend(3u32.to_le_bytes());
-    bytes.extend(commands);
-    bytes
+    let mut batch = BatchBuilder::default();
+    batch.text(2, "Count: 1");
+    batch.children(1, &[2]);
+    batch.delete(3);
+    batch.finish()
 }
 
 #[cfg(all(feature = "dev-host", target_os = "linux"))]
@@ -197,12 +155,7 @@ fn verify_unsupported_batch_is_atomic(flush: fn(&[u8]) -> Result<()>) {
 
 #[cfg(all(feature = "dev-host", target_os = "linux"))]
 fn smoke_styles(styled: bool) -> Vec<u8> {
-    let mut commands = Vec::new();
-    let mut push = |opcode: u8, payload: &[u8]| {
-        commands.push(opcode);
-        commands.extend((payload.len() as u32).to_le_bytes());
-        commands.extend(payload);
-    };
+    let mut batch = BatchBuilder::default();
     let mut visual = 2u32.to_le_bytes().to_vec();
     visual.extend((if styled { 0.6f32 } else { 1. }).to_le_bytes());
     visual.extend((if styled { 2f32 } else { 0. }).to_le_bytes());
@@ -212,7 +165,7 @@ fn smoke_styles(styled: bool) -> Vec<u8> {
         visual.extend(value.to_le_bytes());
     }
     visual.push(1);
-    push(17, &visual);
+    batch.op(17, &visual);
     let mut text = 2u32.to_le_bytes().to_vec();
     text.extend((if styled { 700u16 } else { 400 }).to_le_bytes());
     text.extend([styled as u8, styled as u8]);
@@ -222,7 +175,7 @@ fn smoke_styles(styled: bool) -> Vec<u8> {
     text.extend((if styled { 24f32 } else { 0. }).to_le_bytes());
     text.push(if styled { 3 } else { 0 });
     text.extend(0u32.to_le_bytes());
-    push(18, &text);
+    batch.op(18, &text);
     let mut gradient = 1u32.to_le_bytes().to_vec();
     gradient.extend(if styled { [1, 2] } else { [0, 0] });
     for value in [0f32, 0., 1., 0.] {
@@ -234,7 +187,7 @@ fn smoke_styles(styled: bool) -> Vec<u8> {
         gradient.extend(1f32.to_le_bytes());
         gradient.extend([0, 0, 255, 255]);
     }
-    push(21, &gradient);
+    batch.op(21, &gradient);
     let mut decoration = 2u32.to_le_bytes().to_vec();
     decoration.push(if styled { 3 } else { 0 });
     for value in [20f32, 0., 4., 0.] {
@@ -244,43 +197,32 @@ fn smoke_styles(styled: bool) -> Vec<u8> {
         decoration.extend(4f32.to_le_bytes());
         decoration.extend([255, 0, 0, 255, 2]);
     }
-    push(26, &decoration);
-    push(27, &[3, 0, 0, 0, if styled { 0 } else { 1 }]);
+    batch.op(26, &decoration);
+    batch.op(27, &[3, 0, 0, 0, if styled { 0 } else { 1 }]);
     let mut z = 2u32.to_le_bytes().to_vec();
     z.extend((if styled { 1i32 } else { 0 }).to_le_bytes());
-    push(22, &z);
-    let mut result = b"DNTV\x01\x00\x10\x00".to_vec();
-    result.extend(((commands.len() + 16) as u32).to_le_bytes());
-    result.extend(6u32.to_le_bytes());
-    result.extend(commands);
-    result
+    batch.op(22, &z);
+    batch.finish()
 }
 
 #[cfg(all(feature = "dev-host", target_os = "linux"))]
 fn smoke_image(create: bool, fit: u8, tint: bool) -> Vec<u8> {
-    let mut commands = Vec::new();
-    let mut count = 0u32;
-    let mut push = |opcode: u8, payload: &[u8]| {
-        commands.push(opcode);
-        commands.extend((payload.len() as u32).to_le_bytes());
-        commands.extend(payload);
-        count += 1;
-    };
+    let mut batch = BatchBuilder::default();
     if create {
-        push(1, &[4, 0, 0, 0, 8]);
+        batch.op(1, &[4, 0, 0, 0, 8]);
         let image = include_bytes!("../../../testdata/image-fit.png");
         let mut p = 4u32.to_le_bytes().to_vec();
         p.extend((image.len() as u32).to_le_bytes());
         p.extend(image);
-        push(10, &p);
+        batch.op(10, &p);
         let mut children = 1u32.to_le_bytes().to_vec();
         for v in [2u32, 2, 4] {
             children.extend(v.to_le_bytes());
         }
-        push(4, &children);
+        batch.op(4, &children);
     }
-    push(23, &[4, 0, 0, 0, fit]);
-    push(24, &[4, 0, 0, 0, tint as u8, 0, 255, 0, 128]);
+    batch.op(23, &[4, 0, 0, 0, fit]);
+    batch.op(24, &[4, 0, 0, 0, tint as u8, 0, 255, 0, 128]);
     let data: &[u8] = if tint {
         include_bytes!("../../../testdata/image-fit.png")
     } else {
@@ -290,12 +232,8 @@ fn smoke_image(create: bool, fit: u8, tint: bool) -> Vec<u8> {
     bg.push(0);
     bg.extend((data.len() as u32).to_le_bytes());
     bg.extend(data);
-    push(25, &bg);
-    let mut result = b"DNTV\x01\x00\x10\x00".to_vec();
-    result.extend(((commands.len() + 16) as u32).to_le_bytes());
-    result.extend(count.to_le_bytes());
-    result.extend(commands);
-    result
+    batch.op(25, &bg);
+    batch.finish()
 }
 
 #[cfg(all(feature = "dev-host", target_os = "linux"))]
@@ -313,13 +251,9 @@ fn smoke_rich(styled: bool) -> Vec<u8> {
         p.extend([0, 0]);
         p.extend(0u32.to_le_bytes());
     }
-    let mut b = b"DNTV\x01\x00\x10\x00".to_vec();
-    b.extend(((21 + p.len()) as u32).to_le_bytes());
-    b.extend(1u32.to_le_bytes());
-    b.push(28);
-    b.extend((p.len() as u32).to_le_bytes());
-    b.extend(p);
-    b
+    let mut batch = BatchBuilder::default();
+    batch.op(28, &p);
+    batch.finish()
 }
 
 #[cfg(target_os = "linux")]

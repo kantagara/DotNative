@@ -1,86 +1,7 @@
 use super::*;
 use crate::protocol::parse;
+use crate::testing::BatchBuilder;
 
-#[derive(Default)]
-struct Batch {
-    payload: Vec<u8>,
-    count: u32,
-}
-impl Batch {
-    fn op(&mut self, op: u8, p: &[u8]) -> &mut Self {
-        self.payload.push(op);
-        self.payload.extend((p.len() as u32).to_le_bytes());
-        self.payload.extend(p);
-        self.count += 1;
-        self
-    }
-    fn create(&mut self, id: u32, kind: u8) -> &mut Self {
-        let mut p = id.to_le_bytes().to_vec();
-        p.push(kind);
-        self.op(1, &p)
-    }
-    fn view_type(&mut self, id: u32, name: &str) -> &mut Self {
-        let mut p = id.to_le_bytes().to_vec();
-        p.extend((name.len() as u32).to_le_bytes());
-        p.extend(name.as_bytes());
-        self.op(41, &p)
-    }
-    fn text(&mut self, id: u32, text: &str) -> &mut Self {
-        let mut p = id.to_le_bytes().to_vec();
-        p.extend((text.len() as u32).to_le_bytes());
-        p.extend(text.as_bytes());
-        self.op(2, &p)
-    }
-    fn children(&mut self, id: u32, children: &[u32]) -> &mut Self {
-        let mut p = id.to_le_bytes().to_vec();
-        p.extend((children.len() as u32).to_le_bytes());
-        for child in children {
-            p.extend(child.to_le_bytes());
-        }
-        self.op(4, &p)
-    }
-    fn root(&mut self, id: u32) -> &mut Self {
-        self.op(5, &id.to_le_bytes())
-    }
-    fn delete(&mut self, id: u32) -> &mut Self {
-        self.op(6, &id.to_le_bytes())
-    }
-    fn viewport(&mut self, w: f32, h: f32) -> &mut Self {
-        let mut p = w.to_le_bytes().to_vec();
-        p.extend(h.to_le_bytes());
-        self.op(7, &p)
-    }
-    fn padding(&mut self, id: u32, padding: f32) -> &mut Self {
-        let mut p = id.to_le_bytes().to_vec();
-        p.extend(padding.to_le_bytes());
-        p.extend([0; 4]);
-        p.extend(0f32.to_le_bytes());
-        p.extend([0, 0, 0, 255]);
-        p.extend(17f32.to_le_bytes());
-        self.op(3, &p)
-    }
-    fn background(&mut self, id: u32, background: [u8; 4]) -> &mut Self {
-        let mut p = id.to_le_bytes().to_vec();
-        p.extend(0f32.to_le_bytes());
-        p.extend(background);
-        p.extend(0f32.to_le_bytes());
-        p.extend([0, 0, 0, 255]);
-        p.extend(17f32.to_le_bytes());
-        self.op(3, &p)
-    }
-    fn bytes(&self) -> Vec<u8> {
-        self.bytes_with_version(crate::protocol::PROTOCOL_VERSION)
-    }
-    fn bytes_with_version(&self, version: u16) -> Vec<u8> {
-        let mut b = b"DNTV".to_vec();
-        b.extend(version.to_le_bytes());
-        b.extend(16u16.to_le_bytes());
-        b.extend(((16 + self.payload.len()) as u32).to_le_bytes());
-        b.extend(self.count.to_le_bytes());
-        b.extend(&self.payload);
-        b
-    }
-}
 // Explicit fixture metrics, only compiled in tests. Production uses OS measurement.
 struct FixtureMeasure;
 impl Measure for FixtureMeasure {
@@ -107,7 +28,7 @@ pub(crate) fn engine() -> Engine {
     Engine::new(Box::new(FixtureMeasure))
 }
 pub(crate) fn initial() -> Vec<u8> {
-    Batch::default()
+    BatchBuilder::default()
         .viewport(200., 300.)
         .create(1, 1)
         .padding(1, 10.)
@@ -117,7 +38,7 @@ pub(crate) fn initial() -> Vec<u8> {
         .text(3, "button")
         .children(1, &[2, 3])
         .root(1)
-        .bytes()
+        .finish()
 }
 #[test]
 fn layout_reorder_text_invalidation_and_resize() {
@@ -144,23 +65,25 @@ fn layout_reorder_text_invalidation_and_resize() {
     assert_eq!(e.frame(3).unwrap().y, 30.);
     assert_eq!(&*e.node(2).unwrap().text, "é\0🙂");
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .children(1, &[3, 2])
             .text(3, "tall")
             .viewport(250., 300.)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.frame(2).unwrap().y, 50.);
     assert_eq!(e.frame(2).unwrap().width, 230.);
-    e.flush(&Batch::default().padding(1, 0.).bytes()).unwrap();
+    e.flush(&BatchBuilder::default().padding(1, 0.).finish())
+        .unwrap();
     assert_eq!(e.frame(3).unwrap().y, 0.);
 }
 #[test]
 fn padding_on_leaves_is_applied_once() {
     let mut e = engine();
     e.flush(&initial()).unwrap();
-    e.flush(&Batch::default().padding(2, 5.).bytes()).unwrap();
+    e.flush(&BatchBuilder::default().padding(2, 5.).finish())
+        .unwrap();
     assert_eq!(e.frame(2).unwrap().height, 30.);
     assert_eq!(e.frame(3).unwrap().y, 40.);
 }
@@ -169,17 +92,17 @@ fn malformed_batches_leave_committed_state_untouched() {
     let mut e = engine();
     e.flush(&initial()).unwrap();
     for b in [
-        Batch::default().children(1, &[2, 2]).bytes(),
-        Batch::default().children(1, &[1]).bytes(),
-        Batch::default().children(1, &[999]).bytes(),
-        Batch::default().create(4, 1).bytes(),
-        Batch::default().delete(2).bytes(),
-        Batch::default().text(1, "no").bytes(),
-        Batch::default().children(2, &[3]).bytes(),
-        Batch::default().create(2, 2).bytes(),
-        Batch::default().padding(1, f32::NAN).bytes(),
-        Batch::default().viewport(f32::INFINITY, 0.).bytes(),
-        Batch::default().op(99, &[0; 4]).bytes(),
+        BatchBuilder::default().children(1, &[2, 2]).finish(),
+        BatchBuilder::default().children(1, &[1]).finish(),
+        BatchBuilder::default().children(1, &[999]).finish(),
+        BatchBuilder::default().create(4, 1).finish(),
+        BatchBuilder::default().delete(2).finish(),
+        BatchBuilder::default().text(1, "no").finish(),
+        BatchBuilder::default().children(2, &[3]).finish(),
+        BatchBuilder::default().create(2, 2).finish(),
+        BatchBuilder::default().padding(1, f32::NAN).finish(),
+        BatchBuilder::default().viewport(f32::INFINITY, 0.).finish(),
+        BatchBuilder::default().op(99, &[0; 4]).finish(),
     ] {
         assert!(e.flush(&b).is_err());
         assert_eq!(e.node_count(), 3);
@@ -198,7 +121,7 @@ fn truncation_and_corrupt_lengths_never_panic() {
     let mut corrupt = bytes.clone();
     corrupt[17..21].copy_from_slice(&u32::MAX.to_le_bytes());
     assert!(parse(&corrupt).is_err());
-    let mut invalid = Batch::default().text(1, "x").bytes();
+    let mut invalid = BatchBuilder::default().text(1, "x").finish();
     *invalid.last_mut().unwrap() = 255;
     assert!(parse(&invalid).is_err());
     let mut rng = 123u32;
@@ -216,7 +139,7 @@ fn replace_subtree_and_delete_postorder() {
     let mut e = engine();
     e.flush(&initial()).unwrap();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .create(4, 1)
             .create(5, 1)
             .children(4, &[5])
@@ -224,15 +147,15 @@ fn replace_subtree_and_delete_postorder() {
             .delete(2)
             .delete(3)
             .delete(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.node_count(), 2);
-    e.flush(&Batch::default().root(0).delete(5).delete(4).bytes())
+    e.flush(&BatchBuilder::default().root(0).delete(5).delete(4).finish())
         .unwrap();
     assert_eq!(e.node_count(), 0);
     assert!(e
-        .flush(&Batch::default().create(1, 1).root(1).bytes())
+        .flush(&BatchBuilder::default().create(1, 1).root(1).finish())
         .is_err());
 }
 #[test]
@@ -259,12 +182,12 @@ fn input_is_owned_after_flush() {
     all(feature = "desktop", any(target_os = "linux", target_os = "windows"))
 )))]
 fn ffi_valid_container_batch() {
-    let b = Batch::default()
+    let b = BatchBuilder::default()
         .viewport(200., 300.)
         .create(1, 1)
         .padding(1, 10.)
         .root(1)
-        .bytes();
+        .finish();
     unsafe {
         flush_commands(b.as_ptr(), b.len());
     }
@@ -297,11 +220,11 @@ fn status_flush_reports_rejection_without_aborting() {
     all(feature = "desktop", any(target_os = "linux", target_os = "windows"))
 )))]
 fn status_flush_commits_valid_batch() {
-    let valid = Batch::default()
+    let valid = BatchBuilder::default()
         .viewport(50., 50.)
         .create(1, 1)
         .root(1)
-        .bytes();
+        .finish();
     assert_eq!(
         unsafe { crate::dotnative_flush(valid.as_ptr(), valid.len()) },
         crate::FLUSH_OK
@@ -331,7 +254,7 @@ fn navigation_page_bounds_scroll_without_clipping_content_extent() {
         control.extend(value.to_le_bytes());
     }
     control.extend([0u8; 12]);
-    let mut batch = Batch::default();
+    let mut batch = BatchBuilder::default();
     batch
         .viewport(320., 600.)
         .create(1, 10)
@@ -350,7 +273,7 @@ fn navigation_page_bounds_scroll_without_clipping_content_extent() {
         .children(1, &[2])
         .op(9, &control)
         .root(1);
-    e.flush(&batch.bytes()).unwrap();
+    e.flush(&batch.finish()).unwrap();
     assert_eq!(e.frame(2).unwrap().height, 600.);
     assert_eq!(e.frame(3).unwrap().height, 600.);
     assert_eq!(e.frame(4).unwrap().height, 2000.);
@@ -358,7 +281,7 @@ fn navigation_page_bounds_scroll_without_clipping_content_extent() {
 
 #[test]
 fn window_background_looks_through_transparent_wrappers() {
-    let mut batch = Batch::default();
+    let mut batch = BatchBuilder::default();
     batch
         .viewport(320., 600.)
         .create(1, 1)
@@ -370,13 +293,13 @@ fn window_background_looks_through_transparent_wrappers() {
         .background(3, [10, 20, 30, 255])
         .root(1);
     let mut e = engine();
-    e.flush(&batch.bytes()).unwrap();
+    e.flush(&batch.finish()).unwrap();
     assert_eq!(e.window_background(), [255, 255, 255, 255]);
 
-    let mut transparent = Batch::default();
+    let mut transparent = BatchBuilder::default();
     transparent.viewport(320., 600.).create(1, 1).root(1);
     let mut e = engine();
-    e.flush(&transparent.bytes()).unwrap();
+    e.flush(&transparent.finish()).unwrap();
     assert_eq!(e.window_background()[3], 0);
 }
 #[test]
@@ -389,7 +312,7 @@ fn overlay_host_may_wrap_window_navigation() {
         control.extend([0u8; 12]);
         control
     }
-    let mut wrapped = Batch::default();
+    let mut wrapped = BatchBuilder::default();
     wrapped
         .viewport(320., 600.)
         .create(1, 1)
@@ -402,13 +325,13 @@ fn overlay_host_may_wrap_window_navigation() {
         .op(9, &navigation_control(2))
         .root(1);
     let mut wrapped_engine = engine();
-    wrapped_engine.flush(&wrapped.bytes()).unwrap();
+    wrapped_engine.flush(&wrapped.finish()).unwrap();
     assert_eq!(
         wrapped_engine.window_navigation().unwrap().kind,
         Kind::Navigation
     );
 
-    let mut nested = Batch::default();
+    let mut nested = BatchBuilder::default();
     nested
         .viewport(320., 600.)
         .create(1, 1)
@@ -421,26 +344,26 @@ fn overlay_host_may_wrap_window_navigation() {
         .children(1, &[2, 3])
         .op(9, &navigation_control(3))
         .root(1);
-    assert!(engine().flush(&nested.bytes()).is_err());
+    assert!(engine().flush(&nested.finish()).is_err());
 }
 
 #[test]
 fn radio_boolean_selection_is_validated_transactionally() {
     let mut e = engine();
-    let mut initial = Batch::default();
+    let mut initial = BatchBuilder::default();
     initial
         .viewport(320., 600.)
         .create(1, 12)
         .text(1, "System")
         .root(1);
-    e.flush(&initial.bytes()).unwrap();
+    e.flush(&initial.finish()).unwrap();
     let control = |value: f32| {
         let mut bytes = 1u32.to_le_bytes().to_vec();
         for n in [value, 0., 1.] {
             bytes.extend(n.to_le_bytes());
         }
         bytes.extend([0u8; 12]);
-        Batch::default().op(9, &bytes).bytes()
+        BatchBuilder::default().op(9, &bytes).finish()
     };
     e.flush(&control(1.)).unwrap();
     assert_eq!(e.node(1).unwrap().control.value, 1.);
@@ -453,16 +376,16 @@ fn radio_boolean_selection_is_validated_transactionally() {
 #[test]
 fn header_payload_is_bounded_and_transactional() {
     let mut e = engine();
-    let mut initial = Batch::default();
+    let mut initial = BatchBuilder::default();
     initial.viewport(320., 600.).create(1, 13).root(1);
-    e.flush(&initial.bytes()).unwrap();
+    e.flush(&initial.finish()).unwrap();
     let payload = |flags: u32, count: u32, title: &[u8]| {
         let mut bytes = vec![];
         for value in [1u32, flags, count, 0, title.len() as u32] {
             bytes.extend(value.to_le_bytes());
         }
         bytes.extend(title);
-        Batch::default().op(11, &bytes).bytes()
+        BatchBuilder::default().op(11, &bytes).finish()
     };
     e.flush(&payload(3, 1, b"Filter")).unwrap();
     for bad in [
@@ -481,7 +404,7 @@ fn header_payload_is_bounded_and_transactional() {
 #[test]
 fn toolbar_leaves_a_bounded_scroll_viewport() {
     let mut e = engine();
-    let mut batch = Batch::default();
+    let mut batch = BatchBuilder::default();
     batch
         .viewport(320., 600.)
         .create(1, 1)
@@ -506,11 +429,11 @@ fn toolbar_leaves_a_bounded_scroll_viewport() {
         .children(3, &[4])
         .children(1, &[2, 3])
         .root(1);
-    e.flush(&batch.bytes()).unwrap();
+    e.flush(&batch.finish()).unwrap();
     assert_eq!(e.frame(3).unwrap().y, 56.);
     assert_eq!(e.frame(3).unwrap().height, 544.);
     assert_eq!(e.frame(4).unwrap().height, 2000.);
-    e.flush(&Batch::default().op(8, &layout(2, 0., 0.)).bytes())
+    e.flush(&BatchBuilder::default().op(8, &layout(2, 0., 0.)).finish())
         .unwrap();
     assert_eq!(e.frame(3).unwrap().height, 600.);
     assert_eq!(e.frame(4).unwrap().height, 2000.);
@@ -520,18 +443,18 @@ fn toolbar_leaves_a_bounded_scroll_viewport() {
 fn nested_scroll_policy_is_validated_transactionally() {
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(320., 600.)
             .create(1, 4)
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert!(e.node(1).unwrap().contain_scroll);
     let set = |mode| {
         let mut p = 1u32.to_le_bytes().to_vec();
         p.push(mode);
-        Batch::default().op(12, &p).bytes()
+        BatchBuilder::default().op(12, &p).finish()
     };
     e.flush(&set(0)).unwrap();
     assert!(!e.node(1).unwrap().contain_scroll);
@@ -545,24 +468,25 @@ fn nested_scroll_policy_is_validated_transactionally() {
 fn header_opacity_survives_other_header_updates() {
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(320., 600.)
             .create(1, 11)
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     let opacity = |value: f32| {
         let mut p = 1u32.to_le_bytes().to_vec();
         p.extend(value.to_le_bytes());
-        Batch::default().op(13, &p).bytes()
+        BatchBuilder::default().op(13, &p).finish()
     };
     e.flush(&opacity(0.5)).unwrap();
     let flags: Vec<u8> = [1u32, 11, 0, 0]
         .iter()
         .flat_map(|n| n.to_le_bytes())
         .collect();
-    e.flush(&Batch::default().op(11, &flags).bytes()).unwrap();
+    e.flush(&BatchBuilder::default().op(11, &flags).finish())
+        .unwrap();
     assert_eq!(e.node(1).unwrap().header.opacity, 0.5);
     assert!(e.node(1).unwrap().header.large_title);
     for invalid in [-1., 1.1, f32::NAN] {
@@ -594,7 +518,7 @@ fn axis_payload(id: u32, axis: u8) -> Vec<u8> {
 fn shrink_is_opt_in_can_reset_and_rejects_invalid_values() {
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(100., 100.)
             .create(1, 1)
             .op(8, &layout_payload(1, -1., -1., 1))
@@ -605,38 +529,50 @@ fn shrink_is_opt_in_can_reset_and_rejects_invalid_values() {
             .op(8, &layout_payload(3, 40., 20., 0))
             .children(1, &[2, 3])
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.frame(2).unwrap().width, 200.);
-    e.flush(&Batch::default().op(14, &shrink_payload(2, 1.)).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(14, &shrink_payload(2, 1.))
+            .finish(),
+    )
+    .unwrap();
     assert_eq!(e.frame(2).unwrap().width, 60.);
     assert_eq!(e.frame(3).unwrap().x, 60.);
     // A legacy SetLayout command must preserve the separately set shrink factor.
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(8, &layout_payload(2, 180., 20., 0))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.frame(2).unwrap().width, 60.);
     for value in [-1., f32::NAN, f32::INFINITY] {
         assert!(e
-            .flush(&Batch::default().op(14, &shrink_payload(2, value)).bytes())
+            .flush(
+                &BatchBuilder::default()
+                    .op(14, &shrink_payload(2, value))
+                    .finish()
+            )
             .is_err());
         assert_eq!(e.frame(2).unwrap().width, 60.);
     }
-    e.flush(&Batch::default().op(14, &shrink_payload(2, 0.)).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(14, &shrink_payload(2, 0.))
+            .finish(),
+    )
+    .unwrap();
     assert_eq!(e.frame(2).unwrap().width, 180.);
     // Vertical shrink follows the same policy.
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(8, &layout_payload(1, -1., -1., 0))
             .op(8, &layout_payload(2, 40., 200., 0))
             .op(14, &shrink_payload(2, 1.))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.frame(2).unwrap().height, 80.);
@@ -646,7 +582,7 @@ fn shrink_is_opt_in_can_reset_and_rejects_invalid_values() {
 fn scroll_axis_is_independent_and_updates_without_replacing_nodes() {
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(100., 80.)
             .create(1, 4)
             .op(15, &axis_payload(1, 1))
@@ -659,7 +595,7 @@ fn scroll_axis_is_independent_and_updates_without_replacing_nodes() {
             .children(2, &[3, 4])
             .children(1, &[2])
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.node(1).unwrap().layout.direction, 0);
@@ -669,17 +605,17 @@ fn scroll_axis_is_independent_and_updates_without_replacing_nodes() {
     // Content extent must be represented by the child frame, used by native hosts.
     assert_eq!(e.frame(2).unwrap().width, 300.);
     assert!(e
-        .flush(&Batch::default().op(15, &axis_payload(1, 2)).bytes())
+        .flush(&BatchBuilder::default().op(15, &axis_payload(1, 2)).finish())
         .is_err());
     assert!(e
-        .flush(&Batch::default().op(15, &axis_payload(2, 1)).bytes())
+        .flush(&BatchBuilder::default().op(15, &axis_payload(2, 1)).finish())
         .is_err());
     assert_eq!(e.node(1).unwrap().scroll_axis, 1);
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(15, &axis_payload(1, 0))
             .op(8, &layout_payload(2, -1., -1., 0))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.frame(2).unwrap().height, 100.);
@@ -706,7 +642,8 @@ fn staging_cache_survives_measurement_failure_and_structural_changes() {
     e.flush(&initial()).unwrap();
     // Repeatedly revisit both cached generations, including reverting text.
     for text in ["tall", "short", "tall", "short", "tall"] {
-        e.flush(&Batch::default().text(2, text).bytes()).unwrap();
+        e.flush(&BatchBuilder::default().text(2, text).finish())
+            .unwrap();
         assert_eq!(
             e.frame(2).unwrap().height,
             if text == "tall" { 40. } else { 20. }
@@ -715,12 +652,12 @@ fn staging_cache_survives_measurement_failure_and_structural_changes() {
     let before = e.frame(2).unwrap();
     assert!(e
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .create(4, 2)
                 .text(4, "fail")
                 .children(1, &[4, 3])
                 .delete(2)
-                .bytes()
+                .finish()
         )
         .is_err());
     assert_eq!(e.frame(2).unwrap(), before);
@@ -728,45 +665,45 @@ fn staging_cache_survives_measurement_failure_and_structural_changes() {
     assert_eq!(e.node(1).unwrap().children, vec![2, 3]);
     // Rejected IDs and deletes must not leak into the next transaction.
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .create(4, 2)
             .text(4, "tall")
             .children(1, &[4, 3])
             .delete(2)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     for _ in 0..4 {
         e.flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .children(1, &[3, 4])
                 .text(4, "short")
-                .bytes(),
+                .finish(),
         )
         .unwrap();
         assert_eq!(e.frame(4).unwrap().y, 30.);
         assert_eq!(e.frame(4).unwrap().height, 20.);
         e.flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .children(1, &[4, 3])
                 .text(4, "tall")
-                .bytes(),
+                .finish(),
         )
         .unwrap();
         assert_eq!(e.frame(3).unwrap().y, 50.);
     }
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .root(0)
             .delete(4)
             .delete(3)
             .delete(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
-    e.flush(&Batch::default().create(5, 1).root(5).bytes())
+    e.flush(&BatchBuilder::default().create(5, 1).root(5).finish())
         .unwrap();
-    e.flush(&Batch::default().viewport(123., 234.).bytes())
+    e.flush(&BatchBuilder::default().viewport(123., 234.).finish())
         .unwrap();
     assert_eq!(e.frame(5).unwrap().width, 123.);
 }
@@ -780,7 +717,7 @@ fn navigation_pages_overlap_at_the_navigation_origin() {
     control.extend([0u8; 12]);
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(320., 600.)
             .create(1, 10)
             .create(2, 11)
@@ -788,14 +725,14 @@ fn navigation_pages_overlap_at_the_navigation_origin() {
             .children(1, &[2, 3])
             .op(9, &control)
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     for _ in 0..3 {
         assert_eq!(e.frame(2).unwrap(), e.frame(3).unwrap());
         assert_eq!(e.frame(2).unwrap().x, 0.);
         assert_eq!(e.frame(2).unwrap().y, 0.);
-        e.flush(&Batch::default().viewport(600., 320.).bytes())
+        e.flush(&BatchBuilder::default().viewport(600., 320.).finish())
             .unwrap();
     }
 }
@@ -814,7 +751,7 @@ fn desktop_shell_keeps_navigation_pages_inside_its_content_viewport() {
     sidebar.extend([0u8; 12]); // no items, system theme, empty title
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(800., 600.)
             .create(1, 15)
             .create(2, 10)
@@ -826,11 +763,11 @@ fn desktop_shell_keeps_navigation_pages_inside_its_content_viewport() {
             .op(9, &control)
             .op(33, &sidebar)
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     for (padding, width, height) in [(20., 760., 560.), (40., 720., 520.), (0., 800., 600.)] {
-        e.flush(&Batch::default().padding(1, padding).bytes())
+        e.flush(&BatchBuilder::default().padding(1, padding).finish())
             .unwrap();
         let host = e.frame(2).unwrap();
         assert_eq!(
@@ -856,14 +793,14 @@ fn navigation_transition_is_validated_transactionally_without_layout() {
     control.extend([0u8; 12]);
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(320., 600.)
             .create(1, 10)
             .create(2, 11)
             .children(1, &[2])
             .op(9, &control)
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     let passes = e.layout_passes;
@@ -872,7 +809,7 @@ fn navigation_transition_is_validated_transactionally_without_layout() {
         bytes.push(kind);
         bytes.extend(duration.to_le_bytes());
         bytes.push(easing);
-        Batch::default().op(31, &bytes).bytes()
+        BatchBuilder::default().op(31, &bytes).finish()
     };
     e.flush(&transition(1, 2, 0.24, 2)).unwrap();
     assert_eq!(e.node(1).unwrap().navigation_transition, 2);
@@ -896,7 +833,8 @@ fn unchanged_nodes_share_storage_across_flushes() {
     e.flush(&initial()).unwrap();
     let unchanged = e.node(3).unwrap() as *const Node;
     for text in ["one", "two", "three", "four"] {
-        e.flush(&Batch::default().text(2, text).bytes()).unwrap();
+        e.flush(&BatchBuilder::default().text(2, text).finish())
+            .unwrap();
         assert_eq!(unchanged, e.node(3).unwrap() as *const Node);
     }
 }
@@ -906,18 +844,18 @@ fn unchanged_nodes_share_storage_across_flushes() {
 fn large_tree_text_update_timing() {
     for count in [1_000, 10_000] {
         let mut e = engine();
-        let mut batch = Batch::default();
+        let mut batch = BatchBuilder::default();
         batch.viewport(320., 600.).create(1, 1);
         for id in 2..=count {
             batch.create(id, 2).text(id, "row");
         }
         batch.children(1, &(2..=count).collect::<Vec<_>>()).root(1);
-        e.flush(&batch.bytes()).unwrap();
+        e.flush(&batch.finish()).unwrap();
         let updates: Vec<_> = (0..100)
             .map(|i| {
-                Batch::default()
+                BatchBuilder::default()
                     .text(2, if i % 2 == 0 { "tall" } else { "row" })
-                    .bytes()
+                    .finish()
             })
             .collect();
         for bytes in &updates[..4] {
@@ -946,7 +884,7 @@ fn presentation_commits_skip_layout_and_preserve_staging_generations() {
     };
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(320., 600.)
             .create(1, 1)
             .create(2, 6)
@@ -954,17 +892,17 @@ fn presentation_commits_skip_layout_and_preserve_staging_generations() {
             .create(4, 5)
             .children(1, &[2, 3, 4])
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     let before = e.frame(4).unwrap();
     let passes = e.layout_passes;
     for value in [0.25, 0.5, 0.75] {
         e.flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .op(9, &control(2, 1., ""))
                 .op(9, &control(3, value, ""))
-                .bytes(),
+                .finish(),
         )
         .unwrap();
     }
@@ -974,15 +912,20 @@ fn presentation_commits_skip_layout_and_preserve_staging_generations() {
 
     // The spare still describes its original generation. Subsequent changes
     // must catch up, including nodes introduced before the skipped batches.
-    e.flush(&Batch::default().op(9, &control(4, 0., "hint")).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(9, &control(4, 0., "hint"))
+            .finish(),
+    )
+    .unwrap();
     assert_eq!(e.layout_passes, passes + 1);
-    e.flush(&Batch::default().text(4, "tall").bytes()).unwrap();
+    e.flush(&BatchBuilder::default().text(4, "tall").finish())
+        .unwrap();
     assert_eq!(e.frame(4).unwrap().height, 40.);
     assert_eq!(e.node(3).unwrap().control.value, 0.75);
     let passes = e.layout_passes;
     assert!(e
-        .flush(&Batch::default().op(9, &control(1, 0., "")).bytes())
+        .flush(&BatchBuilder::default().op(9, &control(1, 0., "")).finish())
         .is_err());
     assert_eq!(e.layout_passes, passes);
     assert_eq!(e.frame(4).unwrap().height, 40.);
@@ -997,7 +940,7 @@ fn header_opacity_only_relayouts_when_page_inset_policy_changes() {
     control.extend([0u8; 12]);
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(320., 600.)
             .create(1, 10)
             .create(2, 11)
@@ -1006,13 +949,13 @@ fn header_opacity_only_relayouts_when_page_inset_policy_changes() {
             .children(1, &[2])
             .op(9, &control)
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     let set_opacity = |value: f32| {
         let mut payload = 2u32.to_le_bytes().to_vec();
         payload.extend(value.to_le_bytes());
-        Batch::default().op(13, &payload).bytes()
+        BatchBuilder::default().op(13, &payload).finish()
     };
     assert_eq!(e.frame(3).unwrap().height, 546.);
     e.flush(&set_opacity(0.5)).unwrap();
@@ -1047,7 +990,7 @@ fn extended_layout_payload(
 #[test]
 fn extended_layout_applies_constraints_margins_padding_and_resets() {
     let mut e = engine();
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.create(1, 1)
         .create(2, 2)
         .text(2, "content")
@@ -1065,28 +1008,28 @@ fn extended_layout_applies_constraints_margins_padding_and_resets() {
             [2., 3., 4., 5.],
         ),
     );
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     let frame = e.frame(2).unwrap();
     assert_eq!(
         (frame.x, frame.y, frame.width, frame.height),
         (10., 20., 60., 50.)
     );
     assert_eq!(e.node(2).unwrap().padding(), [2., 3., 4., 5.]);
-    let mut reset = Batch::default();
+    let mut reset = BatchBuilder::default();
     reset.op(
         16,
         &extended_layout_payload(2, [0.; 4], [-1.; 5], 0, 0, [-1.; 4]),
     );
-    e.flush(&reset.bytes()).unwrap();
+    e.flush(&reset.finish()).unwrap();
     assert_eq!(e.frame(2).unwrap().width, 200.);
     assert_eq!(e.frame(2).unwrap().y, 0.);
     for bad in [f32::NAN, f32::INFINITY, -2.] {
-        let mut invalid = Batch::default();
+        let mut invalid = BatchBuilder::default();
         invalid.op(
             16,
             &extended_layout_payload(2, [0.; 4], [bad, -1., -1., -1., -1.], 0, 0, [-1.; 4]),
         );
-        assert!(e.flush(&invalid.bytes()).is_err());
+        assert!(e.flush(&invalid.finish()).is_err());
         assert_eq!(e.frame(2).unwrap().width, 200.);
     }
     for (wrap, align, limits, padding) in [
@@ -1095,19 +1038,19 @@ fn extended_layout_applies_constraints_margins_padding_and_resets() {
         (0, 0, [100., -1., 50., -1., -1.], [-1.; 4]),
         (0, 0, [-1.; 5], [0., -1., -1., -1.]),
     ] {
-        let mut invalid = Batch::default();
+        let mut invalid = BatchBuilder::default();
         invalid.op(
             16,
             &extended_layout_payload(2, [0.; 4], limits, wrap, align, padding),
         );
-        assert!(e.flush(&invalid.bytes()).is_err());
+        assert!(e.flush(&invalid.finish()).is_err());
     }
 }
 
 #[test]
 fn extended_layout_wrap_and_basis_change_real_frames() {
     let mut e = engine();
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.create(1, 1)
         .create(2, 2)
         .create(3, 2)
@@ -1125,7 +1068,7 @@ fn extended_layout_wrap_and_basis_change_real_frames() {
             &extended_layout_payload(id, [0.; 4], [-1., -1., -1., -1., 60.], 0, 2, [-1.; 4]),
         );
     }
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     assert_eq!(e.frame(2).unwrap().width, 60.);
     assert_eq!(e.frame(3).unwrap().x, 0.);
     assert!(e.frame(3).unwrap().y > e.frame(2).unwrap().y);
@@ -1162,25 +1105,35 @@ fn visual_styles_are_transactional_and_do_not_relayout() {
     e.flush(&initial()).unwrap();
     let frame = e.frame(2).unwrap();
     let passes = e.layout_passes;
-    e.flush(&Batch::default().op(17, &visual_payload(2, 0.5)).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(17, &visual_payload(2, 0.5))
+            .finish(),
+    )
+    .unwrap();
     assert_eq!(e.frame(2).unwrap(), frame);
     assert_eq!(e.layout_passes, passes);
     assert_eq!(e.node(2).unwrap().visual.opacity, 0.5);
     for opacity in [-1., 1.01, f32::NAN, f32::INFINITY] {
         assert!(e
-            .flush(&Batch::default().op(17, &visual_payload(2, opacity)).bytes())
+            .flush(
+                &BatchBuilder::default()
+                    .op(17, &visual_payload(2, opacity))
+                    .finish()
+            )
             .is_err());
         assert_eq!(e.node(2).unwrap().visual.opacity, 0.5);
     }
     let mut invalid = visual_payload(2, 1.);
     invalid[52] = 2;
-    assert!(e.flush(&Batch::default().op(17, &invalid).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().op(17, &invalid).finish())
+        .is_err());
     for end in 0..53 {
         assert!(parse(
-            &Batch::default()
+            &BatchBuilder::default()
                 .op(17, &visual_payload(2, 1.)[..end])
-                .bytes()
+                .finish()
         )
         .is_err());
     }
@@ -1204,29 +1157,33 @@ fn typography_changes_invalidate_measurement_and_validate_wire() {
     let mut e = Engine::new(Box::new(FontMeasure));
     e.flush(&initial()).unwrap();
     let before = e.frame(2).unwrap().height;
-    e.flush(&Batch::default().op(18, &typography_payload(2, 700)).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(18, &typography_payload(2, 700))
+            .finish(),
+    )
+    .unwrap();
     assert!(e.frame(2).unwrap().height > before);
     assert_eq!(&*e.node(2).unwrap().typography.family, "Test");
     assert_eq!(e.node(2).unwrap().typography.decoration, 3);
     for weight in [0, 450, 1000] {
         assert!(e
             .flush(
-                &Batch::default()
+                &BatchBuilder::default()
                     .op(18, &typography_payload(2, weight))
-                    .bytes()
+                    .finish()
             )
             .is_err());
         assert_eq!(e.node(2).unwrap().typography.weight, 700);
     }
     let mut invalid = typography_payload(2, 400);
     invalid[21] = 4;
-    assert!(parse(&Batch::default().op(18, &invalid).bytes()).is_err());
+    assert!(parse(&BatchBuilder::default().op(18, &invalid).finish()).is_err());
     for end in 0..30 {
         assert!(parse(
-            &Batch::default()
+            &BatchBuilder::default()
                 .op(18, &typography_payload(2, 400)[..end])
-                .bytes()
+                .finish()
         )
         .is_err());
     }
@@ -1254,7 +1211,11 @@ fn platform_style_validation_precedes_presentation_commit() {
     let mut e = Engine::new(Box::new(LimitedMeasure));
     e.flush(&initial()).unwrap();
     assert!(e
-        .flush(&Batch::default().op(17, &visual_payload(2, 0.5)).bytes())
+        .flush(
+            &BatchBuilder::default()
+                .op(17, &visual_payload(2, 0.5))
+                .finish()
+        )
         .is_err());
     assert_eq!(e.node(2).unwrap().visual.opacity, 1.);
 }
@@ -1281,7 +1242,7 @@ fn behavior_payload(
 #[test]
 fn percentage_absolute_aspect_ratio_and_visibility_affect_layout_and_reset() {
     let mut e = engine();
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.create(1, 1)
         .create(2, 1)
         .create(3, 1)
@@ -1297,29 +1258,29 @@ fn percentage_absolute_aspect_ratio_and_visibility_affect_layout_and_reset() {
         19,
         &behavior_payload(2, 50., 2., 1, 0, 3, [10., 20., 0., 0.]),
     );
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     let f = e.frame(2).unwrap();
     assert_eq!((f.x, f.y, f.width, f.height), (10., 20., 100., 50.));
     assert_eq!(e.frame(3).unwrap().y, 0.);
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(19, &behavior_payload(2, 50., 2., 0, 1, 0, [0.; 4]))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.frame(3).unwrap().y, 50.); // hidden retains its layout space
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(19, &behavior_payload(2, 50., 2., 0, 2, 0, [0.; 4]))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.frame(2).unwrap().width, 0.);
     assert_eq!(e.frame(3).unwrap().y, 0.);
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(19, &behavior_payload(2, 50., 2., 0, 0, 0, [0.; 4]))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.frame(3).unwrap().y, 50.);
@@ -1330,7 +1291,9 @@ fn percentage_absolute_aspect_ratio_and_visibility_affect_layout_and_reset() {
         behavior_payload(2, 50., 2., 0, 0, 16, [0.; 4]),
         behavior_payload(2, 50., 2., 0, 0, 1, [f32::NAN; 4]),
     ] {
-        assert!(e.flush(&Batch::default().op(19, &p).bytes()).is_err());
+        assert!(e
+            .flush(&BatchBuilder::default().op(19, &p).finish())
+            .is_err());
         assert_eq!(e.frame(3).unwrap().y, 50.);
     }
 }
@@ -1357,7 +1320,7 @@ fn advanced_payload(id: u32, grid: bool, flow: u8) -> Vec<u8> {
 #[test]
 fn grid_gaps_rtl_inheritance_and_reset_change_geometry() {
     let mut e = engine();
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.create(1, 1)
         .create(2, 2)
         .create(3, 2)
@@ -1366,7 +1329,7 @@ fn grid_gaps_rtl_inheritance_and_reset_change_geometry() {
         .root(1)
         .viewport(200., 100.);
     b.op(20, &advanced_payload(1, true, 1));
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     assert_eq!(
         (e.frame(2).unwrap().x, e.frame(2).unwrap().width),
         (0., 50.)
@@ -1380,20 +1343,24 @@ fn grid_gaps_rtl_inheritance_and_reset_change_geometry() {
     rtl[24..28].copy_from_slice(&12f32.to_le_bytes());
     rtl[28..32].copy_from_slice(&4f32.to_le_bytes());
     rtl[40] = 12;
-    e.flush(&Batch::default().op(20, &rtl).bytes()).unwrap();
+    e.flush(&BatchBuilder::default().op(20, &rtl).finish())
+        .unwrap();
     assert_eq!(e.node(2).unwrap().resolved_flow, 2);
     assert_eq!(e.node(1).unwrap().padding(), [4., 0., 12., 0.]);
     assert_eq!(e.frame(2).unwrap().x, 138.);
     let mut reset = advanced_payload(1, false, 0);
     reset[8..16].copy_from_slice(&[0; 8]);
-    e.flush(&Batch::default().op(20, &reset).bytes()).unwrap();
+    e.flush(&BatchBuilder::default().op(20, &reset).finish())
+        .unwrap();
     assert_eq!(e.node(2).unwrap().resolved_flow, 1);
     assert_eq!(e.frame(2).unwrap().width, 200.);
     assert_eq!(e.frame(3).unwrap().y, 20.);
     for index in [4, 5, 6, 7, 40, 41, 54] {
         let mut bad = reset.clone();
         bad[index] = 255;
-        assert!(e.flush(&Batch::default().op(20, &bad).bytes()).is_err());
+        assert!(e
+            .flush(&BatchBuilder::default().op(20, &bad).finish())
+            .is_err());
         assert_eq!(e.frame(2).unwrap().width, 200.);
     }
 }
@@ -1416,8 +1383,12 @@ fn gradient_parser_interpolation_reset_and_atomic_rejection() {
     let mut e = engine();
     e.flush(&initial()).unwrap();
     let frame = e.frame(2).unwrap();
-    e.flush(&Batch::default().op(21, &gradient_payload(1, 1)).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(21, &gradient_payload(1, 1))
+            .finish(),
+    )
+    .unwrap();
     let g = e.node(1).unwrap().gradient.as_ref().unwrap();
     assert_eq!(g.sample(50., 0., 100., 100.), [128, 0, 128, 255]);
     assert_eq!(g.sample(0., 0., 100., 100.), [255, 0, 0, 255]);
@@ -1425,14 +1396,20 @@ fn gradient_parser_interpolation_reset_and_atomic_rejection() {
     for (index, value) in [(4, 4), (5, 1)] {
         let mut p = gradient_payload(1, 1);
         p[index] = value;
-        assert!(e.flush(&Batch::default().op(21, &p).bytes()).is_err());
+        assert!(e
+            .flush(&BatchBuilder::default().op(21, &p).finish())
+            .is_err());
         assert!(e.node(1).unwrap().gradient.is_some());
     }
     let mut p = gradient_payload(1, 1);
     p[30..34].copy_from_slice(&0f32.to_le_bytes());
-    assert!(parse(&Batch::default().op(21, &p).bytes()).is_err());
-    e.flush(&Batch::default().op(21, &gradient_payload(1, 0)).bytes())
-        .unwrap();
+    assert!(parse(&BatchBuilder::default().op(21, &p).finish()).is_err());
+    e.flush(
+        &BatchBuilder::default()
+            .op(21, &gradient_payload(1, 0))
+            .finish(),
+    )
+    .unwrap();
     assert!(e.node(1).unwrap().gradient.is_none());
 }
 
@@ -1453,20 +1430,20 @@ fn sibling_z_order_is_stable_and_skips_layout() {
         (i32::MIN, vec![2, 3]),
         (0, vec![2, 3]),
     ] {
-        e.flush(&Batch::default().op(22, &z(2, index)).bytes())
+        e.flush(&BatchBuilder::default().op(22, &z(2, index)).finish())
             .unwrap();
         assert_eq!(e.node(1).unwrap().paint_children, expected);
         assert_eq!(e.node(1).unwrap().children, vec![2, 3]);
         assert_eq!(e.frame(2).unwrap(), original);
         assert_eq!(e.layout_passes, passes);
     }
-    e.flush(&Batch::default().children(1, &[3, 2]).bytes())
+    e.flush(&BatchBuilder::default().children(1, &[3, 2]).finish())
         .unwrap();
     assert_eq!(e.node(1).unwrap().paint_children, vec![3, 2]);
     assert_eq!(e.layout_passes, passes + 1);
     let before = e.node(1).unwrap().paint_children.clone();
     assert!(e
-        .flush(&Batch::default().op(22, &z(99, 1)).bytes())
+        .flush(&BatchBuilder::default().op(22, &z(99, 1)).finish())
         .is_err());
     assert_eq!(e.node(1).unwrap().paint_children, before);
 }
@@ -1475,44 +1452,49 @@ fn sibling_z_order_is_stable_and_skips_layout() {
 fn image_presentation_updates_reset_without_measurement_and_reject_invalid_targets() {
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .create(1, 1)
             .create(2, 8)
             .children(1, &[2])
             .root(1)
             .viewport(100., 100.)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     let passes = e.layout_passes;
     for fit in [1, 2, 3, 4, 0] {
         let mut p = 2u32.to_le_bytes().to_vec();
         p.push(fit);
-        e.flush(&Batch::default().op(23, &p).bytes()).unwrap();
+        e.flush(&BatchBuilder::default().op(23, &p).finish())
+            .unwrap();
         assert_eq!(e.node(2).unwrap().image_fit, fit);
         assert_eq!(e.layout_passes, passes);
     }
     let mut tint = 2u32.to_le_bytes().to_vec();
     tint.extend([1, 10, 20, 30, 128]);
-    e.flush(&Batch::default().op(24, &tint).bytes()).unwrap();
+    e.flush(&BatchBuilder::default().op(24, &tint).finish())
+        .unwrap();
     assert_eq!(e.node(2).unwrap().image_tint, Some([10, 20, 30, 128]));
     tint[4] = 0;
-    e.flush(&Batch::default().op(24, &tint).bytes()).unwrap();
+    e.flush(&BatchBuilder::default().op(24, &tint).finish())
+        .unwrap();
     assert_eq!(e.node(2).unwrap().image_tint, None);
     assert_eq!(e.layout_passes, passes);
     tint[4] = 2;
-    assert!(e.flush(&Batch::default().op(24, &tint).bytes()).is_err());
     assert!(e
-        .flush(&Batch::default().op(23, &[2, 0, 0, 0, 5]).bytes())
+        .flush(&BatchBuilder::default().op(24, &tint).finish())
         .is_err());
     assert!(e
-        .flush(&Batch::default().op(23, &[1, 0, 0, 0, 1]).bytes())
+        .flush(&BatchBuilder::default().op(23, &[2, 0, 0, 0, 5]).finish())
+        .is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().op(23, &[1, 0, 0, 0, 1]).finish())
         .is_err());
     assert!(e
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .op(24, &[1, 0, 0, 0, 1, 255, 0, 0, 255])
-                .bytes()
+                .finish()
         )
         .is_err());
     assert_eq!(e.node(2).unwrap().image_fit, 0);
@@ -1561,26 +1543,46 @@ fn background_assets_validate_before_presentation_commit_without_reflow() {
         p.extend(data);
         p
     };
-    e.flush(&Batch::default().op(25, &payload(1, 1, b"valid")).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(25, &payload(1, 1, b"valid"))
+            .finish(),
+    )
+    .unwrap();
     assert_eq!(calls.get(), 1);
     assert_eq!(e.layout_passes, passes);
-    e.flush(&Batch::default().op(25, &payload(1, 0, b"valid")).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(25, &payload(1, 0, b"valid"))
+            .finish(),
+    )
+    .unwrap();
     assert_eq!(calls.get(), 1);
     assert_eq!(e.node(1).unwrap().background_fit, 0);
     assert!(e
-        .flush(&Batch::default().op(25, &payload(1, 1, b"bad")).bytes())
+        .flush(
+            &BatchBuilder::default()
+                .op(25, &payload(1, 1, b"bad"))
+                .finish()
+        )
         .is_err());
     assert_eq!(&*e.node(1).unwrap().background_image, b"valid");
     assert_eq!(e.node(1).unwrap().background_fit, 0);
     assert!(e
-        .flush(&Batch::default().op(25, &payload(2, 1, b"valid")).bytes())
+        .flush(
+            &BatchBuilder::default()
+                .op(25, &payload(2, 1, b"valid"))
+                .finish()
+        )
         .is_err());
     assert!(e
-        .flush(&Batch::default().op(25, &payload(1, 5, b"valid")).bytes())
+        .flush(
+            &BatchBuilder::default()
+                .op(25, &payload(1, 5, b"valid"))
+                .finish()
+        )
         .is_err());
-    e.flush(&Batch::default().op(25, &payload(1, 1, b"")).bytes())
+    e.flush(&BatchBuilder::default().op(25, &payload(1, 1, b"")).finish())
         .unwrap();
     assert!(e.node(1).unwrap().background_image.is_empty());
     assert_eq!(e.layout_passes, passes);
@@ -1600,7 +1602,8 @@ fn box_decoration_is_transactional_and_presentation_only() {
         p.extend(3f32.to_le_bytes());
         p.extend([255, 0, 0, 255, i % 3]);
     }
-    e.flush(&Batch::default().op(26, &p).bytes()).unwrap();
+    e.flush(&BatchBuilder::default().op(26, &p).finish())
+        .unwrap();
     let expected = e.node(1).unwrap().decoration;
     assert_eq!(expected.corners, Some([24., 0., 12., 4.]));
     for (offset, bytes) in [
@@ -1611,11 +1614,14 @@ fn box_decoration_is_transactional_and_presentation_only() {
     ] {
         let mut bad = p.clone();
         bad[offset..offset + bytes.len()].copy_from_slice(&bytes);
-        assert!(e.flush(&Batch::default().op(26, &bad).bytes()).is_err());
+        assert!(e
+            .flush(&BatchBuilder::default().op(26, &bad).finish())
+            .is_err());
         assert_eq!(e.node(1).unwrap().decoration, expected);
     }
     p[4..].fill(0);
-    e.flush(&Batch::default().op(26, &p).bytes()).unwrap();
+    e.flush(&BatchBuilder::default().op(26, &p).finish())
+        .unwrap();
     assert_eq!(e.node(1).unwrap().decoration, Default::default());
     assert_eq!(e.layout_passes, passes);
 }
@@ -1623,25 +1629,29 @@ fn box_decoration_is_transactional_and_presentation_only() {
 #[test]
 fn enabled_updates_are_transactional_and_skip_layout() {
     let mut e = Engine::new(Box::new(FixtureMeasure));
-    e.flush(&Batch::default().create(1, 3).root(1).bytes())
+    e.flush(&BatchBuilder::default().create(1, 3).root(1).finish())
         .unwrap();
     let passes = e.layout_passes;
     for enabled in [0, 1] {
-        e.flush(&Batch::default().op(27, &[1, 0, 0, 0, enabled]).bytes())
-            .unwrap();
+        e.flush(
+            &BatchBuilder::default()
+                .op(27, &[1, 0, 0, 0, enabled])
+                .finish(),
+        )
+        .unwrap();
         assert_eq!(e.node(1).unwrap().enabled, enabled == 1);
     }
     assert!(e
-        .flush(&Batch::default().op(27, &[1, 0, 0, 0, 2]).bytes())
+        .flush(&BatchBuilder::default().op(27, &[1, 0, 0, 0, 2]).finish())
         .is_err());
     assert!(e.node(1).unwrap().enabled);
     assert_eq!(e.layout_passes, passes);
     assert!(e
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .create(2, 2)
                 .op(27, &[2, 0, 0, 0, 0])
-                .bytes()
+                .finish()
         )
         .is_err());
     assert!(e.node(2).is_none());
@@ -1651,11 +1661,11 @@ fn enabled_updates_are_transactional_and_skip_layout() {
 fn rich_text_runs_validate_text_and_invalidate_measurement() {
     let mut e = Engine::new(Box::new(FixtureMeasure));
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .create(1, 2)
             .text(1, "Ž 🙂")
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     let passes = e.layout_passes;
@@ -1669,21 +1679,29 @@ fn rich_text_runs_validate_text_and_invalidate_measurement() {
     p.extend(400u16.to_le_bytes());
     p.extend([0, 0]);
     p.extend(0u32.to_le_bytes());
-    e.flush(&Batch::default().op(28, &p).bytes()).unwrap();
+    e.flush(&BatchBuilder::default().op(28, &p).finish())
+        .unwrap();
     assert!(e.layout_passes > passes);
     let n = e.node(1).unwrap();
     assert_eq!(n.run_style(&n.text_runs[0]).style.font_size, 30.);
     assert!(e
-        .flush(&Batch::default().text(1, "different").bytes())
+        .flush(&BatchBuilder::default().text(1, "different").finish())
         .is_err());
     assert_eq!(&*e.node(1).unwrap().text, "Ž 🙂");
     let mut bad = p.clone();
     bad[12 + "Ž 🙂".len()] = 255;
-    assert!(e.flush(&Batch::default().op(28, &bad).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().op(28, &bad).finish())
+        .is_err());
     let mut clear = 1u32.to_le_bytes().to_vec();
     clear.extend(0u32.to_le_bytes());
-    e.flush(&Batch::default().op(28, &clear).text(1, "plain").bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(28, &clear)
+            .text(1, "plain")
+            .finish(),
+    )
+    .unwrap();
     assert!(e.node(1).unwrap().text_runs.is_empty());
 }
 
@@ -1712,24 +1730,31 @@ fn font_assets_and_axes_validate_invalidate_and_reset_transactionally() {
     axis.extend(b"wdth");
     axis.extend(150f32.to_le_bytes());
     let passes = e.layout_passes;
-    e.flush(&Batch::default().op(29, &axis).bytes()).unwrap();
+    e.flush(&BatchBuilder::default().op(29, &axis).finish())
+        .unwrap();
     assert!(e.layout_passes > passes);
     assert_eq!(&*e.node(2).unwrap().font_axes, &[(*b"wdth", 150.)]);
     for value in [f32::NAN, f32::INFINITY] {
         axis[9..13].copy_from_slice(&value.to_le_bytes());
-        assert!(e.flush(&Batch::default().op(29, &axis).bytes()).is_err());
+        assert!(e
+            .flush(&BatchBuilder::default().op(29, &axis).finish())
+            .is_err());
         assert_eq!(e.node(2).unwrap().font_axes[0].1, 150.);
     }
     axis[9..13].copy_from_slice(&150f32.to_le_bytes());
     axis[4] = 2;
     axis.extend_from_within(5..13);
-    assert!(e.flush(&Batch::default().op(29, &axis).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().op(29, &axis).finish())
+        .is_err());
     let mut asset = 2u32.to_le_bytes().to_vec();
     asset.extend(13u32.to_le_bytes());
     asset.extend(b"DotNativeTest");
     asset.extend((data.len() as u32).to_le_bytes());
     asset.extend(data);
-    assert!(e.flush(&Batch::default().op(30, &asset).bytes()).is_err()); // wrong style family
+    assert!(e
+        .flush(&BatchBuilder::default().op(30, &asset).finish())
+        .is_err()); // wrong style family
     assert!(e.node(2).unwrap().font_asset.is_none());
     let mut typography = typography_payload(2, 400);
     typography.truncate(22);
@@ -1738,22 +1763,22 @@ fn font_assets_and_axes_validate_invalidate_and_reset_transactionally() {
     let mut family_user = typography.clone();
     family_user[..4].copy_from_slice(&3u32.to_le_bytes());
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(18, &typography)
             .op(18, &family_user)
             .op(30, &asset)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert!(e.node(2).unwrap().font_asset.is_some());
     assert!(e.node(3).unwrap().font_revision > 0); // other family users must remeasure too
     assert_eq!(e.node(1).unwrap().font_revision, 0); // unrelated nodes keep their cache
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .create(4, 2)
             .text(4, "new font user")
             .children(1, &[2, 3, 4])
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(
@@ -1763,10 +1788,10 @@ fn font_assets_and_axes_validate_invalidate_and_reset_transactionally() {
     let mut reset = 2u32.to_le_bytes().to_vec();
     reset.extend([0; 8]);
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(30, &reset)
             .op(29, &[2, 0, 0, 0, 0])
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert!(e.node(2).unwrap().font_asset.is_none());
@@ -1848,14 +1873,14 @@ fn bottom_navigation_validates_wire_and_rolls_back_invalid_updates() {
     let mut e = engine();
     let good = payload(0, 2, 0);
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(200., 300.)
             .create(1, 1)
             .create(2, 14)
             .op(32, &good)
             .children(1, &[2])
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(
@@ -1868,23 +1893,29 @@ fn bottom_navigation_validates_wire_and_rolls_back_invalid_updates() {
         payload(0, 2, 5),
         good[..good.len() - 1].to_vec(),
     ] {
-        assert!(e.flush(&Batch::default().op(32, &bad).bytes()).is_err());
+        assert!(e
+            .flush(&BatchBuilder::default().op(32, &bad).finish())
+            .is_err());
         assert_eq!(e.node(2).unwrap().bottom_navigation.selected, 0);
     }
-    e.flush(&Batch::default().op(32, &payload(1, 2, 0)).bytes())
+    e.flush(&BatchBuilder::default().op(32, &payload(1, 2, 0)).finish())
         .unwrap();
     assert_eq!(e.node(2).unwrap().bottom_navigation.selected, 1);
-    e.flush(&Batch::default().op(27, &[2, 0, 0, 0, 0]).bytes())
+    e.flush(&BatchBuilder::default().op(27, &[2, 0, 0, 0, 0]).finish())
         .unwrap();
     assert!(!e.node(2).unwrap().enabled);
-    e.flush(&Batch::default().op(27, &[2, 0, 0, 0, 1]).bytes())
+    e.flush(&BatchBuilder::default().op(27, &[2, 0, 0, 0, 1]).finish())
         .unwrap();
     assert!(e.node(2).unwrap().enabled);
-    assert!(e.flush(&Batch::default().create(3, 14).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().create(3, 14).finish())
+        .is_err());
     assert!(e.node(3).is_none());
     let mut wrong = payload(0, 2, 0);
     wrong[..4].copy_from_slice(&1u32.to_le_bytes());
-    assert!(e.flush(&Batch::default().op(32, &wrong).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().op(32, &wrong).finish())
+        .is_err());
 }
 
 #[test]
@@ -1905,13 +1936,13 @@ fn bottom_safe_area_is_reserved_once_and_owned_by_native_tabs() {
     }
     let mut e = Engine::new(Box::new(InsetMeasure));
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(402., 812.)
             .create(1, 1)
             .create(3, 1)
             .children(1, &[3])
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.frame(1).unwrap().height, 778.);
@@ -1924,15 +1955,15 @@ fn bottom_safe_area_is_reserved_once_and_owned_by_native_tabs() {
     tabs.extend(1u32.to_le_bytes());
     tabs.push(b'B');
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .create(4, 14)
             .op(32, &tabs)
             .children(3, &[4])
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.frame(1).unwrap().height, 812.);
-    e.flush(&Batch::default().children(3, &[]).delete(4).bytes())
+    e.flush(&BatchBuilder::default().children(3, &[]).delete(4).finish())
         .unwrap();
     assert_eq!(e.frame(1).unwrap().height, 778.);
 }
@@ -1953,14 +1984,14 @@ fn desktop_sidebar_validates_configuration_and_rolls_back() {
         p
     }
     let mut e = engine();
-    let initial = Batch::default()
+    let initial = BatchBuilder::default()
         .viewport(800., 600.)
         .create(1, 15)
         .create(2, 1)
         .children(1, &[2])
         .op(33, &sidebar(0, 260.))
         .root(1)
-        .bytes();
+        .finish();
     e.flush(&initial).unwrap();
     let mut invalid_theme = sidebar(0, 260.);
     invalid_theme[20..24].copy_from_slice(&3u32.to_le_bytes());
@@ -1971,30 +2002,32 @@ fn desktop_sidebar_validates_configuration_and_rolls_back() {
         sidebar(0, f32::NAN),
         sidebar(0, 179.),
     ] {
-        assert!(e.flush(&Batch::default().op(33, &packet).bytes()).is_err());
+        assert!(e
+            .flush(&BatchBuilder::default().op(33, &packet).finish())
+            .is_err());
         assert_eq!(e.node(1).unwrap().desktop_navigation.width, 260.);
         assert_eq!(e.node(1).unwrap().desktop_navigation.selected, 0);
     }
     assert!(e
-        .flush(&Batch::default().children(1, &[]).delete(2).bytes())
+        .flush(&BatchBuilder::default().children(1, &[]).delete(2).finish())
         .is_err());
     assert!(e.node(2).is_some());
     assert!(e
-        .flush(&Batch::default().op(33, &sidebar(-1, 300.)).bytes())
+        .flush(&BatchBuilder::default().op(33, &sidebar(-1, 300.)).finish())
         .is_ok());
 }
 
 #[test]
 fn text_input_validates_resets_and_rolls_back() {
     let mut engine = Engine::new(Box::new(FixtureMeasure));
-    let mut mount = Batch::default();
+    let mut mount = BatchBuilder::default();
     mount.create(1, 1).create(2, 5).children(1, &[2]).root(1);
     mount.op(34, &[2, 0, 0, 0, 1, 2, 0, 4, 4]);
-    engine.flush(&mount.bytes()).unwrap();
+    engine.flush(&mount.finish()).unwrap();
     assert_eq!(engine.node(2).unwrap().text_input.keyboard, 1);
     let tinted = [2, 0, 0, 0, 0, 0, 0, 0, 4, 197, 192, 204, 255];
     engine
-        .flush(&Batch::default().op(34, &tinted).bytes())
+        .flush(&BatchBuilder::default().op(34, &tinted).finish())
         .unwrap();
     assert_eq!(
         engine.node(2).unwrap().text_input.placeholder_color,
@@ -2002,7 +2035,7 @@ fn text_input_validates_resets_and_rolls_back() {
     );
     for length in 10..13 {
         assert!(engine
-            .flush(&Batch::default().op(34, &tinted[..length]).bytes())
+            .flush(&BatchBuilder::default().op(34, &tinted[..length]).finish())
             .is_err());
         assert_eq!(
             engine.node(2).unwrap().text_input.placeholder_color,
@@ -2011,7 +2044,7 @@ fn text_input_validates_resets_and_rolls_back() {
     }
     let reset = [2, 0, 0, 0, 0, 0, 0, 0, 4];
     engine
-        .flush(&Batch::default().op(34, &reset).bytes())
+        .flush(&BatchBuilder::default().op(34, &reset).finish())
         .unwrap();
     assert_eq!(
         engine.node(2).unwrap().text_input,
@@ -2020,70 +2053,70 @@ fn text_input_validates_resets_and_rolls_back() {
     for (offset, value) in [(4, 6), (5, 6), (6, 4), (7, 6), (8, 8), (8, 3)] {
         let mut invalid = reset;
         invalid[offset] = value;
-        let mut batch = Batch::default();
+        let mut batch = BatchBuilder::default();
         batch.text(2, "must roll back").op(34, &invalid);
-        assert!(engine.flush(&batch.bytes()).is_err());
+        assert!(engine.flush(&batch.finish()).is_err());
         assert_eq!(&*engine.node(2).unwrap().text, "");
     }
     assert!(engine
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .op(34, &[1, 0, 0, 0, 0, 0, 0, 0, 4])
-                .bytes()
+                .finish()
         )
         .is_err());
     assert!(engine
-        .flush(&Batch::default().op(34, &reset[..8]).bytes())
+        .flush(&BatchBuilder::default().op(34, &reset[..8]).finish())
         .is_err());
     // In-place changes would leave an existing UITextField paired with UITextView properties.
     assert!(engine
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .op(34, &[2, 0, 0, 0, 0, 0, 0, 0, 6])
-                .bytes()
+                .finish()
         )
         .is_err());
-    let mut multiline = Batch::default();
+    let mut multiline = BatchBuilder::default();
     multiline
         .create(3, 5)
         .op(34, &[3, 0, 0, 0, 0, 4, 0, 0, 6])
         .children(1, &[3])
         .delete(2);
-    engine.flush(&multiline.bytes()).unwrap();
+    engine.flush(&multiline.finish()).unwrap();
     assert!(engine.node(3).unwrap().text_input.multiline());
 }
 
 #[test]
 fn scroll_requests_validate_atomically_without_layout() {
     let mut engine = Engine::new(Box::new(FixtureMeasure));
-    let mut mount = Batch::default();
+    let mut mount = BatchBuilder::default();
     mount.create(1, 4).create(2, 1).children(1, &[2]).root(1);
-    engine.flush(&mount.bytes()).unwrap();
+    engine.flush(&mount.finish()).unwrap();
     let mut request = 1u32.to_le_bytes().to_vec();
     request.extend(3u32.to_le_bytes());
     request.extend(120f32.to_le_bytes());
     request.push(1);
     engine
-        .flush(&Batch::default().op(35, &request).bytes())
+        .flush(&BatchBuilder::default().op(35, &request).finish())
         .unwrap();
     assert_eq!(engine.node(1).unwrap().scroll_position, (3, 120., true));
     let mut invalid = request.clone();
     invalid[12] = 2;
     assert!(engine
-        .flush(&Batch::default().op(35, &invalid).bytes())
+        .flush(&BatchBuilder::default().op(35, &invalid).finish())
         .is_err());
     invalid = request.clone();
     invalid[8..12].copy_from_slice(&f32::NAN.to_le_bytes());
     assert!(engine
-        .flush(&Batch::default().op(35, &invalid).bytes())
+        .flush(&BatchBuilder::default().op(35, &invalid).finish())
         .is_err());
     invalid = request.clone();
     invalid[..4].copy_from_slice(&2u32.to_le_bytes());
     assert!(engine
-        .flush(&Batch::default().op(35, &invalid).bytes())
+        .flush(&BatchBuilder::default().op(35, &invalid).finish())
         .is_err());
     assert!(engine
-        .flush(&Batch::default().op(35, &request[..12]).bytes())
+        .flush(&BatchBuilder::default().op(35, &request[..12]).finish())
         .is_err());
     assert_eq!(engine.node(1).unwrap().scroll_position, (3, 120., true));
 }
@@ -2107,7 +2140,7 @@ fn measured_layout_tracks_content_width_revision_and_failed_batches() {
     e.flush(&initial()).unwrap();
     let observe = |revision: u32| [2u32.to_le_bytes(), revision.to_le_bytes()].concat();
     let passes = e.layout_passes;
-    e.flush(&Batch::default().op(36, &observe(7)).bytes())
+    e.flush(&BatchBuilder::default().op(36, &observe(7)).finish())
         .unwrap();
     assert_eq!(e.layout_passes, passes);
     e.report_layouts().unwrap();
@@ -2117,23 +2150,29 @@ fn measured_layout_tracks_content_width_revision_and_failed_batches() {
     assert_eq!(std::str::from_utf8(&event[16..]).unwrap(), "7:180");
     e.report_layouts().unwrap();
     assert!(poll().is_empty());
-    e.flush(&Batch::default().text(2, "tall").bytes()).unwrap();
+    e.flush(&BatchBuilder::default().text(2, "tall").finish())
+        .unwrap();
     e.report_layouts().unwrap();
     assert_eq!(f32::from_le_bytes(poll()[8..12].try_into().unwrap()), 40.);
-    e.flush(&Batch::default().viewport(100., 300.).bytes())
+    e.flush(&BatchBuilder::default().viewport(100., 300.).finish())
         .unwrap();
     e.report_layouts().unwrap();
     assert_eq!(std::str::from_utf8(&poll()[16..]).unwrap(), "7:80");
     assert!(e
-        .flush(&Batch::default().op(36, &observe(8)).delete(99).bytes())
+        .flush(
+            &BatchBuilder::default()
+                .op(36, &observe(8))
+                .delete(99)
+                .finish()
+        )
         .is_err());
     e.report_layouts().unwrap();
     assert!(poll().is_empty());
-    e.flush(&Batch::default().op(36, &observe(8)).bytes())
+    e.flush(&BatchBuilder::default().op(36, &observe(8)).finish())
         .unwrap();
     e.report_layouts().unwrap();
     assert_eq!(std::str::from_utf8(&poll()[16..]).unwrap(), "8:80");
-    e.flush(&Batch::default().op(36, &observe(0)).bytes())
+    e.flush(&BatchBuilder::default().op(36, &observe(0)).finish())
         .unwrap();
     e.report_layouts().unwrap();
     assert!(poll().is_empty());
@@ -2142,55 +2181,57 @@ fn measured_layout_tracks_content_width_revision_and_failed_batches() {
 #[test]
 fn native_collection_backend_is_validated_and_cannot_change_in_place() {
     let mut e = engine();
-    let frame = Batch::default()
+    let frame = BatchBuilder::default()
         .viewport(300., 400.)
         .create(1, 4)
         .create(2, 1)
         .children(1, &[2])
         .root(1)
         .op(37, &1u32.to_le_bytes())
-        .bytes();
+        .finish();
     e.flush(&frame).unwrap();
     assert!(e.node(1).unwrap().virtual_list);
     let passes = e.layout_passes;
-    e.flush(&Batch::default().op(37, &1u32.to_le_bytes()).bytes())
+    e.flush(&BatchBuilder::default().op(37, &1u32.to_le_bytes()).finish())
         .unwrap();
     assert_eq!(passes, e.layout_passes);
     assert!(e
-        .flush(&Batch::default().op(37, &2u32.to_le_bytes()).bytes())
+        .flush(&BatchBuilder::default().op(37, &2u32.to_le_bytes()).finish())
         .is_err());
     assert!(!e.node(2).unwrap().virtual_list);
-    assert!(e.flush(&Batch::default().children(1, &[]).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().children(1, &[]).finish())
+        .is_err());
     assert_eq!(e.node(1).unwrap().children, vec![2]);
     let mut plain = engine();
     plain
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .create(1, 4)
                 .create(2, 1)
                 .children(1, &[2])
                 .root(1)
-                .bytes(),
+                .finish(),
         )
         .unwrap();
     assert!(plain
-        .flush(&Batch::default().op(37, &1u32.to_le_bytes()).bytes())
+        .flush(&BatchBuilder::default().op(37, &1u32.to_le_bytes()).finish())
         .is_err());
     assert!(!plain.node(1).unwrap().virtual_list);
-    let invalid = Batch::default()
+    let invalid = BatchBuilder::default()
         .create(1, 4)
         .create(2, 2)
         .children(1, &[2])
         .root(1)
         .op(37, &1u32.to_le_bytes())
-        .bytes();
+        .finish();
     assert!(engine().flush(&invalid).is_err());
 }
 
 #[test]
 fn row_recycling_requires_complete_compatible_inactive_subtrees() {
     let mut e = engine();
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.create(1, 4)
         .create(2, 1)
         .create(10, 1)
@@ -2201,9 +2242,9 @@ fn row_recycling_requires_complete_compatible_inactive_subtrees() {
         .root(1)
         .viewport(400., 400.);
     b.op(37, &1u32.to_le_bytes());
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     let previous = e.presentation_nodes();
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.create(20, 1)
         .create(21, 3)
         .children(20, &[21])
@@ -2211,7 +2252,7 @@ fn row_recycling_requires_complete_compatible_inactive_subtrees() {
         .children(10, &[])
         .delete(11)
         .delete(10);
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     let plan = crate::platform::row_recycling::plan(&previous, &e);
     assert_eq!(plan, vec![(10, 20), (11, 21)]);
     crate::events::emit(11, 7, 1., String::new());
@@ -2239,27 +2280,27 @@ fn platform_view_type_is_stored_and_rejected() {
     let mut session = engine();
     session
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .viewport(200., 100.)
                 .create(1, 16)
                 .view_type(1, "webview")
                 .root(1)
-                .bytes(),
+                .finish(),
         )
         .unwrap();
     assert_eq!(&*session.node(1).unwrap().platform_view, "webview");
     let mut fresh = engine();
     fresh.flush(&initial()).unwrap();
     assert!(fresh
-        .flush(&Batch::default().view_type(2, "webview").bytes())
+        .flush(&BatchBuilder::default().view_type(2, "webview").finish())
         .is_err());
     assert_eq!(&*fresh.node(2).unwrap().text, "é\0🙂");
     assert!(parse(
-        &Batch::default()
+        &BatchBuilder::default()
             .create(1, 16)
             .view_type(1, "no spaces")
             .root(1)
-            .bytes()
+            .finish()
     )
     .is_err());
 }
@@ -2278,23 +2319,23 @@ fn protocol_versions_are_accepted_in_range_and_rejected_clearly() {
     );
     let range = format!("accepts {MIN_PROTOCOL_VERSION}..={PROTOCOL_VERSION}");
     assert!(VERSION_TOO_NEW.contains(&range) && VERSION_TOO_OLD.contains(&range));
-    let mut batch = Batch::default();
+    let mut batch = BatchBuilder::default();
     batch.viewport(100., 100.).create(1, 1).root(1);
     for version in MIN_PROTOCOL_VERSION..=PROTOCOL_VERSION {
-        assert!(parse(&batch.bytes_with_version(version)).is_ok());
+        assert!(parse(&batch.finish_with_version(version)).is_ok());
     }
-    match parse(&batch.bytes_with_version(PROTOCOL_VERSION + 1)) {
+    match parse(&batch.finish_with_version(PROTOCOL_VERSION + 1)) {
         Err(Error::Wire(message)) => assert_eq!(message, VERSION_TOO_NEW),
         other => panic!("expected version error, got {other:?}"),
     }
-    match parse(&batch.bytes_with_version(MIN_PROTOCOL_VERSION - 1)) {
+    match parse(&batch.finish_with_version(MIN_PROTOCOL_VERSION - 1)) {
         Err(Error::Wire(message)) => assert_eq!(message, VERSION_TOO_OLD),
         other => panic!("expected version error, got {other:?}"),
     }
-    let mut bad_magic = batch.bytes();
+    let mut bad_magic = batch.finish();
     bad_magic[0] = b'X';
     assert!(parse(&bad_magic).is_err());
-    let mut bad_header = batch.bytes();
+    let mut bad_header = batch.finish();
     bad_header[6] = 20;
     assert!(parse(&bad_header).is_err());
 }
@@ -2378,7 +2419,7 @@ fn gestures_refresh_and_swipe_actions_commit_atomically() {
     let mut e = engine();
     e.flush(&initial()).unwrap();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .create(4, 4)
             .create(5, 1)
             .children(4, &[5])
@@ -2386,7 +2427,7 @@ fn gestures_refresh_and_swipe_actions_commit_atomically() {
             .op(60, &gestures(2, 1 | 4 | 32, 3))
             .op(61, &refresh(4, 1, 0, 0))
             .op(62, &swipe(1, &["Delete"]))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     let g = e.node(2).unwrap().gestures;
@@ -2400,38 +2441,42 @@ fn gestures_refresh_and_swipe_actions_commit_atomically() {
         "Delete"
     );
     // Gesture and refresh changes are presentation-only.
-    e.flush(&Batch::default().op(61, &refresh(4, 1, 1, 1)).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(61, &refresh(4, 1, 1, 1))
+            .finish(),
+    )
+    .unwrap();
     assert!(e.node(4).unwrap().refresh.refreshing);
     // Rejections leave every earlier command of the batch unapplied.
     for bad in [
-        Batch::default()
+        BatchBuilder::default()
             .op(60, &gestures(2, 0, 0))
             .op(61, &refresh(2, 1, 0, 2))
-            .bytes(),
-        Batch::default()
+            .finish(),
+        BatchBuilder::default()
             .op(60, &gestures(2, 0, 0))
             .op(62, &swipe(4, &["Delete"]))
-            .bytes(),
-        Batch::default()
+            .finish(),
+        BatchBuilder::default()
             .op(60, &gestures(2, 0, 0))
             .op(60, &gestures(99, 1, 0))
-            .bytes(),
-        Batch::default()
+            .finish(),
+        BatchBuilder::default()
             .op(60, &gestures(2, 0, 0))
             .op(62, &swipe(1, &["a", "b", "c", "d"]))
-            .bytes(),
+            .finish(),
     ] {
         assert!(e.flush(&bad).is_err());
         assert_eq!(e.node(2).unwrap().gestures.mask, 37);
     }
     // Reset to defaults.
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(60, &gestures(2, 0, 0))
             .op(61, &refresh(4, 0, 0, 2))
             .op(62, &swipe(1, &[]))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.node(2).unwrap().gestures.mask, 0);
@@ -2457,7 +2502,7 @@ fn alignment_layout(id: u32, main: u8, cross: u8) -> Vec<u8> {
 #[test]
 fn application_rtl_mirrors_flex_rows_edges_and_insets() {
     let mut e = engine();
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.viewport(200., 100.)
         .create(1, 1)
         .create(2, 2)
@@ -2465,17 +2510,25 @@ fn application_rtl_mirrors_flex_rows_edges_and_insets() {
         .children(1, &[2, 3])
         .root(1)
         .op(8, &layout_payload(1, 200., 100., 1));
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     assert_eq!((e.frame(2).unwrap().x, e.frame(3).unwrap().x), (0., 40.));
-    e.flush(&Batch::default().op(75, &direction_payload(0, 2)).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(75, &direction_payload(0, 2))
+            .finish(),
+    )
+    .unwrap();
     assert_eq!(e.base_direction(), 2);
     assert!(e.node(2).unwrap().is_rtl());
     // Row main axis starts at the right edge.
     assert_eq!((e.frame(2).unwrap().x, e.frame(3).unwrap().x), (160., 120.));
     // Justify end now packs at the physical left.
-    e.flush(&Batch::default().op(8, &alignment_layout(1, 2, 0)).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(8, &alignment_layout(1, 2, 0))
+            .finish(),
+    )
+    .unwrap();
     assert_eq!((e.frame(2).unwrap().x, e.frame(3).unwrap().x), (40., 0.));
     // Logical inline padding: start maps to the physical right in RTL.
     let mut adv = vec![0; 56];
@@ -2487,25 +2540,37 @@ fn application_rtl_mirrors_flex_rows_edges_and_insets() {
     adv[44..46].copy_from_slice(&1u16.to_le_bytes());
     adv[48..50].copy_from_slice(&1u16.to_le_bytes());
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(8, &alignment_layout(1, 0, 0))
             .op(20, &adv)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.node(1).unwrap().padding()[2], 10.);
     assert_eq!(e.frame(2).unwrap().x, 150.);
     // Per-node override back to LTR wins over the application direction.
-    e.flush(&Batch::default().op(75, &direction_payload(1, 1)).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(75, &direction_payload(1, 1))
+            .finish(),
+    )
+    .unwrap();
     assert!(!e.node(2).unwrap().is_rtl());
     assert_eq!(e.frame(2).unwrap().x, 10.);
     // Inherit again, then reset the base direction.
-    e.flush(&Batch::default().op(75, &direction_payload(1, 0)).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(75, &direction_payload(1, 0))
+            .finish(),
+    )
+    .unwrap();
     assert!(e.node(2).unwrap().is_rtl());
-    e.flush(&Batch::default().op(75, &direction_payload(0, 0)).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(75, &direction_payload(0, 0))
+            .finish(),
+    )
+    .unwrap();
     assert_eq!(e.base_direction(), 1);
     // Logical start padding follows the direction back to the physical left.
     assert_eq!(e.frame(2).unwrap().x, 10.);
@@ -2514,49 +2579,51 @@ fn application_rtl_mirrors_flex_rows_edges_and_insets() {
 #[test]
 fn layout_direction_and_mirroring_reject_malformed_payloads_transactionally() {
     let mut e = engine();
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.viewport(100., 100.)
         .create(1, 1)
         .create(2, 8)
         .create(3, 2)
         .children(1, &[2, 3])
         .root(1);
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     let mirror = |id: u32, v: u8| {
         let mut p = id.to_le_bytes().to_vec();
         p.push(v);
         p
     };
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(76, &mirror(2, 1))
             .op(75, &direction_payload(0, 2))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert!(e.node(2).unwrap().mirrored());
     assert!(!e.node(3).unwrap().mirrored());
     for bad in [
-        Batch::default().op(75, &direction_payload(0, 3)).bytes(),
-        Batch::default().op(75, &[0, 0, 0, 0]).bytes(),
-        Batch::default().op(75, &[0, 0, 0, 0, 1, 0]).bytes(),
-        Batch::default().op(76, &mirror(2, 2)).bytes(),
-        Batch::default().op(76, &mirror(0, 1)).bytes(),
+        BatchBuilder::default()
+            .op(75, &direction_payload(0, 3))
+            .finish(),
+        BatchBuilder::default().op(75, &[0, 0, 0, 0]).finish(),
+        BatchBuilder::default().op(75, &[0, 0, 0, 0, 1, 0]).finish(),
+        BatchBuilder::default().op(76, &mirror(2, 2)).finish(),
+        BatchBuilder::default().op(76, &mirror(0, 1)).finish(),
         // Text cannot be mirrored; the whole batch, including the reset, is rejected.
-        Batch::default()
+        BatchBuilder::default()
             .op(75, &direction_payload(0, 1))
             .op(76, &mirror(3, 1))
-            .bytes(),
-        Batch::default()
+            .finish(),
+        BatchBuilder::default()
             .op(75, &direction_payload(0, 1))
             .op(75, &direction_payload(99, 2))
-            .bytes(),
+            .finish(),
     ] {
         assert!(e.flush(&bad).is_err());
         assert_eq!(e.base_direction(), 2);
         assert!(e.node(2).unwrap().mirrored());
     }
-    e.flush(&Batch::default().op(76, &mirror(2, 0)).bytes())
+    e.flush(&BatchBuilder::default().op(76, &mirror(2, 0)).finish())
         .unwrap();
     assert!(!e.node(2).unwrap().mirrored());
 }

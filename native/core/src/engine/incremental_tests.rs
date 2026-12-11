@@ -1,6 +1,7 @@
 //! Incremental flushes must produce exactly what a from-scratch build produces.
-use super::perf::{fixture, Batch, CountingMeasure};
+use super::perf::{fixture, CountingMeasure};
 use super::*;
+use crate::testing::BatchBuilder;
 use std::{cell::Cell, collections::BTreeMap, rc::Rc};
 
 fn engine() -> Engine {
@@ -26,7 +27,7 @@ impl Mirror {
             .chain(leaves.iter().map(|id| (*id, false)))
             .collect();
         all.sort();
-        let mut b = Batch::default();
+        let mut b = BatchBuilder::default();
         b.viewport(300., 2000.);
         for (id, container) in &all {
             b.create(*id, if *container { 1 } else { 2 });
@@ -42,7 +43,7 @@ impl Mirror {
         }
         b.root(1);
         let mut e = engine();
-        e.flush(&b.bytes()).unwrap();
+        e.flush(&b.finish()).unwrap();
         e
     }
 }
@@ -67,7 +68,7 @@ fn assert_same(actual: &Engine, expected: &Engine) {
 fn incremental_mutations_match_a_from_scratch_build() {
     let mut e = engine();
     let mut m = Mirror::default();
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.viewport(300., 2000.)
         .create(1, 1)
         .create(2, 1)
@@ -88,7 +89,7 @@ fn incremental_mutations_match_a_from_scratch_build() {
         m.children.insert(parent, rows);
     }
     b.children(1, &[2, 3]).root(1);
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     assert_same(&e, &m.rebuild());
 
     // Deterministic pseudo-random edits across many generations so both
@@ -101,7 +102,7 @@ fn incremental_mutations_match_a_from_scratch_build() {
         seed % n
     };
     for step in 0..300 {
-        let mut b = Batch::default();
+        let mut b = BatchBuilder::default();
         let containers = [2u32, 3];
         let from = containers[random(2) as usize];
         let to = containers[random(2) as usize];
@@ -157,7 +158,7 @@ fn incremental_mutations_match_a_from_scratch_build() {
                 b.children(from, list);
             }
         }
-        e.flush(&b.bytes()).unwrap();
+        e.flush(&b.finish()).unwrap();
         if step % 10 == 0 {
             assert_same(&e, &m.rebuild());
         }
@@ -169,7 +170,7 @@ fn incremental_mutations_match_a_from_scratch_build() {
 fn structural_errors_are_detected_incrementally_and_roll_back() {
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(100., 100.)
             .create(1, 1)
             .create(2, 1)
@@ -179,41 +180,47 @@ fn structural_errors_are_detected_incrementally_and_roll_back() {
             .children(2, &[3])
             .children(1, &[2])
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     // Cycle through a moved subtree.
     assert!(e
-        .flush(&Batch::default().children(3, &[4, 2]).bytes())
+        .flush(&BatchBuilder::default().children(3, &[4, 2]).finish())
         .is_err());
     // Detached node left behind.
-    assert!(e.flush(&Batch::default().children(3, &[]).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().children(3, &[]).finish())
+        .is_err());
     // Created but never attached.
-    assert!(e.flush(&Batch::default().create(5, 2).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().create(5, 2).finish())
+        .is_err());
     // Same child listed twice by one parent.
     assert!(e
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .create(6, 2)
                 .children(3, &[4, 6, 6])
-                .bytes()
+                .finish()
         )
         .is_err());
     // Deleting an attached leaf.
-    assert!(e.flush(&Batch::default().delete(4).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().delete(4).finish())
+        .is_err());
     assert_eq!(e.parent(4), Some(3));
     assert_eq!(e.node(3).unwrap().children, [4]);
     // Valid transient double-parenting: list first, unlist second.
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .children(2, &[3, 4])
             .children(3, &[])
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.parent(4), Some(2));
     // Depth limit applies to subtrees moved below a deep chain.
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     let mut chain = vec![];
     for id in 100..100 + MAX_DEPTH as u32 {
         b.create(id, 1);
@@ -223,14 +230,14 @@ fn structural_errors_are_detected_incrementally_and_roll_back() {
         b.children(pair[0], &[pair[1]]);
     }
     b.children(1, &[2, 100]);
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     let deepest = *chain.last().unwrap();
     assert!(e
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .children(2, &[4])
                 .children(deepest, &[3])
-                .bytes()
+                .finish()
         )
         .is_err());
     assert_eq!(e.parent(3), Some(2));
@@ -240,15 +247,15 @@ fn structural_errors_are_detected_incrementally_and_roll_back() {
 fn errors_carry_command_and_node_context() {
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(100., 100.)
             .create(1, 1)
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert!(e
-        .flush(&Batch::default().create(2, 2).text(77, "x").bytes())
+        .flush(&BatchBuilder::default().create(2, 2).text(77, "x").finish())
         .is_err());
     let context = crate::diagnostics::context();
     assert_eq!(context.command_index, Some(1));
@@ -256,7 +263,9 @@ fn errors_carry_command_and_node_context() {
     assert!(context.command.as_deref().unwrap().starts_with("Text(77"));
     assert!(context.to_string().contains("command #1 Text(77"));
     // Validation after the command loop names the node but no command.
-    assert!(e.flush(&Batch::default().create(3, 2).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().create(3, 2).finish())
+        .is_err());
     let context = crate::diagnostics::context();
     assert_eq!(context.command_index, None);
     assert_eq!(context.node, Some(3));
@@ -279,42 +288,43 @@ fn panic_hook_is_idempotent_and_records_location() {
 fn both_layout_generations_share_native_text_sizes() {
     let calls = Rc::new(Cell::new(0));
     let mut e = Engine::new(Box::new(CountingMeasure(calls.clone())));
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.viewport(300., 2000.)
         .create(1, 1)
         .create(2, 2)
         .text(2, "first")
         .children(1, &[2])
         .root(1);
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     let per_text = calls.get();
     assert!(per_text > 0);
     // Each flush lays out the other generation, which has not seen the
     // previous flush's node either; only the new node reaches the platform.
     for (id, children) in [(3, vec![2, 3]), (4, vec![2, 3, 4]), (5, vec![2, 3, 4, 5])] {
         let before = calls.get();
-        let mut b = Batch::default();
+        let mut b = BatchBuilder::default();
         b.create(id, 2).text(id, "added").children(1, &children);
-        e.flush(&b.bytes()).unwrap();
+        e.flush(&b.finish()).unwrap();
         assert_eq!(calls.get() - before, per_text, "node {id}");
     }
     // Changed text is a new node state: measured again, once for both generations.
     let before = calls.get();
-    e.flush(&Batch::default().text(3, "longer text").bytes())
+    e.flush(&BatchBuilder::default().text(3, "longer text").finish())
         .unwrap();
     assert_eq!(calls.get() - before, per_text);
     assert_eq!(e.frame(3).unwrap().height, 20.);
     let before = calls.get();
-    e.flush(&Batch::default().text(4, "x").bytes()).unwrap();
+    e.flush(&BatchBuilder::default().text(4, "x").finish())
+        .unwrap();
     assert_eq!(calls.get() - before, per_text);
     // Deleted nodes release their entries.
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.children(1, &[2]).delete(3).delete(4).delete(5);
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     assert_eq!(e.text_sizes.len(), 1);
 }
 
-fn observe_layout(b: &mut Batch, id: u32, revision: u32) {
+fn observe_layout(b: &mut BatchBuilder, id: u32, revision: u32) {
     let mut p = id.to_le_bytes().to_vec();
     p.extend(revision.to_le_bytes());
     b.op(36, &p);
@@ -339,7 +349,7 @@ fn special_and_observer_sets_match_an_oracle_and_copies_are_isolated() {
     let mut observers: BTreeSet<u32> = BTreeSet::new();
     let mut snapshot = None;
     for batch in 0..BATCHES {
-        let mut b = Batch::default();
+        let mut b = BatchBuilder::default();
         if batch == 0 {
             b.viewport(300., 600.).create(1, 10).create(2, 11);
         }
@@ -360,7 +370,7 @@ fn special_and_observer_sets_match_an_oracle_and_copies_are_isolated() {
         if batch == 0 {
             b.navigation(1, 1).root(1);
         }
-        e.flush(&b.bytes()).unwrap();
+        e.flush(&b.finish()).unwrap();
         assert_eq!(set_of(&e.model.special), special);
         assert_eq!(set_of(&e.model.observers), observers);
         if batch == BATCHES - 1 {
@@ -371,7 +381,7 @@ fn special_and_observer_sets_match_an_oracle_and_copies_are_isolated() {
 
     // Delete every other page (keeping the first) and every other observed
     // text, and clear the observer on every other survivor.
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     let doomed_pages: Vec<u32> = pages.iter().copied().skip(1).step_by(2).collect();
     let doomed_texts: Vec<u32> = texts.iter().copied().step_by(2).collect();
     pages.retain(|id| !doomed_pages.contains(id));
@@ -389,7 +399,7 @@ fn special_and_observer_sets_match_an_oracle_and_copies_are_isolated() {
         observe_layout(&mut b, id, 0);
         observers.remove(&id);
     }
-    e.flush(&b.bytes()).unwrap();
+    e.flush(&b.finish()).unwrap();
     assert_eq!(set_of(&e.model.special), special);
     assert_eq!(set_of(&e.model.observers), observers);
     assert_eq!(e.node_count(), 1 + pages.len() + texts.len());
@@ -423,7 +433,9 @@ fn flush_and_parse_then_commit_parsed_give_identical_state() {
         assert_same_state(&whole, &halves);
 
         // A later incremental batch takes the same path in both engines.
-        let follow_up = Batch::default().text(1_000 + 4_321, "changed").bytes();
+        let follow_up = BatchBuilder::default()
+            .text(1_000 + 4_321, "changed")
+            .finish();
         whole.flush(&follow_up).unwrap();
         let commands = Engine::parse(&follow_up).unwrap();
         halves.commit_parsed(&commands).unwrap();

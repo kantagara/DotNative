@@ -1,24 +1,7 @@
 use super::*;
+use crate::testing::BatchBuilder;
 use crate::tests::{engine, initial};
 
-#[derive(Default)]
-struct Batch(Vec<u8>, u32);
-impl Batch {
-    fn op(mut self, op: u8, payload: &[u8]) -> Self {
-        self.0.push(op);
-        self.0.extend((payload.len() as u32).to_le_bytes());
-        self.0.extend(payload);
-        self.1 += 1;
-        self
-    }
-    fn bytes(&self) -> Vec<u8> {
-        let mut bytes = b"DNTV\x01\x00\x10\x00".to_vec();
-        bytes.extend(((16 + self.0.len()) as u32).to_le_bytes());
-        bytes.extend(self.1.to_le_bytes());
-        bytes.extend(&self.0);
-        bytes
-    }
-}
 fn text(out: &mut Vec<u8>, value: &str) {
     out.extend((value.len() as u32).to_le_bytes());
     out.extend(value.as_bytes());
@@ -62,7 +45,7 @@ fn semantics_and_actions_commit_and_reset() {
     e.flush(&initial()).unwrap();
     let passes = e.layout_passes;
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(
                 50,
                 &semantics(
@@ -75,7 +58,7 @@ fn semantics_and_actions_commit_and_reset() {
                 ),
             )
             .op(51, &actions(3, 7, &["Archive", "Delete"]))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     // Semantics are presentation-only and never run layout.
@@ -96,10 +79,10 @@ fn semantics_and_actions_commit_and_reset() {
         ["Archive", "Delete"]
     );
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(50, &semantics(1, [0; 6], 0., "", "", ""))
             .op(51, &actions(3, 0, &[]))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.node(1).unwrap().semantics, Semantics::default());
@@ -146,11 +129,12 @@ fn malformed_semantics_are_rejected_transactionally() {
         (53, 0u32.to_le_bytes().to_vec()),
     ] {
         // Pair each invalid record with valid ones: nothing may commit or leak.
-        let batch = Batch::default()
+        let mut batch = BatchBuilder::default();
+        batch
             .op(50, &semantics(2, [5, 0, 0, 0, 0, 0], 0., "changed", "", ""))
             .op(52, &announce(0, 0, "must not leak"))
             .op(opcode, &payload);
-        assert!(e.flush(&batch.bytes()).is_err(), "{opcode} {payload:?}");
+        assert!(e.flush(&batch.finish()).is_err(), "{opcode} {payload:?}");
         assert_eq!(e.node(2).unwrap().semantics, Semantics::default());
         assert!(take_requests().is_empty());
     }
@@ -162,10 +146,10 @@ fn requests_queue_after_commit_and_stay_bounded() {
     e.flush(&initial()).unwrap();
     take_requests();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(52, &announce(0, 1, "Saved"))
             .op(53, &3u32.to_le_bytes())
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(
@@ -181,9 +165,9 @@ fn requests_queue_after_commit_and_stay_bounded() {
     );
     for index in 0..40 {
         e.flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .op(52, &announce(2, 0, &format!("m{index}")))
-                .bytes(),
+                .finish(),
         )
         .unwrap();
     }
@@ -200,10 +184,10 @@ fn plan_merges_labels_orders_children_and_announces_live_regions() {
     // A container with a control role merges descendant text; explicit order.
     let previous = e.presentation_nodes();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(50, &semantics(1, [1, 0, 0, 0, 0, 2], 0., "", "", ""))
             .op(50, &semantics(3, [0, 0, 0, 0, 32, 0], -1., "", "", ""))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     let get = |id: u32| e.node(id);
@@ -215,8 +199,12 @@ fn plan_merges_labels_orders_children_and_announces_live_regions() {
     assert!(take_requests().is_empty());
     // A descendant text change refreshes the merged ancestor and announces.
     let previous = e.presentation_nodes();
-    e.flush(&Batch::default().op(2, &set_text(3, "pressed")).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(2, &set_text(3, "pressed"))
+            .finish(),
+    )
+    .unwrap();
     let second = plan(&previous, &e, &[], none, true);
     assert_eq!(second.nodes, [1]);
     assert!(second.orders.is_empty());
@@ -230,17 +218,21 @@ fn plan_merges_labels_orders_children_and_announces_live_regions() {
     );
     // Adapters with native live regions suppress synthesized announcements.
     let previous = e.presentation_nodes();
-    e.flush(&Batch::default().op(2, &set_text(3, "again")).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(2, &set_text(3, "again"))
+            .finish(),
+    )
+    .unwrap();
     plan(&previous, &e, &[], none, false);
     assert!(take_requests().is_empty());
     // Hidden descendants are excluded; dropping the key clears the order.
     let previous = e.presentation_nodes();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(50, &semantics(2, [0, 0, 0, 0, 8, 0], 0., "", "", ""))
             .op(50, &semantics(3, [0; 6], 0., "", "", ""))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     let get = |id: u32| e.node(id);
@@ -255,9 +247,9 @@ fn plan_merges_labels_orders_children_and_announces_live_regions() {
     // Re-sending identical semantics does no presentation work.
     let previous = e.presentation_nodes();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(50, &semantics(2, [0, 0, 0, 0, 8, 0], 0., "", "", ""))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(plan(&previous, &e, &[], none, true), Plan::default());

@@ -1,5 +1,9 @@
 //! cargo build --target aarch64-apple-ios-sim --example ios_input_smoke
 //! xcrun simctl spawn booted <absolute path to executable>
+#[cfg(target_os = "ios")]
+#[path = "common/batch.rs"]
+mod batch;
+
 #[cfg(not(target_os = "ios"))]
 fn main() {
     eprintln!("Requires iOS Simulator");
@@ -19,17 +23,11 @@ fn main() {
         fn dotnative_poll_event(buffer: *mut u8, capacity: usize) -> usize;
     }
     fn frame(ops: &[(u8, Vec<u8>)]) -> Vec<u8> {
-        let mut bytes = b"DNTV\x01\x00\x10\x00".to_vec();
-        bytes.extend(0u32.to_le_bytes());
-        bytes.extend((ops.len() as u32).to_le_bytes());
+        let mut batch = batch::Batch::default();
         for (kind, payload) in ops {
-            bytes.push(*kind);
-            bytes.extend((payload.len() as u32).to_le_bytes());
-            bytes.extend(payload);
+            batch.op(*kind, payload);
         }
-        let len = bytes.len() as u32;
-        bytes[8..12].copy_from_slice(&len.to_le_bytes());
-        bytes
+        batch.finish(1)
     }
     fn text(id: u32, value: &str) -> Vec<u8> {
         let mut p = id.to_le_bytes().to_vec();

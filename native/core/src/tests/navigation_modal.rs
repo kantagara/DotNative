@@ -28,7 +28,7 @@ const SHEET: u8 = protocol::ModalOptions::GRABBER
 fn presented() -> Engine {
     let mut e = engine();
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .viewport(320., 600.)
             .create(1, 10)
             .create(2, 11)
@@ -41,7 +41,7 @@ fn presented() -> Engine {
             .children(1, &[2])
             .op(9, &control(1, 1))
             .root(1)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     e
@@ -62,7 +62,7 @@ fn modal_host_fills_the_window_viewport_above_its_owner() {
     );
     // The owner's flow ignores the absolutely positioned host.
     assert_eq!(e.frame(3).unwrap().y, 0.);
-    e.flush(&Batch::default().viewport(600., 320.).bytes())
+    e.flush(&BatchBuilder::default().viewport(600., 320.).finish())
         .unwrap();
     let frame = e.frame(4).unwrap();
     assert_eq!((frame.width, frame.height), (600., 320.));
@@ -70,16 +70,20 @@ fn modal_host_fills_the_window_viewport_above_its_owner() {
     let passes = e.layout_passes;
     let dismissed = SHEET & !protocol::ModalOptions::PRESENTED;
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .op(55, &modal(4, 1, dismissed, 1, &[(0, 0.), (1, 0.)]))
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.layout_passes, passes);
     assert!(!e.node(4).unwrap().modal.presented());
     assert_eq!(e.node(4).unwrap().modal.selected, 1);
-    e.flush(&Batch::default().op(55, &modal(4, 0, 24, 0, &[])).bytes())
-        .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .op(55, &modal(4, 0, 24, 0, &[]))
+            .finish(),
+    )
+    .unwrap();
     assert_eq!(e.node(4).unwrap().modal.style, 0);
 }
 
@@ -109,11 +113,11 @@ fn malformed_modal_options_are_rejected_transactionally() {
         trailing,
         truncated,
     ] {
-        let batch = Batch::default()
+        let batch = BatchBuilder::default()
             .text(5, "")
             .op(55, &invalid)
             .viewport(10., 10.)
-            .bytes();
+            .finish();
         assert!(e.flush(&batch).is_err(), "accepted {invalid:?}");
         assert_eq!(e.node(4).unwrap().modal, before);
         assert_eq!(e.frame(4).unwrap().width, 320.);
@@ -125,51 +129,58 @@ fn modal_host_tree_rules_are_validated() {
     let mut e = presented();
     // Exactly one content child.
     assert!(e
-        .flush(&Batch::default().create(6, 1).children(4, &[5, 6]).bytes())
+        .flush(
+            &BatchBuilder::default()
+                .create(6, 1)
+                .children(4, &[5, 6])
+                .finish()
+        )
         .is_err());
-    assert!(e.flush(&Batch::default().children(4, &[]).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().children(4, &[]).finish())
+        .is_err());
     assert_eq!(e.node(4).unwrap().children, vec![5]);
     // Never the window root.
     let mut root = engine();
     assert!(root
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .viewport(100., 100.)
                 .create(1, 17)
                 .create(2, 1)
                 .op(55, &modal(1, 0, SHEET, 0, &[]))
                 .children(1, &[2])
                 .root(1)
-                .bytes(),
+                .finish(),
         )
         .is_err());
     assert_eq!(root.root(), 0);
     // A second host on the same owner, and one nested in modal content.
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .create(7, 17)
             .create(8, 1)
             .op(55, &modal(7, 1, SHEET, 0, &[(1, 0.)]))
             .children(7, &[8])
             .children(2, &[3, 4, 7])
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     // Without options a host defaults to a dismissed full-screen modal.
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .create(9, 17)
             .create(10, 1)
             .children(9, &[10])
             .children(5, &[9])
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert_eq!(e.node(9).unwrap().modal.style, 0);
     assert!(!e.node(9).unwrap().modal.presented());
     // Dismissed hosts are deleted in postorder like any other subtree.
     e.flush(
-        &Batch::default()
+        &BatchBuilder::default()
             .children(2, &[3])
             .delete(10)
             .delete(9)
@@ -177,7 +188,7 @@ fn modal_host_tree_rules_are_validated() {
             .delete(4)
             .delete(8)
             .delete(7)
-            .bytes(),
+            .finish(),
     )
     .unwrap();
     assert!(e.node(4).is_none() && e.node(7).is_none());
@@ -190,7 +201,7 @@ fn back_interception_is_navigation_only_and_presentation_only() {
     let intercept = |id: u32, value: u8| {
         let mut p = id.to_le_bytes().to_vec();
         p.push(value);
-        Batch::default().op(56, &p).bytes()
+        BatchBuilder::default().op(56, &p).finish()
     };
     e.flush(&intercept(1, 1)).unwrap();
     assert!(e.node(1).unwrap().back_intercept);
@@ -201,7 +212,9 @@ fn back_interception_is_navigation_only_and_presentation_only() {
     }
     let mut long = 1u32.to_le_bytes().to_vec();
     long.extend([0u8, 0]);
-    assert!(e.flush(&Batch::default().op(56, &long).bytes()).is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().op(56, &long).finish())
+        .is_err());
     e.flush(&intercept(1, 0)).unwrap();
     assert!(!e.node(1).unwrap().back_intercept);
 }

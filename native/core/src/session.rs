@@ -155,22 +155,15 @@ pub(crate) fn flush_with<P: Presenter>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::BatchBuilder;
     use crate::RequireNativeMeasure;
 
     fn batch(ops: &[(u8, Vec<u8>)]) -> Vec<u8> {
-        let mut payload = Vec::new();
-        for (op, p) in ops {
-            payload.push(*op);
-            payload.extend((p.len() as u32).to_le_bytes());
-            payload.extend(p);
+        let mut batch = BatchBuilder::default();
+        for (op, payload) in ops {
+            batch.op(*op, payload);
         }
-        let mut b = b"DNTV".to_vec();
-        b.extend(crate::protocol::PROTOCOL_VERSION.to_le_bytes());
-        b.extend(16u16.to_le_bytes());
-        b.extend(((16 + payload.len()) as u32).to_le_bytes());
-        b.extend((ops.len() as u32).to_le_bytes());
-        b.extend(payload);
-        b
+        batch.finish()
     }
     /// viewport `width` x 100 with one container (id 1) as root.
     fn valid(width: f32) -> Vec<u8> {

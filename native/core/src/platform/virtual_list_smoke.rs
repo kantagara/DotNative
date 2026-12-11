@@ -1,37 +1,22 @@
 //! Shared desktop presentation scenario; no synthetic native control objects.
-#[derive(Default)]
-pub(crate) struct Batch(Vec<(u8, Vec<u8>)>);
-impl Batch {
-    fn op(&mut self, code: u8, data: Vec<u8>) {
-        self.0.push((code, data));
-    }
-    fn create(&mut self, id: u32, kind: u8) {
-        let mut p = id.to_le_bytes().to_vec();
-        p.push(kind);
-        self.op(1, p);
-    }
-    fn children(&mut self, id: u32, rows: &[u32]) {
-        let mut p = id.to_le_bytes().to_vec();
-        p.extend((rows.len() as u32).to_le_bytes());
-        for id in rows {
-            p.extend(id.to_le_bytes());
-        }
-        self.op(4, p);
-    }
+use crate::testing::BatchBuilder;
+
+/// Row and window helpers of the virtual-list scenario on top of the shared writer.
+impl BatchBuilder {
     fn height(&mut self, id: u32, height: f32) {
         let mut p = id.to_le_bytes().to_vec();
         for value in [-1f32, height, 0., 0.] {
             p.extend(value.to_le_bytes());
         }
         p.extend([0, 0, 0, 0]);
-        self.op(8, p);
+        self.op(8, &p);
     }
     fn scroll(&mut self, revision: u32, offset: f32) {
         let mut p = 1u32.to_le_bytes().to_vec();
         p.extend(revision.to_le_bytes());
         p.extend(offset.to_le_bytes());
         p.push(1);
-        self.op(35, p);
+        self.op(35, &p);
     }
     fn window(&mut self, rows: &[u32]) {
         let mut children = vec![3];
@@ -51,59 +36,40 @@ impl Batch {
     fn delete_rows(&mut self, rows: &[u32]) {
         for id in rows {
             self.children(*id, &[]);
-            self.op(6, (id + 1).to_le_bytes().to_vec());
-            self.op(6, id.to_le_bytes().to_vec());
+            self.delete(id + 1);
+            self.delete(*id);
         }
-    }
-    fn bytes(self) -> Vec<u8> {
-        let mut bytes = b"DNTV\x01\x00\x10\x00".to_vec();
-        bytes.extend(0u32.to_le_bytes());
-        bytes.extend((self.0.len() as u32).to_le_bytes());
-        for (code, data) in self.0 {
-            bytes.push(code);
-            bytes.extend((data.len() as u32).to_le_bytes());
-            bytes.extend(data);
-        }
-        let len = bytes.len() as u32;
-        bytes[8..12].copy_from_slice(&len.to_le_bytes());
-        bytes
     }
 }
 pub(crate) fn run(mut present: impl FnMut(&[u8], &[u32], f32) -> Vec<usize>) {
     let rows: Vec<_> = (10..34).step_by(2).collect();
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.create(1, 4);
     b.create(2, 1);
     b.create(3, 1);
     b.create(4, 1);
     b.create(5, 1);
     b.children(5, &[1]);
-    b.op(37, 1u32.to_le_bytes().to_vec());
+    b.op(37, &1u32.to_le_bytes());
     b.height(1, 320.);
     b.height(3, 100_000.);
     b.height(4, 500_000.);
     b.children(1, &[2]);
     b.rows(&rows);
     b.window(&rows);
-    b.op(5, 5u32.to_le_bytes().to_vec());
-    b.op(
-        7,
-        [480f32, 640.]
-            .into_iter()
-            .flat_map(f32::to_le_bytes)
-            .collect(),
-    );
+    b.root(5);
+    b.viewport(480., 640.);
     b.scroll(1, 100_000.);
-    let original = present(&b.bytes(), &rows, 100_000.);
+    let original = present(&b.finish(), &rows, 100_000.);
     let next: Vec<_> = (100..124).step_by(2).collect();
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.rows(&next);
     b.window(&next);
     b.delete_rows(&rows);
     b.height(3, 300_000.);
     b.height(4, 300_000.);
     b.scroll(2, 300_000.);
-    let reused = present(&b.bytes(), &next, 300_000.);
+    let reused = present(&b.finish(), &next, 300_000.);
     assert_eq!(
         original
             .iter()
@@ -114,23 +80,23 @@ pub(crate) fn run(mut present: impl FnMut(&[u8], &[u32], f32) -> Vec<usize>) {
     );
     let reversed: Vec<_> = next.iter().rev().copied().collect();
     for height in [180., 64.] {
-        let mut b = Batch::default();
+        let mut b = BatchBuilder::default();
         b.height(110, height);
         b.window(&reversed);
-        let stable = present(&b.bytes(), &reversed, 300_000.);
+        let stable = present(&b.finish(), &reversed, 300_000.);
         assert_eq!(
             stable,
             reused.iter().rev().copied().collect::<Vec<_>>(),
             "reordering and resizing keep native identity"
         );
     }
-    let mut b = Batch::default();
+    let mut b = BatchBuilder::default();
     b.window(&[]);
     b.delete_rows(&next);
     b.height(3, 0.);
     b.height(4, 0.);
     b.scroll(3, 0.);
-    assert!(present(&b.bytes(), &[], 0.).is_empty());
+    assert!(present(&b.finish(), &[], 0.).is_empty());
 }
 
 pub(crate) fn expect_scroll(revision: u32, offset: f32) {

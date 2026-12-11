@@ -1,44 +1,12 @@
 use super::*;
+use crate::testing::BatchBuilder;
 use crate::Kind;
 
-#[derive(Default)]
-struct Batch {
-    payload: Vec<u8>,
-    count: u32,
-}
 fn s(out: &mut Vec<u8>, value: &str) {
     out.extend((value.len() as u32).to_le_bytes());
     out.extend(value.as_bytes());
 }
-impl Batch {
-    fn op(&mut self, op: u8, p: &[u8]) -> &mut Self {
-        self.payload.push(op);
-        self.payload.extend((p.len() as u32).to_le_bytes());
-        self.payload.extend(p);
-        self.count += 1;
-        self
-    }
-    fn create(&mut self, id: u32, kind: u8) -> &mut Self {
-        let mut p = id.to_le_bytes().to_vec();
-        p.push(kind);
-        self.op(1, &p)
-    }
-    fn root(&mut self, id: u32) -> &mut Self {
-        self.op(5, &id.to_le_bytes())
-    }
-    fn viewport(&mut self) -> &mut Self {
-        let mut p = 320f32.to_le_bytes().to_vec();
-        p.extend(480f32.to_le_bytes());
-        self.op(7, &p)
-    }
-    fn children(&mut self, id: u32, children: &[u32]) -> &mut Self {
-        let mut p = id.to_le_bytes().to_vec();
-        p.extend((children.len() as u32).to_le_bytes());
-        for child in children {
-            p.extend(child.to_le_bytes());
-        }
-        self.op(4, &p)
-    }
+impl BatchBuilder {
     fn picker(&mut self, id: u32, selected: i32, items: &[&str]) -> &mut Self {
         let mut p = id.to_le_bytes().to_vec();
         p.extend(selected.to_le_bytes());
@@ -123,30 +91,21 @@ impl Batch {
         s(&mut p, argument);
         self.op(OP_WEB_COMMAND, &p)
     }
-    fn bytes(&self) -> Vec<u8> {
-        let mut b = b"DNTV".to_vec();
-        b.extend(crate::protocol::PROTOCOL_VERSION.to_le_bytes());
-        b.extend(16u16.to_le_bytes());
-        b.extend(((16 + self.payload.len()) as u32).to_le_bytes());
-        b.extend(self.count.to_le_bytes());
-        b.extend(&self.payload);
-        b
-    }
 }
 
 fn mounted() -> crate::Engine {
     let mut engine = crate::tests::engine();
     engine
         .flush(
-            &Batch::default()
-                .viewport()
+            &BatchBuilder::default()
+                .viewport(320., 480.)
                 .create(1, 1)
                 .create(2, 18)
                 .create(3, 19)
                 .create(4, 20)
                 .children(1, &[2, 3, 4])
                 .root(1)
-                .bytes(),
+                .finish(),
         )
         .unwrap();
     engine
@@ -170,30 +129,36 @@ fn new_kinds_round_trip_wire_ids() {
 fn picker_options_are_stored_and_validated_transactionally() {
     let mut engine = mounted();
     engine
-        .flush(&Batch::default().picker(2, 1, &["Red", "Green"]).bytes())
+        .flush(
+            &BatchBuilder::default()
+                .picker(2, 1, &["Red", "Green"])
+                .finish(),
+        )
         .unwrap();
     let spec = engine.node(2).unwrap().widget.picker().unwrap().clone();
     assert_eq!(spec.selected, 1);
     assert_eq!(&*spec.items[1], "Green");
     assert_eq!(&*spec.placeholder, "Choose");
     for bad in [
-        Batch::default().picker(2, 2, &["Red", "Green"]).bytes(),
-        Batch::default().picker(2, -2, &["Red"]).bytes(),
+        BatchBuilder::default()
+            .picker(2, 2, &["Red", "Green"])
+            .finish(),
+        BatchBuilder::default().picker(2, -2, &["Red"]).finish(),
         // Wrong kind, after a valid change in the same batch.
-        Batch::default()
+        BatchBuilder::default()
             .picker(2, 0, &["Blue"])
             .picker(3, 0, &["Blue"])
-            .bytes(),
+            .finish(),
     ] {
         assert!(engine.flush(&bad).is_err());
         assert_eq!(engine.node(2).unwrap().widget.picker().unwrap(), &spec);
     }
-    let mut truncated = Batch::default().picker(2, 0, &["Red"]).bytes();
+    let mut truncated = BatchBuilder::default().picker(2, 0, &["Red"]).finish();
     truncated.truncate(truncated.len() - 1);
     assert!(engine.flush(&truncated).is_err());
     // Empty option lists with no selection are legal.
     engine
-        .flush(&Batch::default().picker(2, -1, &[]).bytes())
+        .flush(&BatchBuilder::default().picker(2, -1, &[]).finish())
         .unwrap();
     assert!(engine
         .node(2)
@@ -210,7 +175,7 @@ fn date_values_are_range_checked() {
     let mut engine = mounted();
     engine
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .date(
                     3,
                     DATE_MODE_DATE,
@@ -218,7 +183,7 @@ fn date_values_are_range_checked() {
                     Some(JAN_2024 - DAY),
                     Some(JAN_2024 + DAY),
                 )
-                .bytes(),
+                .finish(),
         )
         .unwrap();
     let spec = engine.node(3).unwrap().widget.date();
@@ -227,41 +192,41 @@ fn date_values_are_range_checked() {
         (JAN_2024, Some(JAN_2024 - DAY), Some(JAN_2024 + DAY))
     );
     for bad in [
-        Batch::default()
+        BatchBuilder::default()
             .date(3, DATE_MODE_DATE, JAN_2024 + 1, None, None)
-            .bytes(),
-        Batch::default()
+            .finish(),
+        BatchBuilder::default()
             .date(3, DATE_MODE_DATE, JAN_2024, Some(JAN_2024 + DAY), None)
-            .bytes(),
-        Batch::default()
+            .finish(),
+        BatchBuilder::default()
             .date(3, DATE_MODE_TIME, 1440, None, None)
-            .bytes(),
-        Batch::default()
+            .finish(),
+        BatchBuilder::default()
             .date(3, DATE_MODE_DATE_TIME, -1, None, None)
-            .bytes(),
-        Batch::default().date(3, 3, 0, None, None).bytes(),
-        Batch::default()
+            .finish(),
+        BatchBuilder::default().date(3, 3, 0, None, None).finish(),
+        BatchBuilder::default()
             .date(3, DATE_MODE_TIME, 10, Some(20), Some(5))
-            .bytes(),
-        Batch::default()
+            .finish(),
+        BatchBuilder::default()
             .date(2, DATE_MODE_TIME, 10, None, None)
-            .bytes(),
+            .finish(),
     ] {
         assert!(engine.flush(&bad).is_err());
         assert_eq!(engine.node(3).unwrap().widget.date(), spec);
     }
     // Unused min/max slots must be zero.
-    let mut dirty = Batch::default()
+    let mut dirty = BatchBuilder::default()
         .date(3, DATE_MODE_TIME, 10, None, None)
-        .bytes();
+        .finish();
     let len = dirty.len();
     dirty[len - 1] = 1;
     assert!(engine.flush(&dirty).is_err());
     engine
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .date(3, DATE_MODE_TIME, 615, Some(0), Some(1439))
-                .bytes(),
+                .finish(),
         )
         .unwrap();
     assert_eq!(engine.node(3).unwrap().widget.date().value, 615);
@@ -299,11 +264,11 @@ fn web_state_is_retained_and_validated() {
     let mut engine = mounted();
     engine
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .source(4, 1, SOURCE_URL, "https://example.com/a")
                 .policy(4, 1, &["example.com", "*.cdn.example.com"])
                 .bridge(4, "host")
-                .bytes(),
+                .finish(),
         )
         .unwrap();
     let web = engine.node(4).unwrap().widget.web();
@@ -314,27 +279,33 @@ fn web_state_is_retained_and_validated() {
     assert!(web.restrict && web.javascript);
     assert_eq!(&*web.bridge, "host");
     for bad in [
-        Batch::default()
+        BatchBuilder::default()
             .source(4, 2, SOURCE_URL, "javascript:alert(1)")
-            .bytes(),
-        Batch::default()
+            .finish(),
+        BatchBuilder::default()
             .source(4, 2, SOURCE_URL, "https://")
-            .bytes(),
-        Batch::default().source(4, 2, 3, "").bytes(),
-        Batch::default().source(4, 2, SOURCE_NONE, "x").bytes(),
-        Batch::default().policy(4, 4, &[]).bytes(),
-        Batch::default().policy(4, 1, &["Example.com"]).bytes(),
-        Batch::default().policy(4, 1, &["*.*.com"]).bytes(),
-        Batch::default().bridge(4, "1bad").bytes(),
-        Batch::default().bridge(4, "a.b").bytes(),
-        Batch::default().source(2, 2, SOURCE_HTML, "<p>").bytes(),
-        Batch::default().evaluate(2, 1, "1").bytes(),
-        Batch::default().evaluate(4, 0, "1").bytes(),
-        Batch::default().command(4, 5, "").bytes(),
-        Batch::default().command(4, WEB_BACK, "x").bytes(),
-        Batch::default()
+            .finish(),
+        BatchBuilder::default().source(4, 2, 3, "").finish(),
+        BatchBuilder::default()
+            .source(4, 2, SOURCE_NONE, "x")
+            .finish(),
+        BatchBuilder::default().policy(4, 4, &[]).finish(),
+        BatchBuilder::default()
+            .policy(4, 1, &["Example.com"])
+            .finish(),
+        BatchBuilder::default().policy(4, 1, &["*.*.com"]).finish(),
+        BatchBuilder::default().bridge(4, "1bad").finish(),
+        BatchBuilder::default().bridge(4, "a.b").finish(),
+        BatchBuilder::default()
+            .source(2, 2, SOURCE_HTML, "<p>")
+            .finish(),
+        BatchBuilder::default().evaluate(2, 1, "1").finish(),
+        BatchBuilder::default().evaluate(4, 0, "1").finish(),
+        BatchBuilder::default().command(4, 5, "").finish(),
+        BatchBuilder::default().command(4, WEB_BACK, "x").finish(),
+        BatchBuilder::default()
             .command(4, WEB_LOAD_APPROVED, "ftp://x")
-            .bytes(),
+            .finish(),
     ] {
         assert!(engine.flush(&bad).is_err());
         assert_eq!(engine.node(4).unwrap().widget.web(), web);
@@ -342,10 +313,10 @@ fn web_state_is_retained_and_validated() {
     }
     engine
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .source(4, 2, SOURCE_HTML, "<p>hi</p>")
                 .policy(4, 2, &[])
-                .bytes(),
+                .finish(),
         )
         .unwrap();
     let web = engine.node(4).unwrap().widget.web();
@@ -361,17 +332,17 @@ fn imperative_actions_queue_only_after_commit() {
     let mut engine = mounted();
     assert!(engine
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .evaluate(4, 7, "document.title")
                 .dialog(1, 0, 0, 0, &[(ROLE_DEFAULT, "OK")])
                 .picker(3, 0, &["x"])
-                .bytes()
+                .finish()
         )
         .is_err());
     assert!(engine.take_actions().is_empty());
     engine
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .evaluate(4, 7, "document.title")
                 .command(4, WEB_LOAD_APPROVED, "https://example.org/")
                 .dialog(
@@ -382,7 +353,7 @@ fn imperative_actions_queue_only_after_commit() {
                     &[(ROLE_DESTRUCTIVE, "Delete"), (ROLE_CANCEL, "Cancel")],
                 )
                 .dismiss(9)
-                .bytes(),
+                .finish(),
         )
         .unwrap();
     let actions = engine.take_actions();
@@ -408,7 +379,7 @@ fn imperative_actions_queue_only_after_commit() {
     // The web view node itself is not marked changed by imperative commands.
     let revision = engine.node(4).unwrap().revision;
     engine
-        .flush(&Batch::default().evaluate(4, 8, "1").bytes())
+        .flush(&BatchBuilder::default().evaluate(4, 8, "1").finish())
         .unwrap();
     assert_eq!(engine.node(4).unwrap().revision, revision);
     engine.take_actions();
@@ -418,28 +389,44 @@ fn imperative_actions_queue_only_after_commit() {
 fn dialogs_are_validated() {
     let mut engine = mounted();
     for bad in [
-        Batch::default().dialog(0, 0, 0, 0, &[(0, "OK")]).bytes(),
-        Batch::default().dialog(1, 2, 0, 0, &[(0, "OK")]).bytes(),
-        Batch::default().dialog(1, 0, 2, 0, &[(0, "OK")]).bytes(),
-        Batch::default().dialog(1, 1, 1, 0, &[(0, "OK")]).bytes(),
-        Batch::default().dialog(1, 0, 0, 0, &[]).bytes(),
-        Batch::default().dialog(1, 0, 0, 0, &[(3, "OK")]).bytes(),
-        Batch::default().dialog(1, 0, 0, 0, &[(0, "  ")]).bytes(),
-        Batch::default()
+        BatchBuilder::default()
+            .dialog(0, 0, 0, 0, &[(0, "OK")])
+            .finish(),
+        BatchBuilder::default()
+            .dialog(1, 2, 0, 0, &[(0, "OK")])
+            .finish(),
+        BatchBuilder::default()
+            .dialog(1, 0, 2, 0, &[(0, "OK")])
+            .finish(),
+        BatchBuilder::default()
+            .dialog(1, 1, 1, 0, &[(0, "OK")])
+            .finish(),
+        BatchBuilder::default().dialog(1, 0, 0, 0, &[]).finish(),
+        BatchBuilder::default()
+            .dialog(1, 0, 0, 0, &[(3, "OK")])
+            .finish(),
+        BatchBuilder::default()
+            .dialog(1, 0, 0, 0, &[(0, "  ")])
+            .finish(),
+        BatchBuilder::default()
             .dialog(1, 0, 0, 0, &[(1, "A"), (1, "B")])
-            .bytes(),
-        Batch::default().dialog(1, 0, 0, 99, &[(0, "OK")]).bytes(),
-        Batch::default().dialog(1, 0, 0, 0, &[(0, "OK"); 9]).bytes(),
-        Batch::default().dismiss(0).bytes(),
+            .finish(),
+        BatchBuilder::default()
+            .dialog(1, 0, 0, 99, &[(0, "OK")])
+            .finish(),
+        BatchBuilder::default()
+            .dialog(1, 0, 0, 0, &[(0, "OK"); 9])
+            .finish(),
+        BatchBuilder::default().dismiss(0).finish(),
     ] {
         assert!(engine.flush(&bad).is_err());
         assert!(engine.take_actions().is_empty());
     }
     engine
         .flush(
-            &Batch::default()
+            &BatchBuilder::default()
                 .dialog(1, 0, 3, 0, &[(0, "OK"), (1, "Cancel")])
-                .bytes(),
+                .finish(),
         )
         .unwrap();
     match &engine.take_actions()[0] {

@@ -4,33 +4,9 @@
 
 use super::image_probe::fixtures;
 use super::{parse, MAX_BYTES};
+use crate::testing::BatchBuilder;
 
 const MUTATIONS: usize = 200_000;
-
-/// Minimal batch writer, independent of the engine tests.
-#[derive(Default)]
-struct Batch {
-    records: Vec<u8>,
-    count: u32,
-}
-impl Batch {
-    fn op(mut self, op: u8, payload: &[u8]) -> Self {
-        self.records.push(op);
-        self.records.extend((payload.len() as u32).to_le_bytes());
-        self.records.extend(payload);
-        self.count += 1;
-        self
-    }
-    fn bytes(&self) -> Vec<u8> {
-        let mut v = b"DNTV".to_vec();
-        v.extend(3u16.to_le_bytes());
-        v.extend(16u16.to_le_bytes());
-        v.extend(((self.records.len() + 16) as u32).to_le_bytes());
-        v.extend(self.count.to_le_bytes());
-        v.extend(&self.records);
-        v
-    }
-}
 
 fn id(n: u32) -> Vec<u8> {
     n.to_le_bytes().to_vec()
@@ -65,8 +41,8 @@ fn background(id_: u32, fit: u8, data: &[u8]) -> Vec<u8> {
 fn corpus() -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     // A realistic tree: containers, text, controls, layout and style.
-    let mut tree = Batch::default()
-        .op(7, &[f(320.).as_slice(), &f(600.)].concat())
+    let mut tree = BatchBuilder::default();
+    tree.op(7, &[f(320.).as_slice(), &f(600.)].concat())
         .op(1, &with(id(1), &[1]))
         .op(1, &with(id(2), &[2]))
         .op(1, &with(id(3), &[3]))
@@ -133,7 +109,7 @@ fn corpus() -> Vec<Vec<u8>> {
             &[id(2), vec![1], b"wght".to_vec(), f(500.).to_vec()].concat(),
         )
         .op(35, &[id(1), id(2), f(10.).to_vec(), vec![1]].concat());
-    tree = tree.op(
+    tree.op(
         11,
         &[
             id(1),
@@ -147,10 +123,10 @@ fn corpus() -> Vec<Vec<u8>> {
         ]
         .concat(),
     );
-    out.push(tree.bytes());
+    out.push(tree.finish());
 
     // Images in every supported format, plus background images.
-    let mut images = Batch::default();
+    let mut images = BatchBuilder::default();
     for (n, data) in [
         fixtures::png(32, 32),
         fixtures::jpeg(32, 32),
@@ -164,21 +140,21 @@ fn corpus() -> Vec<Vec<u8>> {
     .into_iter()
     .enumerate()
     {
-        images = images
+        images
             .op(10, &image(n as u32 + 1, &data))
             .op(25, &background(n as u32 + 1, 1, &data));
     }
-    images = images.op(25, &background(1, 0, &[]));
-    out.push(images.bytes());
+    images.op(25, &background(1, 0, &[]));
+    out.push(images.finish());
 
     // One record for every opcode with a zeroed or tiny payload: mostly invalid,
     // but it puts every opcode's reader next to the mutations.
     for opcode in 1..=80u8 {
         for payload in [vec![], vec![0; 4], vec![0; 24], vec![1; 64]] {
-            out.push(Batch::default().op(opcode, &payload).bytes());
+            out.push(BatchBuilder::default().op(opcode, &payload).finish());
         }
     }
-    out.push(Batch::default().bytes());
+    out.push(BatchBuilder::default().finish());
     out
 }
 
@@ -287,22 +263,22 @@ fn hostile_sizes_are_rejected_without_allocating() {
     let valid = corpus()[0].clone();
 
     // Count and payload-length fields at their extremes.
-    let mut huge_count = Batch::default().bytes();
+    let mut huge_count = BatchBuilder::default().finish();
     huge_count[12..16].copy_from_slice(&u32::MAX.to_le_bytes());
     assert!(parse(&huge_count).is_err());
 
-    let mut length_past_end = Batch::default().op(2, &[1, 0, 0, 0]).bytes();
+    let mut length_past_end = BatchBuilder::default().op(2, &[1, 0, 0, 0]).finish();
     length_past_end[17..21].copy_from_slice(&u32::MAX.to_le_bytes());
     assert!(parse(&length_past_end).is_err());
 
-    let mut text_past_end = Batch::default().op(2, &string(1, "ab")).bytes();
+    let mut text_past_end = BatchBuilder::default().op(2, &string(1, "ab")).finish();
     let at = text_past_end.len() - 6;
     text_past_end[at..at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
     assert!(parse(&text_past_end).is_err());
 
-    let mut children_huge = Batch::default()
+    let mut children_huge = BatchBuilder::default()
         .op(4, &[id(1), id(u32::MAX)].concat())
-        .bytes();
+        .finish();
     assert!(parse(&children_huge).is_err());
     children_huge.truncate(children_huge.len() - 3);
     assert!(parse(&children_huge).is_err());
@@ -329,7 +305,7 @@ fn image_dimension_limit_applies_to_images_and_backgrounds() {
         } else {
             background(1, 1, data)
         };
-        parse(&Batch::default().op(op, &payload).bytes()).map(|commands| commands.len())
+        parse(&BatchBuilder::default().op(op, &payload).finish()).map(|commands| commands.len())
     };
     for op in [10, 25] {
         for ok in [

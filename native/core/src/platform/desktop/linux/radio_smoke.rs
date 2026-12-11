@@ -1,40 +1,15 @@
 use super::*;
+use crate::testing::BatchBuilder;
 
 pub(super) fn run() {
-    let mut commands = Vec::new();
-    let mut count = 0u32;
-    let mut push = |op: u8, payload: Vec<u8>| {
-        commands.push(op);
-        commands.extend((payload.len() as u32).to_le_bytes());
-        commands.extend(payload);
-        count += 1;
-    };
+    let mut batch = BatchBuilder::default();
     for (id, kind) in [(1u32, 1u8), (2, 12), (3, 12), (4, 12)] {
-        let mut p = id.to_le_bytes().to_vec();
-        p.push(kind);
-        push(1, p);
+        batch.create(id, kind);
     }
-    push(
-        4,
-        [1u32, 3, 2, 3, 4]
-            .into_iter()
-            .flat_map(u32::to_le_bytes)
-            .collect(),
-    );
-    push(5, 1u32.to_le_bytes().to_vec());
-    push(
-        7,
-        [640f32, 480.]
-            .into_iter()
-            .flat_map(f32::to_le_bytes)
-            .collect(),
-    );
-    let mut bytes = b"DNTV".to_vec();
-    bytes.extend(1u16.to_le_bytes());
-    bytes.extend(16u16.to_le_bytes());
-    bytes.extend(((16 + commands.len()) as u32).to_le_bytes());
-    bytes.extend(count.to_le_bytes());
-    bytes.extend(commands);
+    batch.children(1, &[2, 3, 4]);
+    batch.root(1);
+    batch.viewport(640., 480.);
+    let bytes = batch.finish();
     let mut engine = Engine::new(Box::new(NativeMeasurer::default()));
     engine.flush(&bytes).unwrap();
     let mut registry = Registry {

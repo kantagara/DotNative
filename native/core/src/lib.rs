@@ -42,6 +42,18 @@ pub(crate) use session::ForeignThread;
 pub(crate) use session::{bind_thread, mark_committed, ENGINE};
 pub use taffy::{AvailableSpace, Size};
 
+// Batch writer for tests and for the desktop/macOS dev-host smokes.
+#[cfg(any(
+    test,
+    all(
+        feature = "dev-host",
+        any(
+            target_os = "macos",
+            all(feature = "desktop", any(target_os = "linux", target_os = "windows"))
+        )
+    )
+))]
+mod testing;
 #[cfg(test)]
 mod tests;
 

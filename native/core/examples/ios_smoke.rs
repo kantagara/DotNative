@@ -1,4 +1,8 @@
 //! Run as a native main-thread executable inside an iOS Simulator (see README).
+#[cfg(target_os = "ios")]
+#[path = "common/batch.rs"]
+mod batch;
+
 #[cfg(not(target_os = "ios"))]
 fn main() {
     eprintln!("This smoke test requires an iOS Simulator target.");
@@ -21,30 +25,10 @@ mod ios {
     use objc2_core_foundation::CGRect;
     use objc2_ui_kit::{UIButton, UIControlState, UILabel, UIScrollView, UIView};
 
-    #[derive(Default)]
-    struct Batch {
-        data: Vec<u8>,
-        count: u32,
-    }
+    use crate::batch::Batch;
+
+    /// Smoke-specific record on top of the shared writer.
     impl Batch {
-        fn op(&mut self, code: u8, payload: &[u8]) -> &mut Self {
-            self.data.push(code);
-            self.data.extend((payload.len() as u32).to_le_bytes());
-            self.data.extend(payload);
-            self.count += 1;
-            self
-        }
-        fn create(&mut self, id: u32, kind: u8) -> &mut Self {
-            let mut p = id.to_le_bytes().to_vec();
-            p.push(kind);
-            self.op(1, &p)
-        }
-        fn text(&mut self, id: u32, text: &str) -> &mut Self {
-            let mut p = id.to_le_bytes().to_vec();
-            p.extend((text.len() as u32).to_le_bytes());
-            p.extend(text.as_bytes());
-            self.op(2, &p)
-        }
         fn style(&mut self, id: u32, padding: f32) -> &mut Self {
             let mut p = id.to_le_bytes().to_vec();
             p.extend(padding.to_le_bytes());
@@ -53,32 +37,6 @@ mod ios {
             p.extend([0, 0, 0, 255]);
             p.extend(17f32.to_le_bytes());
             self.op(3, &p)
-        }
-        fn children(&mut self, ids: &[u32]) -> &mut Self {
-            let mut p = 1u32.to_le_bytes().to_vec();
-            p.extend((ids.len() as u32).to_le_bytes());
-            for id in ids {
-                p.extend(id.to_le_bytes());
-            }
-            self.op(4, &p)
-        }
-        fn root(&mut self, id: u32) -> &mut Self {
-            self.op(5, &id.to_le_bytes())
-        }
-        fn delete(&mut self, id: u32) -> &mut Self {
-            self.op(6, &id.to_le_bytes())
-        }
-        fn viewport(&mut self, width: f32) -> &mut Self {
-            let mut p = width.to_le_bytes().to_vec();
-            p.extend(800f32.to_le_bytes());
-            self.op(7, &p)
-        }
-        fn bytes(&self) -> Vec<u8> {
-            let mut b = b"DNTV\x01\x00\x10\x00".to_vec();
-            b.extend(((16 + self.data.len()) as u32).to_le_bytes());
-            b.extend(self.count.to_le_bytes());
-            b.extend(&self.data);
-            b
         }
     }
     pub fn run() {
@@ -89,7 +47,7 @@ mod ios {
             let mut engine = Engine::new(Box::new(NativeMeasurer::new(mtm, host.clone())));
             let text = "Native multiline text wraps using UIKit metrics. Živeli! 🙂";
             let b = Batch::default()
-                .viewport(320.)
+                .viewport(320., 800.)
                 .create(1, 1)
                 .style(1, 10.)
                 .create(2, 2)
@@ -98,9 +56,9 @@ mod ios {
                 .create(3, 3)
                 .style(3, 8.)
                 .text(3, "Tap 🙂")
-                .children(&[2, 3])
+                .children(1, &[2, 3])
                 .root(1)
-                .bytes();
+                .finish(1);
             engine.flush(&b).unwrap();
             registry.sync(&engine).unwrap();
             assert_eq!(registry.len(), 3);
@@ -149,7 +107,7 @@ mod ios {
             transparent.extend([0, 0, 0, 255]);
             transparent.extend(17f32.to_le_bytes());
             engine
-                .flush(&Batch::default().op(3, &transparent).bytes())
+                .flush(&Batch::default().op(3, &transparent).finish(1))
                 .unwrap();
             registry.sync(&engine).unwrap();
             let plain = registry
@@ -162,7 +120,12 @@ mod ios {
             plain.setHighlighted(false);
             assert_eq!(plain.alpha(), 1.0);
             engine
-                .flush(&Batch::default().create(4, 4).children(&[2, 3, 4]).bytes())
+                .flush(
+                    &Batch::default()
+                        .create(4, 4)
+                        .children(1, &[2, 3, 4])
+                        .finish(1),
+                )
                 .unwrap();
             registry.sync(&engine).unwrap();
             assert!(!registry
@@ -172,13 +135,18 @@ mod ios {
                 .unwrap()
                 .delaysContentTouches());
             engine
-                .flush(&Batch::default().children(&[2, 3]).delete(4).bytes())
+                .flush(&Batch::default().children(1, &[2, 3]).delete(4).finish(1))
                 .unwrap();
             registry.sync(&engine).unwrap();
             let label_identity = registry.view(2).unwrap() as *const UIView;
             let weak = Weak::new(registry.view(2).unwrap());
             engine
-                .flush(&Batch::default().viewport(130.).children(&[3, 2]).bytes())
+                .flush(
+                    &Batch::default()
+                        .viewport(130., 800.)
+                        .children(1, &[3, 2])
+                        .finish(1),
+                )
                 .unwrap();
             registry.sync(&engine).unwrap();
             assert_eq!(registry.view(2).unwrap() as *const UIView, label_identity);
@@ -186,7 +154,12 @@ mod ios {
             assert!(engine.frame(2).unwrap().y > engine.frame(3).unwrap().y);
             // Invalid candidate text must not leak to visible UIKit controls.
             assert!(engine
-                .flush(&Batch::default().text(2, "wrong").children(&[999]).bytes())
+                .flush(
+                    &Batch::default()
+                        .text(2, "wrong")
+                        .children(1, &[999])
+                        .finish(1)
+                )
                 .is_err());
             assert_eq!(
                 registry
@@ -200,7 +173,7 @@ mod ios {
                 text
             );
             engine
-                .flush(&Batch::default().text(2, "é\0🙂").bytes())
+                .flush(&Batch::default().text(2, "é\0🙂").finish(1))
                 .unwrap();
             registry.sync(&engine).unwrap();
             assert_eq!(
@@ -221,7 +194,7 @@ mod ios {
                         .delete(2)
                         .delete(3)
                         .delete(1)
-                        .bytes(),
+                        .finish(1),
                 )
                 .unwrap();
             registry.sync(&engine).unwrap();
@@ -237,18 +210,18 @@ mod ios {
             let host = UIView::initWithFrame(UIView::alloc(mtm), CGRect::ZERO);
             core::platform::ios::initialize(host.clone(), mtm).unwrap();
             let b = Batch::default()
-                .viewport(200.)
+                .viewport(200., 800.)
                 .create(1, 1)
                 .create(2, 2)
                 .text(2, "FFI to UIKit")
-                .children(&[2])
+                .children(1, &[2])
                 .root(1)
-                .bytes();
+                .finish(1);
             unsafe {
                 core::flush_commands(b.as_ptr(), b.len());
             }
             assert_eq!(host.subviews().count(), 1);
-            let b = Batch::default().root(0).delete(2).delete(1).bytes();
+            let b = Batch::default().root(0).delete(2).delete(1).finish(1);
             unsafe {
                 core::flush_commands(b.as_ptr(), b.len());
             }

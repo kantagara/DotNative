@@ -1,6 +1,10 @@
 //! UIKit Picker/DatePicker/WebView presentation smoke. Build for the simulator and run:
 //! `cargo build --example ios_controls_smoke --target aarch64-apple-ios-sim`
 //! `xcrun simctl spawn booted target/aarch64-apple-ios-sim/debug/examples/ios_controls_smoke`
+#[cfg(target_os = "ios")]
+#[path = "common/batch.rs"]
+mod batch;
+
 #[cfg(not(target_os = "ios"))]
 fn main() {
     eprintln!("This smoke test requires an iOS Simulator target.");
@@ -24,28 +28,15 @@ mod ios {
     use objc2_core_foundation::CGRect;
     use objc2_ui_kit::{UIDatePicker, UIView};
 
-    #[derive(Default)]
-    struct Batch {
-        data: Vec<u8>,
-        count: u32,
-    }
+    use crate::batch::Batch;
+
     fn s(p: &mut Vec<u8>, v: &str) {
         p.extend((v.len() as u32).to_le_bytes());
         p.extend(v.as_bytes());
     }
+
+    /// Control records on top of the shared writer.
     impl Batch {
-        fn op(&mut self, code: u8, payload: &[u8]) -> &mut Self {
-            self.data.push(code);
-            self.data.extend((payload.len() as u32).to_le_bytes());
-            self.data.extend(payload);
-            self.count += 1;
-            self
-        }
-        fn create(&mut self, id: u32, kind: u8) -> &mut Self {
-            let mut p = id.to_le_bytes().to_vec();
-            p.push(kind);
-            self.op(1, &p)
-        }
         fn picker(&mut self, id: u32, selected: i32, style: u8) -> &mut Self {
             let mut p = id.to_le_bytes().to_vec();
             p.extend(selected.to_le_bytes());
@@ -83,24 +74,6 @@ mod ios {
             s(&mut p, "1+1");
             self.op(69, &p)
         }
-        fn children(&mut self, ids: &[u32]) -> &mut Self {
-            let mut p = 1u32.to_le_bytes().to_vec();
-            p.extend((ids.len() as u32).to_le_bytes());
-            for id in ids {
-                p.extend(id.to_le_bytes());
-            }
-            self.op(4, &p)
-        }
-        fn delete(&mut self, id: u32) -> &mut Self {
-            self.op(6, &id.to_le_bytes())
-        }
-        fn bytes(&self) -> Vec<u8> {
-            let mut b = b"DNTV\x02\x00\x10\x00".to_vec();
-            b.extend(((16 + self.data.len()) as u32).to_le_bytes());
-            b.extend(self.count.to_le_bytes());
-            b.extend(&self.data);
-            b
-        }
     }
 
     pub fn run() {
@@ -124,9 +97,9 @@ mod ios {
                 .create(6, 20)
                 .html(6)
                 .bridge(6, "host")
-                .children(&[2, 3, 4, 5, 6])
+                .children(1, &[2, 3, 4, 5, 6])
                 .op(5, &1u32.to_le_bytes());
-            engine.flush(&first.bytes()).unwrap();
+            engine.flush(&first.finish(2)).unwrap();
             registry.sync(&engine).unwrap();
             for id in [2, 3, 4, 5] {
                 let frame = engine.frame(id).unwrap();
@@ -148,12 +121,17 @@ mod ios {
             assert!(web.class().name().to_str().unwrap().contains("WKWebView"));
             // Restyle the picker to a wheel, then remove the web view.
             engine
-                .flush(&Batch::default().picker(2, 0, 1).evaluate(6).bytes())
+                .flush(&Batch::default().picker(2, 0, 1).evaluate(6).finish(2))
                 .unwrap();
             registry.sync(&engine).unwrap();
             assert_eq!(engine.take_actions().len(), 1);
             engine
-                .flush(&Batch::default().children(&[2, 3, 4, 5]).delete(6).bytes())
+                .flush(
+                    &Batch::default()
+                        .children(1, &[2, 3, 4, 5])
+                        .delete(6)
+                        .finish(2),
+                )
                 .unwrap();
             registry.sync(&engine).unwrap();
             println!("PASS iOS native controls smoke");
