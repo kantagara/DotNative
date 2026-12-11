@@ -17,6 +17,7 @@ use style::layout_style;
 mod measure;
 pub use measure::{Frame, Measure, RequireNativeMeasure};
 mod model;
+mod tree;
 use model::{at, Model};
 /// Everything outside the node itself that shapes a node's Taffy style. When it
 /// matches the context a tree was built with, only changed nodes are restyled.
