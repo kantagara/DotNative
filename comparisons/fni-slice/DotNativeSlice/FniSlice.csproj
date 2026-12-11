@@ -22,6 +22,8 @@
     <!-- Random demo data; the slice shows the comparison's shared fixtures instead (Demo/SliceDemoStore.cs). -->
     <FniPluginOnly Include="$(FniRoot)Demo/DemoStore.cs" />
     <FniPluginOnly Include="$(FniRoot)Demo/DemoCatalog.cs" />
+    <!-- Rooms, messages and send come from Shared SliceStore (Demo/SliceChatService.cs). -->
+    <FniPluginOnly Include="$(FniRoot)Demo/DemoChats.cs" />
     <FniPluginOnly Include="$(FniRoot)Features/Auth/Repository/SessionService.cs" />
     <FniPluginOnly Include="$(FniRoot)Features/Auth/Repository/CognitoSessionResult.cs" />
     <FniPluginOnly Include="$(FniRoot)Features/Chats/Data/GroupPhotoStorage.cs" />

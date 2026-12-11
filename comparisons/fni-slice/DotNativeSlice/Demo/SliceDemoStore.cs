@@ -196,7 +196,7 @@ internal sealed class DemoStore
     public static SharedGame Source(Game game) =>
         Fixtures.Games[int.Parse(game.Id.AsSpan(5), CultureInfo.InvariantCulture) - 1];
 
-    private string IdOf(string name) =>
+    public string IdOf(string name) =>
         name == SliceData.Me ? DemoAccount.Id : peopleByName[name].Id;
 
     private Game Convert(SharedGame source)
