@@ -30,6 +30,29 @@ impl<'a> Reader<'a> {
     pub(crate) fn u32(&mut self) -> Result<u32> {
         Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
     }
+    pub(crate) fn i64(&mut self) -> Result<i64> {
+        Ok(i64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+    }
+    pub(crate) fn rgba(&mut self) -> Result<[u8; 4]> {
+        Ok(self.take(4)?.try_into().unwrap())
+    }
+    /// One byte that must be `0` or `1`; anything else fails with `message`.
+    pub(crate) fn flag(&mut self, message: &'static str) -> Result<bool> {
+        match self.u8()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(Error::Wire(message)),
+        }
+    }
+    /// `u32` length prefix followed by that many UTF-8 bytes.
+    pub(crate) fn str(&mut self) -> Result<&'a str> {
+        let len = self.u32()? as usize;
+        std::str::from_utf8(self.take(len)?).map_err(|_| Error::Wire("invalid UTF-8"))
+    }
+    /// Bytes not consumed yet.
+    pub(crate) fn remaining(&self) -> usize {
+        self.bytes.len() - self.cursor
+    }
     pub(crate) fn id(&mut self) -> Result<u32> {
         let id = self.u32()?;
         if id == 0 {
@@ -37,7 +60,7 @@ impl<'a> Reader<'a> {
         }
         Ok(id)
     }
-    fn f32(&mut self) -> Result<f32> {
+    pub(crate) fn f32(&mut self) -> Result<f32> {
         Ok(f32::from_le_bytes(self.take(4)?.try_into().unwrap()))
     }
     pub(crate) fn distance(&mut self) -> Result<f32> {

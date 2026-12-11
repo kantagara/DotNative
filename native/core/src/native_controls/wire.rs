@@ -1,5 +1,6 @@
 //! Wire parsing and validation of opcodes 65-74.
 use super::*;
+use crate::protocol::Reader;
 
 const MAX_PICKER_ITEMS: usize = 10_000;
 const MAX_HOSTS: usize = 256;
@@ -7,51 +8,6 @@ const MAX_URL: usize = 8 * 1024;
 const MAX_SCRIPT: usize = 1024 * 1024;
 const MAX_DIALOG_BUTTONS: usize = 16;
 const MAX_ALERT_BUTTONS: usize = 8;
-
-struct Bytes<'a> {
-    bytes: &'a [u8],
-    cursor: usize,
-}
-impl<'a> Bytes<'a> {
-    fn take(&mut self, count: usize) -> Result<&'a [u8]> {
-        let end = self
-            .cursor
-            .checked_add(count)
-            .ok_or(Error::Wire("length overflow"))?;
-        let value = self
-            .bytes
-            .get(self.cursor..end)
-            .ok_or(Error::Wire("truncated field"))?;
-        self.cursor = end;
-        Ok(value)
-    }
-    fn u8(&mut self) -> Result<u8> {
-        Ok(self.take(1)?[0])
-    }
-    fn u32(&mut self) -> Result<u32> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
-    }
-    fn i64(&mut self) -> Result<i64> {
-        Ok(i64::from_le_bytes(self.take(8)?.try_into().unwrap()))
-    }
-    fn id(&mut self) -> Result<u32> {
-        match self.u32()? {
-            0 => Err(Error::Wire("zero node ID")),
-            id => Ok(id),
-        }
-    }
-    fn str(&mut self) -> Result<&'a str> {
-        let len = self.u32()? as usize;
-        std::str::from_utf8(self.take(len)?).map_err(|_| Error::Wire("invalid UTF-8"))
-    }
-    fn done(&self) -> Result<()> {
-        if self.cursor == self.bytes.len() {
-            Ok(())
-        } else {
-            Err(Error::Wire("trailing bytes"))
-        }
-    }
-}
 
 fn valid_web_url(url: &str) -> bool {
     if url.len() > MAX_URL || url.chars().any(|c| c.is_control() || c == ' ') {
@@ -94,10 +50,7 @@ fn valid_bridge(name: &str) -> bool {
 
 /// Parses one complete payload of opcodes 65–74.
 pub(crate) fn parse(opcode: u8, payload: &[u8]) -> Result<ControlCommand<'_>> {
-    let mut p = Bytes {
-        bytes: payload,
-        cursor: 0,
-    };
+    let mut p = Reader::new(payload);
     let command = match opcode {
         OP_PICKER => {
             let id = p.id()?;
@@ -112,7 +65,7 @@ pub(crate) fn parse(opcode: u8, payload: &[u8]) -> Result<ControlCommand<'_>> {
             }
             let placeholder = Arc::from(p.str()?);
             // Each item needs at least its 4-byte length; bound the allocation.
-            if count > (payload.len() - p.cursor) / 4 {
+            if count > p.remaining() / 4 {
                 return Err(Error::Wire("truncated field"));
             }
             let mut items = Vec::with_capacity(count);
@@ -148,8 +101,8 @@ pub(crate) fn parse(opcode: u8, payload: &[u8]) -> Result<ControlCommand<'_>> {
             let in_range = |v: i64| (0..=limit).contains(&v);
             let min = (flags & 1 != 0).then_some(min);
             let max = (flags & 2 != 0).then_some(max);
-            let unused_zero = (flags & 1 != 0 || p.bytes[15..23] == [0; 8])
-                && (flags & 2 != 0 || p.bytes[23..31] == [0; 8]);
+            let unused_zero = (flags & 1 != 0 || payload[15..23] == [0; 8])
+                && (flags & 2 != 0 || payload[23..31] == [0; 8]);
             if !in_range(value)
                 || !min.is_none_or(in_range)
                 || !max.is_none_or(in_range)
