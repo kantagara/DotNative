@@ -255,6 +255,8 @@ struct Bridge {
     host: GlobalRef,
     host_class: GlobalRef,
     view_class: GlobalRef,
+    /// `NativeHost$NodeView`, the only class `NativeHost.create` may return.
+    node_view_class: GlobalRef,
     string_class: GlobalRef,
     methods: RefCell<Vec<Option<Rc<Resolved>>>>,
 }
@@ -264,10 +266,16 @@ impl Bridge {
         let host_class = env.get_object_class(host)?;
         let view_class = env.find_class("android/view/View")?;
         let string_class = env.find_class("java/lang/String")?;
+        // `FindClass` from a native method uses the class loader of the Java method
+        // that called it. `start` is a native method of NativeHost, so NativeHost's own
+        // loader resolves its private nested NodeView class (a lookup through the
+        // first created view's runtime class would trust an overridable factory).
+        let node_view_class = env.find_class("com/dotnative/runtime/NativeHost$NodeView")?;
         Ok(Self {
             host: env.new_global_ref(host)?,
             host_class: env.new_global_ref(host_class)?,
             view_class: env.new_global_ref(view_class)?,
+            node_view_class: env.new_global_ref(node_view_class)?,
             string_class: env.new_global_ref(string_class)?,
             methods: RefCell::new(vec![None; METHODS.len()]),
         })
@@ -275,10 +283,13 @@ impl Bridge {
     fn view_class(&self) -> &JClass<'static> {
         self.view_class.as_obj().into()
     }
+    fn node_view_class(&self) -> &JClass<'static> {
+        self.node_view_class.as_obj().into()
+    }
     fn string_class(&self) -> &JClass<'static> {
         self.string_class.as_obj().into()
     }
-    fn resolve(&self, env: &mut JNIEnv, method: M, target: &JObject) -> Result<Rc<Resolved>> {
+    fn resolve(&self, env: &mut JNIEnv, method: M) -> Result<Rc<Resolved>> {
         if let Some(resolved) = &self.methods.borrow()[method as usize] {
             return Ok(resolved.clone());
         }
@@ -289,19 +300,14 @@ impl Bridge {
                 env.get_method_id(class, name, signature)?
             }
             Owner::View => env.get_method_id(self.view_class(), name, signature)?,
-            Owner::Target => {
-                let class = env.get_object_class(target)?;
-                let id = env.get_method_id(&class, name, signature);
-                env.delete_local_ref(class)?;
-                id?
-            }
+            // Resolved against NodeView itself; every target is verified to be an
+            // instance of it when the view is created (see `Registry::sync`).
+            Owner::Target => env.get_method_id(self.node_view_class(), name, signature)?,
         };
         let parameters = parameter_codes(signature)
             .ok_or(Error::Tree("invalid cached JNI signature"))?
             .into_boxed_slice();
         let resolved = Rc::new(Resolved { id, parameters });
-        // Target-resolved IDs are only reusable for the same class; every node view
-        // is a NativeHost$NodeView created by NativeHost.create.
         self.methods.borrow_mut()[method as usize] = Some(resolved.clone());
         Ok(resolved)
     }
@@ -315,7 +321,7 @@ impl Bridge {
     ) -> Result<JValueOwned<'local>> {
         let (name, _, ret, _) = METHODS[method as usize];
         context(name, node);
-        let resolved = self.resolve(env, method, target)?;
+        let resolved = self.resolve(env, method)?;
         if args.len() > MAX_ARGS
             || resolved.parameters.len() != args.len()
             || resolved
@@ -339,7 +345,8 @@ impl Bridge {
             Ret::Object => ReturnType::Object,
             Ret::Array => ReturnType::Array,
         };
-        // SAFETY: the method ID was resolved from METHODS for this target's class and
+        // SAFETY: the method ID was resolved from METHODS (for Owner::Target against
+        // NodeView, whose instances are the only targets: checked after M::Create) and
         // the argument kinds were checked against that signature above.
         unsafe { env.call_method_unchecked(target, resolved.id, ret, &raw[..args.len()]) }
             .map_err(err)
@@ -402,14 +409,25 @@ impl Measure for NativeMeasurer {
                 // face). Registrations are never removed, and the returned reference
                 // is stored with this one, so the memory outlives the typeface.
                 let bytes = asset.data.clone();
+                // SAFETY: the pointer/length describe `bytes`, which is never mutated.
+                // Invariant: bytes handed to Java are never freed. On success the
+                // returned box is stored with the registration; on any failure after
+                // this point one clone is leaked on purpose (`mem::forget` below). The
+                // leak is bounded by font_assets' registration budget (64 fonts, 32 MiB).
                 let data =
                     unsafe { env.new_direct_byte_buffer(bytes.as_ptr().cast_mut(), bytes.len()) }?;
-                self.bridge.host(
+                let registered = self.bridge.host(
                     env,
                     M::RegisterFont,
                     0,
                     &[JValue::Object(&family), JValue::Object(&data)],
-                )?;
+                );
+                if registered.is_err() {
+                    // Java may already hold a Font built over the buffer (registerFont
+                    // can throw after Font.Builder(bytes).build()): never free it.
+                    std::mem::forget(bytes.clone());
+                }
+                registered?;
                 Ok(Box::new(bytes))
             })
         })
@@ -759,6 +777,11 @@ impl Registry {
                             ],
                         )?
                         .l()?;
+                    // Owner::Target method IDs are resolved against NodeView and called
+                    // unchecked: refuse anything else (create is final, this is the guard).
+                    if !env.is_instance_of(&v, b.node_view_class())? {
+                        return Err(Error::Tree("NativeHost.create must return a NodeView"));
+                    }
                     slot.insert(env.new_global_ref(v)?);
                 }
                 if self.applied.get(&id).is_none_or(|o| {
@@ -1642,6 +1665,8 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_start(
         }
         Ok(()) => {}
     }
+    // SAFETY: scalar-only call into the host runtime's exported entry point (no pointers);
+    // JNI calls this on the Activity's main thread, the thread the runtime is bound to.
     unsafe { dotnative_app_start(w, h) }
 }
 #[no_mangle]
@@ -1651,6 +1676,8 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_resize(
     w: jfloat,
     h: jfloat,
 ) -> jint {
+    // SAFETY: scalar-only call into the host runtime's exported entry point (no pointers);
+    // JNI calls this on the Activity's main thread, the thread the runtime is bound to.
     unsafe { dotnative_app_resize(w, h) }
 }
 #[no_mangle]
@@ -1661,6 +1688,8 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_windowInsets(
     bottom: jfloat,
     keyboard: jfloat,
 ) -> jint {
+    // SAFETY: scalar-only call into the host runtime's exported entry point (no pointers);
+    // JNI calls this on the Activity's main thread, the thread the runtime is bound to.
     unsafe { dotnative_app_insets(top, bottom, keyboard) }
 }
 #[no_mangle]
@@ -1668,6 +1697,8 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_tick(
     _env: JNIEnv,
     _class: JClass,
 ) -> jint {
+    // SAFETY: scalar-only call into the host runtime's exported entry point (no pointers);
+    // JNI calls this on the Activity's main thread, the thread the runtime is bound to.
     unsafe { dotnative_app_tick() }
 }
 #[no_mangle]
@@ -1685,6 +1716,21 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_stop(
     _env: JNIEnv,
     _class: JClass,
 ) -> jint {
+    // A stop that arrives while a flush (or another registry use) is on the stack
+    // must not panic on a RefCell borrow. Status 1 makes NativeHost.pollStop retry
+    // in 10 ms (the same status a not-yet-released session uses), so it is the
+    // right answer here; any other nonzero status would reach check() and crash.
+    // Checked before the managed stop so the session is not half torn down.
+    let busy = REGISTRY.with(|r| r.try_borrow_mut().is_err())
+        || crate::ENGINE.with(|e| e.try_borrow_mut().is_err());
+    if busy {
+        log(
+            LOG_ERROR,
+            "stop deferred: the registry or engine is borrowed by a flush in progress",
+        );
+        return 1;
+    }
+    // SAFETY: FFI call with no arguments; the managed host owns its own state.
     let result = unsafe { dotnative_app_stop() };
     if result == 0 {
         crate::plugins::detach();
@@ -1694,8 +1740,14 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_stop(
         crate::locale::reset();
         // Dropping the registry and the engine's measurer releases every view
         // GlobalRef and the cached class references of this session.
-        REGISTRY.with(|r| r.borrow_mut().take());
-        crate::ENGINE.with(|e| e.borrow_mut().take());
+        // Both were verified free above and nothing in between can borrow them;
+        // if that ever changes, report a retry instead of panicking.
+        let released = REGISTRY.with(|r| r.try_borrow_mut().map(|mut r| r.take()).is_ok())
+            && crate::ENGINE.with(|e| e.try_borrow_mut().map(|mut e| e.take()).is_ok());
+        if !released {
+            log(LOG_ERROR, "stop could not release the session: borrowed");
+            return 1;
+        }
     } else if result < 0 {
         log(LOG_ERROR, &format!("stop failed with status {result}"));
     }
@@ -1738,6 +1790,19 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_locale(
     tags: jni::objects::JString,
     direction: jint,
 ) -> jint {
+    // NativeHost.startWhenReady calls syncLocale() before start(), when MAIN_THREAD is
+    // not recorded yet and the first report must still be stored. Only reject a call
+    // from a thread other than the recorded main thread.
+    if MAIN_THREAD
+        .get()
+        .is_some_and(|main| *main != std::thread::current().id())
+    {
+        log(
+            LOG_ERROR,
+            "NativeHost.locale called off the main thread; report dropped",
+        );
+        return -1;
+    }
     let tags: String = match env.get_string(&tags) {
         Ok(s) => s.into(),
         Err(_) => return -1,
@@ -1757,6 +1822,8 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_activity(
     _class: JClass,
     activity: jint,
 ) -> jint {
+    // SAFETY: scalar-only call into the host runtime's exported entry point (no pointers);
+    // JNI calls this on the Activity's main thread, the thread the runtime is bound to.
     unsafe { dotnative_app_activity(activity) }
 }
 
@@ -1766,6 +1833,8 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_systemTheme(
     _class: JClass,
     theme: jint,
 ) -> jint {
+    // SAFETY: scalar-only call into the host runtime's exported entry point (no pointers);
+    // JNI calls this on the Activity's main thread, the thread the runtime is bound to.
     unsafe { dotnative_app_system_theme(theme) }
 }
 
@@ -1774,12 +1843,16 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_systemTheme(
 thread_local! {
     static PLUGIN_BRIDGE: RefCell<Option<(Arc<JavaVM>, GlobalRef)>> = const { RefCell::new(None) };
 }
+// SAFETY (caller contract): the plugin runtime passes `bytes` valid for `len` bytes for
+// the duration of the call and invokes this on the thread that registered the channel.
 unsafe extern "C" fn dispatch_plugin(bytes: *const u8, len: usize) {
     let bridge = PLUGIN_BRIDGE.with(|slot| slot.borrow().clone());
     if let Some((vm, class)) = bridge {
         if let Ok(mut env) = vm.attach_current_thread() {
             let result = env.with_local_frame(8, |env| -> jni::errors::Result<()> {
                 let data =
+                    // SAFETY: the plugin runtime guarantees `bytes` points to `len` readable bytes for the
+                    // duration of this callback; the slice is copied into a Java array before returning.
                     env.byte_array_from_slice(unsafe { std::slice::from_raw_parts(bytes, len) })?;
                 let class: &JClass = class.as_obj().into();
                 env.call_static_method(class, "dispatch", "([B)V", &[JValue::Object(&data)])?;
@@ -1824,6 +1897,8 @@ pub extern "system" fn Java_com_dotnative_plugins_NativeChannels_nativeReply(
     let Ok(bytes) = env.convert_byte_array(bytes) else {
         return -1;
     };
+    // SAFETY: pointer and length come from the same live Vec, which outlives the call;
+    // the callee copies the bytes before returning.
     unsafe { crate::plugins::dotnative_plugin_reply(bytes.as_ptr(), bytes.len()) }
 }
 
@@ -1835,5 +1910,7 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_accessibility(
     scale: f32,
     contrast: jint,
 ) -> jint {
+    // SAFETY: scalar-only call into the host runtime's exported entry point (no pointers);
+    // JNI calls this on the Activity's main thread, the thread the runtime is bound to.
     unsafe { dotnative_app_accessibility(motion, scale, contrast) }
 }
