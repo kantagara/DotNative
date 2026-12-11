@@ -86,7 +86,7 @@ mod ios {
         let weak = autoreleasepool(|_| {
             let host = UIView::initWithFrame(UIView::alloc(mtm), CGRect::ZERO);
             let mut registry = NativeRegistry::new(host.clone(), mtm);
-            let mut engine = Engine::new(Box::new(NativeMeasurer::new(mtm)));
+            let mut engine = Engine::new(Box::new(NativeMeasurer::new(mtm, host.clone())));
             let text = "Native multiline text wraps using UIKit metrics. Živeli! 🙂";
             let b = Batch::default()
                 .viewport(320.)

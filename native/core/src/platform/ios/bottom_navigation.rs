@@ -1,3 +1,4 @@
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::{NSArray, NSObjectProtocol};

@@ -1,4 +1,5 @@
 //! UIKit owns the transition context and calls didShow after completion.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
 use block2::RcBlock;
 use objc2_core_foundation::CGPoint;

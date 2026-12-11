@@ -2,6 +2,7 @@
 //! UISheetPresentationController detents. Presentation is requested from the
 //! committed tree; completion and user dismissal are reported as events 37/38.
 //! Managed code removes the host only after UIKit reports the dismissal.
+//! All calls below require the main thread, proven by `MainThreadMarker`.
 use crate::{protocol::ModalOptions, Engine, Kind};
 use block2::RcBlock;
 use objc2::{
@@ -143,6 +144,10 @@ impl ModalController {
         *self.ivars().options.borrow_mut() = Some(options.clone());
     }
 
+    /// # Safety
+    /// `sheet` must be this controller's non-nil `sheetPresentationController`. The
+    /// detent class selectors used here are guarded by `respondsToSelector:` where newer
+    /// than the minimum iOS version.
     unsafe fn configure_sheet(&self, sheet: &AnyObject, options: &ModalOptions) {
         let Some(class) = AnyClass::get(c"UISheetPresentationControllerDetent") else {
             return;
