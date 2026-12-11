@@ -74,10 +74,12 @@ pub unsafe extern "C" fn dotnative_register_platform_view(
     rebind: Option<Rebind>,
     context: *mut c_void,
 ) -> i32 {
-    if crate::bind_thread().is_err() || name.is_null() || create.is_none() || name_len > 64 {
+    if crate::bind_thread().is_err() || create.is_none() {
         return -1;
     }
-    let bytes = unsafe { std::slice::from_raw_parts(name, name_len) };
+    let Some(bytes) = (unsafe { crate::ffi::borrow_bytes(name, name_len, 64) }) else {
+        return -1;
+    };
     let Ok(name) = std::str::from_utf8(bytes) else {
         return -1;
     };
@@ -100,4 +102,34 @@ pub unsafe extern "C" fn dotnative_register_platform_view(
         );
         0
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    unsafe extern "C" fn create(_: u32, _: *mut c_void) -> *mut c_void {
+        std::ptr::null_mut()
+    }
+
+    #[test]
+    fn registration_rejects_bad_names_without_reading_them() {
+        let dangling = std::ptr::NonNull::<u8>::dangling().as_ptr();
+        let register = |name: *const u8, len: usize| unsafe {
+            dotnative_register_platform_view(
+                name,
+                len,
+                Some(create),
+                None,
+                None,
+                std::ptr::null_mut(),
+            )
+        };
+        assert_eq!(register(std::ptr::null(), 4), -1);
+        assert_eq!(register(dangling, 0), -1);
+        assert_eq!(register(dangling, 65), -1);
+        assert_eq!(register(b"ok.view".as_ptr(), 7), 0);
+        let _foreign = crate::ForeignThread::enter();
+        assert_eq!(register(b"other.view".as_ptr(), 10), -1);
+    }
 }

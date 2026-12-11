@@ -4,6 +4,17 @@
 //! in place. Other platforms ship assets as managed resources and report none here.
 use std::ffi::c_void;
 
+/// Longest asset name accepted from callers, in bytes.
+const NAME_MAX: usize = 4096;
+
+/// Borrows an asset name from caller memory; `None` when null or above `NAME_MAX`.
+///
+/// # Safety
+/// `name` is readable for `name_len` bytes for the duration of the call.
+unsafe fn name_bytes<'a>(name: *const u8, name_len: usize) -> Option<&'a [u8]> {
+    unsafe { crate::ffi::borrow_bytes(name, name_len, NAME_MAX) }
+}
+
 /// Opens the asset `name` (UTF-8, `name_len` bytes). On success returns a handle and
 /// sets `*data`/`*length`; the bytes stay valid until `dotnative_asset_close`.
 /// Returns null when the asset does not exist or the platform has no asset store.
@@ -17,10 +28,12 @@ pub unsafe extern "C" fn dotnative_asset_open(
     data: *mut *const u8,
     length: *mut u64,
 ) -> *mut c_void {
-    if name.is_null() || data.is_null() || length.is_null() {
+    if data.is_null() || length.is_null() {
         return std::ptr::null_mut();
     }
-    let name = unsafe { std::slice::from_raw_parts(name, name_len) };
+    let Some(name) = (unsafe { name_bytes(name, name_len) }) else {
+        return std::ptr::null_mut();
+    };
     match imp::open(name) {
         Some((handle, bytes, len)) => {
             unsafe {
@@ -40,7 +53,7 @@ pub unsafe extern "C" fn dotnative_asset_open(
 /// `name` is readable for `name_len` bytes.
 #[no_mangle]
 pub unsafe extern "C" fn dotnative_asset_exists(name: *const u8, name_len: usize) -> i32 {
-    i32::from(!name.is_null() && imp::exists(unsafe { std::slice::from_raw_parts(name, name_len) }))
+    i32::from(unsafe { name_bytes(name, name_len) }.is_some_and(imp::exists))
 }
 
 /// Releases a handle returned by `dotnative_asset_open`; its bytes become invalid.
@@ -190,6 +203,30 @@ mod imp {
 
 #[cfg(all(test, not(target_os = "android")))]
 mod tests {
+    #[test]
+    fn names_above_the_cap_are_rejected_before_any_read() {
+        let dangling = std::ptr::NonNull::<u8>::dangling().as_ptr();
+        unsafe {
+            assert!(super::name_bytes(dangling, super::NAME_MAX + 1).is_none());
+            assert!(super::name_bytes(dangling, usize::MAX).is_none());
+            assert!(super::name_bytes(std::ptr::null(), 3).is_none());
+            assert_eq!(super::name_bytes(dangling, 0), Some(&[][..]));
+            let long = vec![b'a'; super::NAME_MAX];
+            assert_eq!(
+                super::name_bytes(long.as_ptr(), long.len()).map(<[u8]>::len),
+                Some(super::NAME_MAX)
+            );
+            let (mut data, mut length) = (std::ptr::null(), 0u64);
+            let open =
+                super::dotnative_asset_open(dangling, super::NAME_MAX + 1, &mut data, &mut length);
+            assert!(open.is_null());
+            assert_eq!(
+                super::dotnative_asset_exists(dangling, super::NAME_MAX + 1),
+                0
+            );
+        }
+    }
+
     #[test]
     fn exists_is_false_without_an_asset_store() {
         let name = b"app/missing.ttf";
