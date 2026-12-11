@@ -9,7 +9,7 @@ use crate::{Engine, Error, Frame, Kind, Node, Result};
 use gtk::{prelude::*, subclass::prelude::*};
 use std::{collections::HashMap, sync::Arc};
 
-type Nodes = im::HashMap<u32, Arc<Node>>;
+type Nodes = imbl::HashMap<u32, Arc<Node>>;
 type Hierarchy = [(u32, u32, Frame)];
 
 impl Registry {

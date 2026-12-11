@@ -107,7 +107,7 @@ extern "C" fn emit(id: u32, kind: u32, value: f32, text: *const u8, length: i32)
 pub(super) struct Renderer {
     handle: isize,
     api: Api,
-    applied: im::HashMap<u32, std::sync::Arc<Node>>,
+    applied: imbl::HashMap<u32, std::sync::Arc<Node>>,
     frames: HashMap<u32, Frame>,
 }
 impl Renderer {
@@ -122,7 +122,7 @@ impl Renderer {
         Ok(Self {
             handle,
             api,
-            applied: im::HashMap::new(),
+            applied: imbl::HashMap::new(),
             frames: HashMap::new(),
         })
     }

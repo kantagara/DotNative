@@ -125,7 +125,7 @@ impl Model {
         if self.reachable()?.len() != self.nodes.len() {
             return Err(Error::Tree("unreachable nodes"));
         }
-        let mut parents = im::HashMap::new();
+        let mut parents = imbl::HashMap::new();
         for (id, node) in &self.nodes {
             for child in &node.children {
                 parents.insert(*child, *id);

@@ -3,7 +3,7 @@
 use crate::{Engine, Kind, Node};
 use std::{collections::HashMap, sync::Arc};
 
-pub(crate) fn plan(previous: &im::HashMap<u32, Arc<Node>>, engine: &Engine) -> Vec<(u32, u32)> {
+pub(crate) fn plan(previous: &imbl::HashMap<u32, Arc<Node>>, engine: &Engine) -> Vec<(u32, u32)> {
     fn tree<'a>(
         id: u32,
         get: &impl Fn(u32) -> Option<&'a Node>,

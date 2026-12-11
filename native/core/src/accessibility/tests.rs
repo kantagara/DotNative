@@ -242,7 +242,7 @@ fn plan_merges_labels_orders_children_and_announces_live_regions() {
     assert_eq!(third.orders, [1]);
     assert_eq!(ordered_children(&get, 1), None);
     // A fresh presenter applies every node with semantics.
-    let fresh = plan(&im::HashMap::new(), &e, &[], none, false);
+    let fresh = plan(&imbl::HashMap::new(), &e, &[], none, false);
     assert_eq!(fresh.nodes, [1, 2]);
     // Re-sending identical semantics does no presentation work.
     let previous = e.presentation_nodes();

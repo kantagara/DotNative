@@ -416,7 +416,7 @@ fn special_and_observer_sets_match_an_oracle_and_copies_are_isolated() {
     assert!(copy.special.len() > e.model.special.len());
 }
 
-fn set_of(set: &im::OrdSet<u32>) -> std::collections::BTreeSet<u32> {
+fn set_of(set: &imbl::OrdSet<u32>) -> std::collections::BTreeSet<u32> {
     set.iter().copied().collect()
 }
 

@@ -233,7 +233,7 @@ pub(crate) struct Plan {
 /// Live-region text changes are queued as announcements when `live` is true
 /// (adapters with native live regions pass false).
 pub(crate) fn plan(
-    previous: &im::HashMap<u32, Arc<Node>>,
+    previous: &imbl::HashMap<u32, Arc<Node>>,
     engine: &Engine,
     recycled: &[(u32, u32)],
     force: impl Fn(u32, &Node, Option<&Node>) -> bool,

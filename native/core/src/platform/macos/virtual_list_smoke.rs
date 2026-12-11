@@ -20,7 +20,7 @@ pub fn run_virtual_list_smoke() {
         sheets: HashMap::new(),
         host,
         entries: HashMap::new(),
-        applied: im::HashMap::new(),
+        applied: imbl::HashMap::new(),
         frames: HashMap::new(),
         root: 0,
         mtm,

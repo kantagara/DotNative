@@ -45,7 +45,7 @@ where
 }
 
 pub(super) fn plan(registry: &Registry, engine: &Engine) -> a11y::Plan {
-    let previous: im::HashMap<_, _> = registry
+    let previous: imbl::HashMap<_, _> = registry
         .entries
         .iter()
         .filter_map(|(id, e)| e.applied.as_ref().map(|n| (*id, n.clone())))

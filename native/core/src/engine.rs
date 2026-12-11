@@ -127,7 +127,7 @@ impl Engine {
         self.model.base_flow.max(1)
     }
     /// O(1) shared presentation snapshot. Unchanged payloads are never deep-cloned.
-    pub(crate) fn presentation_nodes(&self) -> im::HashMap<u32, Arc<Node>> {
+    pub(crate) fn presentation_nodes(&self) -> imbl::HashMap<u32, Arc<Node>> {
         self.model.nodes.clone()
     }
     /// Drains committed imperative requests in batch order. Presentation

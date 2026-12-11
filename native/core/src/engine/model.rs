@@ -23,20 +23,20 @@ pub(crate) struct Changes {
 
 #[derive(Clone, Default)]
 pub(super) struct Model {
-    pub(super) nodes: im::HashMap<u32, Arc<Node>>,
+    pub(super) nodes: imbl::HashMap<u32, Arc<Node>>,
     pub(super) root: u32,
     pub(super) last_id: u32,
     pub(super) viewport: [f32; 2],
     pub(super) font_revision: u64,
     /// Last assigned `Node::revision`.
     pub(super) revision: u64,
-    pub(super) font_assets: im::HashMap<u32, crate::font_assets::FontAsset>,
+    pub(super) font_assets: imbl::HashMap<u32, crate::font_assets::FontAsset>,
     /// Child -> parent index. Exact whenever the model is committed.
-    pub(super) parents: im::HashMap<u32, u32>,
+    pub(super) parents: imbl::HashMap<u32, u32>,
     /// Navigation, pages, bottom bars and desktop shells (validated every batch).
-    pub(super) special: im::OrdSet<u32>,
+    pub(super) special: imbl::OrdSet<u32>,
     /// Nodes with a layout observer revision.
-    pub(super) observers: im::OrdSet<u32>,
+    pub(super) observers: imbl::OrdSet<u32>,
     pub(super) changes: Changes,
     /// Application base flow inherited by the root: 1 LTR, 2 RTL.
     pub(super) base_flow: u8,
