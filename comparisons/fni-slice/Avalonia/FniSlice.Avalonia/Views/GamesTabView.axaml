@@ -248,7 +248,6 @@
             <Border
                 DockPanel.Dock="Top"
                 Classes="menu"
-                Height="340"
                 IsVisible="{Binding FilterOpen}"
             >
                 <ScrollViewer>
