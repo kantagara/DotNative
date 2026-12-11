@@ -103,6 +103,12 @@ const FIRST_ROW: u32 = 1_000;
 fn build(navigation: bool) -> (Engine, std::rc::Rc<std::cell::Cell<usize>>) {
     let calls = std::rc::Rc::new(std::cell::Cell::new(0));
     let mut e = Engine::new(Box::new(CountingMeasure(calls.clone())));
+    e.flush(&fixture(navigation)).unwrap();
+    (e, calls)
+}
+
+/// The wire bytes of the fixture tree built by `build`.
+pub(crate) fn fixture(navigation: bool) -> Vec<u8> {
     let mut b = Batch::default();
     b.viewport(390., 844.);
     let document = 4;
@@ -132,8 +138,7 @@ fn build(navigation: bool) -> (Engine, std::rc::Rc<std::cell::Cell<usize>>) {
     }
     b.children(document, &sections);
     b.root(if navigation { 1 } else { 3 });
-    e.flush(&b.bytes()).unwrap();
-    (e, calls)
+    b.bytes()
 }
 
 fn time(label: &str, iterations: u32, mut f: impl FnMut(u32)) -> Duration {
