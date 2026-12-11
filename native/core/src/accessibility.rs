@@ -47,14 +47,16 @@ pub(crate) mod role {
     pub const NONE: u8 = 15;
 }
 
-/// Event kinds reported by adapters (managed `NativeEventKind` 30–34).
+/// Event kinds reported by adapters (managed `NativeEventKind` 30-34); the values
+/// live in `events::kinds`.
 #[allow(dead_code)]
 pub(crate) mod event {
-    pub const ACTIVATE: u32 = 30;
-    pub const INCREMENT: u32 = 31;
-    pub const DECREMENT: u32 = 32;
-    pub const CUSTOM_ACTION: u32 = 33;
-    pub const FOCUS_CHANGED: u32 = 34;
+    use crate::events::kinds;
+    pub const ACTIVATE: u32 = kinds::EVENT_ACCESSIBILITY_ACTIVATE;
+    pub const INCREMENT: u32 = kinds::EVENT_ACCESSIBILITY_INCREMENT;
+    pub const DECREMENT: u32 = kinds::EVENT_ACCESSIBILITY_DECREMENT;
+    pub const CUSTOM_ACTION: u32 = kinds::EVENT_ACCESSIBILITY_CUSTOM_ACTION;
+    pub const FOCUS_CHANGED: u32 = kinds::EVENT_ACCESSIBILITY_FOCUS_CHANGED;
 }
 
 #[derive(Clone, Debug, PartialEq)]

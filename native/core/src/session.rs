@@ -17,21 +17,17 @@ pub fn initialize(measure: Box<dyn Measure>) -> Result<()> {
             .try_borrow_mut()
             .map_err(|_| Error::Tree("reentrant engine access"))?;
         if slot.is_some() {
-            return Err(Error::Tree("session already initialized"));
+            return Err(Error::AlreadyInitialized);
         }
         *slot = Some(Engine::new(measure));
         Ok(())
     })
 }
-/// True when `error` says `initialize` already ran. Matches both the old
-/// `Tree` value `initialize` still returns and `Error::AlreadyInitialized`.
+/// True when `error` says `initialize` already ran (`Error::AlreadyInitialized`).
 // Only the Android adapter calls it (and the unit tests).
 #[cfg(any(test, target_os = "android"))]
 pub(crate) fn is_already_initialized(error: &Error) -> bool {
-    matches!(
-        error,
-        Error::AlreadyInitialized | Error::Tree("session already initialized")
-    )
+    matches!(error, Error::AlreadyInitialized)
 }
 /// Verifies the caller is the engine's owner thread. On Android the owner is the
 /// thread that ran `initialize` (`claim_owner`); a call before that fails instead
@@ -282,16 +278,15 @@ mod tests {
     }
 
     #[test]
-    fn already_initialized_helper_matches_old_and_new_values() {
-        assert!(is_already_initialized(&Error::AlreadyInitialized));
-        assert!(is_already_initialized(&Error::Tree(
-            "session already initialized"
-        )));
+    fn second_initialize_reports_already_initialized() {
+        ENGINE.with(|e| *e.borrow_mut() = None);
+        initialize(Box::new(RequireNativeMeasure)).unwrap();
+        let error = initialize(Box::new(RequireNativeMeasure)).unwrap_err();
+        assert!(matches!(error, Error::AlreadyInitialized));
+        assert!(is_already_initialized(&error));
         assert!(!is_already_initialized(&Error::Tree("other")));
-        assert_eq!(
-            Error::AlreadyInitialized.to_string(),
-            "session already initialized"
-        );
+        assert_eq!(error.to_string(), "session already initialized");
+        ENGINE.with(|e| *e.borrow_mut() = None);
     }
 
     #[test]

@@ -6,9 +6,7 @@ pub enum Error {
     Tree(&'static str),
     Measurement(&'static str),
     Layout(taffy::TaffyError),
-    /// `initialize` ran twice in one process. Not returned yet: `initialize`
-    /// still returns the old `Tree` value until the Android adapter (P11)
-    /// switches to `session::is_already_initialized`.
+    /// `initialize` ran twice in one process (see `session::is_already_initialized`).
     AlreadyInitialized,
 }
 pub type Result<T> = std::result::Result<T, Error>;
