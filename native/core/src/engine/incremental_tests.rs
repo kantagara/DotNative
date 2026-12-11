@@ -313,3 +313,99 @@ fn both_layout_generations_share_native_text_sizes() {
     e.flush(&b.bytes()).unwrap();
     assert_eq!(e.text_sizes.len(), 1);
 }
+
+fn observe_layout(b: &mut Batch, id: u32, revision: u32) {
+    let mut p = id.to_le_bytes().to_vec();
+    p.extend(revision.to_le_bytes());
+    b.op(36, &p);
+}
+
+/// `special` and `observers` are persistent sets that are copied with every
+/// candidate model. They must track a plain `BTreeSet` oracle through many
+/// inserts and removals, and a model copied earlier must not see later mutation.
+#[test]
+fn special_and_observer_sets_match_an_oracle_and_copies_are_isolated() {
+    use std::collections::BTreeSet;
+    const PAGES: u32 = 2000;
+    const OBSERVED: u32 = 2000;
+    const BATCHES: u32 = 4;
+    // Node 1 is the navigation root, node 2 the first page; it hosts the
+    // observed text nodes and is never deleted.
+    let mut e = engine();
+    let mut next = 3;
+    let mut pages: Vec<u32> = vec![2];
+    let mut texts: Vec<u32> = vec![];
+    let mut special: BTreeSet<u32> = BTreeSet::from([1, 2]);
+    let mut observers: BTreeSet<u32> = BTreeSet::new();
+    let mut snapshot = None;
+    for batch in 0..BATCHES {
+        let mut b = Batch::default();
+        if batch == 0 {
+            b.viewport(300., 600.).create(1, 10).create(2, 11);
+        }
+        for _ in 0..PAGES / BATCHES {
+            b.create(next, 11);
+            special.insert(next);
+            pages.push(next);
+            next += 1;
+        }
+        for _ in 0..OBSERVED / BATCHES {
+            b.create(next, 2).text(next, "row");
+            observe_layout(&mut b, next, 1);
+            observers.insert(next);
+            texts.push(next);
+            next += 1;
+        }
+        b.children(2, &texts).children(1, &pages);
+        if batch == 0 {
+            b.navigation(1, 1).root(1);
+        }
+        e.flush(&b.bytes()).unwrap();
+        assert_eq!(set_of(&e.model.special), special);
+        assert_eq!(set_of(&e.model.observers), observers);
+        if batch == BATCHES - 1 {
+            snapshot = Some((e.model.clone(), special.clone(), observers.clone()));
+        }
+    }
+    assert_eq!(e.node_count(), 1 + pages.len() + texts.len());
+
+    // Delete every other page (keeping the first) and every other observed
+    // text, and clear the observer on every other survivor.
+    let mut b = Batch::default();
+    let doomed_pages: Vec<u32> = pages.iter().copied().skip(1).step_by(2).collect();
+    let doomed_texts: Vec<u32> = texts.iter().copied().step_by(2).collect();
+    pages.retain(|id| !doomed_pages.contains(id));
+    texts.retain(|id| !doomed_texts.contains(id));
+    b.children(2, &texts).children(1, &pages);
+    for id in &doomed_pages {
+        b.delete(*id);
+        special.remove(id);
+    }
+    for id in &doomed_texts {
+        b.delete(*id);
+        observers.remove(id);
+    }
+    for id in texts.iter().copied().step_by(2) {
+        observe_layout(&mut b, id, 0);
+        observers.remove(&id);
+    }
+    e.flush(&b.bytes()).unwrap();
+    assert_eq!(set_of(&e.model.special), special);
+    assert_eq!(set_of(&e.model.observers), observers);
+    assert_eq!(e.node_count(), 1 + pages.len() + texts.len());
+    // The engine still validates and lays out the surviving tree.
+    for id in pages.iter().chain(texts.iter()) {
+        assert!(e.frame(*id).is_ok(), "frame of {id}");
+    }
+    assert!(e.frame(doomed_pages[0]).is_err());
+
+    // The model copied mid-way is unaffected by everything that happened after.
+    let (copy, copy_special, copy_observers) = snapshot.unwrap();
+    assert_eq!(set_of(&copy.special), copy_special);
+    assert_eq!(set_of(&copy.observers), copy_observers);
+    assert!(copy.special.len() > e.model.special.len());
+}
+
+fn set_of(set: &im::OrdSet<u32>) -> std::collections::BTreeSet<u32> {
+    set.iter().copied().collect()
+}
