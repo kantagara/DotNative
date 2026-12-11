@@ -143,6 +143,7 @@
                     Classes="submit"
                     Classes.valid="{Binding Valid}"
                     Command="{Binding SignIn}"
+                    Focusable="False"
                     Height="{s:H 56}"
                     Margin="{s:Pad 0,16,0,0}"
                     CornerRadius="16"

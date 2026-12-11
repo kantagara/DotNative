@@ -29,7 +29,7 @@ emulator-5554, Release APK with R8 (`AndroidLinkTool=r8`; `r8.json` is produced,
 | Chats "+" toast | x | - |
 | Chat room: opened at newest, send enabled/clears field, message appears at the bottom, composer above keyboard | x | x |
 | Group room header icon toast | x | - |
-| Room moves to top of list after send | not 1:1, see below | - |
+| Room moves to top of list after send | x (see iOS walk) | - |
 | Profile rows in order, Terms toast | x | x |
 | Dark mode switch | x | x |
 | Language row expands inline flags, flag switches and stores | x | x |
@@ -41,10 +41,6 @@ Rows marked `-` use the same `ShowNotInDemo` command as a row that was exercised
 
 ## Not 1:1 / open
 
-- **Room moves to the top after send**: `SliceStore.Chats` sorts by `LastMessage.SentAt`, and `SliceStore.Send` stamps
-  `DateTime.Now`. The fixtures are dated January 2027, newer than the device clock (Dec 2026 here), so a sent message
-  does not outrank them and the room stays where it was. This is in Shared (needs a send timestamp later than every
-  fixture or fixtures in the past); the Avalonia app only displays what `SliceStore.Chats` returns.
 - Russian group label "Настройки конфиденциальности рекламы" is clipped on one line (no wrap), like a one-line label.
 - Language card: the real app only shows the English ring on the selected flag; same here.
 - The password field has a light border at rest (`#F6F6F6`), copied from the real login form.
@@ -69,3 +65,48 @@ Rows marked `-` use the same `ShowNotInDemo` command as a row that was exercised
 - M PLUS Rounded 1c loads by its real family name, "Rounded Mplus 1c".
 - Icons are the shared PNGs; MaterialIcons glyphs (font linked from Shared) are used for a few chevrons and the
   send/pencil icons.
+
+## iOS walk (2026-12-11)
+
+Release build for `iossimulator-arm64`, fresh install on simulator 1B61135C (iOS 26.5, system appearance dark), driven by tap / swipe / typing and compared with `reference/*.png`.
+
+| Row | iOS | Note |
+|---|---|---|
+| First launch: language card over the landing, English shown selected | ✓ | Matches 01-language (card is a few points taller, Apply label bolder than the reference) |
+| Flag tap switches the UI language at once and stores `selected_local`; Apply only closes | ✓ | Srpski, English, Русский each switched at once; Apply closed the card |
+| Card returns on the next launch when only Apply was pressed | ✓ | Fresh install, Apply without a flag, relaunch: card shown again |
+| Stored language skips the card on the next launch | ✓ | |
+| Theme follows the system (dark) until the switch is used; stored choice wins on relaunch | ✓ | Light chosen, relaunch stayed light; dark chosen, relaunch stayed dark. System-light start not tried |
+| Light and dark both look right | ✓ | Home, Profile checked in light |
+| Landing: orbit animation, Sign in to Login, "Register" toast | ✓ | |
+| Login: back chevron, eye toggle, Sign in disabled until both fields filled | ✓ | Back chevron present, not tapped from login |
+| Login: wrong password toast (`requestFailed`), no inline text | ✓ | Seen with keyboard closed; with the keyboard up the toast sits behind it |
+| Login: right password to Home, session stored | ✓ | Relaunch opens Home |
+| Login: form visible above the keyboard, Sign in reachable | ✓ | Fixed: one tap on Sign in with the keyboard up used to only dismiss the keyboard |
+| Login: Forgot password, Google, Apple toast | ✓ | |
+| Home: list scrolls (virtualized), sport dropdown, filter by sport | ✓ | |
+| Home: sort, each of the 5 options | ✓ | Closest default; price ascending / descending, earliest, latest checked on the first row |
+| Home: filter Apply / Reset / Cancel | ✓ | Min price 400 applied; Reset clears the fields and keeps the panel open; Cancel closes it |
+| Home: "+" toast | ✓ | |
+| Card tap and card "Sign up" button open Details, no sign-up | ✓ | |
+| My games: Upcoming / Finished, empty Finished text, button reads "Details" | ✓ | |
+| Details content and Sign up: DP avatar, missing -1, also on the card, in My games, button gone | ✓ | |
+| Details: share icon, organizer chip, Players overview, See on map toasts | ✓ | |
+| Chats: list, search filters by name, "+" toast | ✓ | |
+| Chat room: opens at newest, send disabled when empty, send appends and clears, composer above keyboard | ✓ | |
+| Group room header icon toast | ✓ | |
+| Room moves to top of the list after send | ✓ | Shared now stamps the sent message after the fixtures |
+| Profile: rows in order, nothing below Sign out | ✓ | |
+| Profile: pencil badge, Add or change a sport, Edit your information, Terms, Privacy policy, Ad privacy settings toast | ✓ | |
+| Dark mode switch | ✓ | |
+| Language row expands inline flags, flag switches and stores | ✓ | |
+| Sign out returns to Landing; relaunch after sign out opens Landing | ✓ | |
+| Relaunch while signed in keeps session, language, theme | ✓ | |
+
+Fixed in this walk:
+
+- Game card price pill: "10800 RSD / 900 RSD" ran out of the pill on the right; padding 12,4 to 6,4.
+- Profile menu: rows were spaced 16 apart (the real list has no spacing) and drawn bold; the stack has no spacing now and rows use Medium, so the row pitch and weight match `09-profile.png`.
+- Login: Sign in is `Focusable=False` (as the chat Send button), so a tap with the keyboard open signs in instead of only closing the keyboard.
+
+Left as is: after a sort or sport change the list keeps its scroll offset.
