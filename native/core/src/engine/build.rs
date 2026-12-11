@@ -1,0 +1,380 @@
+//! Builds the candidate Taffy tree for a commit: restyles what changed against
+//! the spare generation, runs layout through the native measurer and verifies
+//! the result. Nothing here touches the active generation.
+
+use super::{
+    layout::LayoutContext, model::at, style::layout_style, Engine, Generation, Model, Node,
+    TextSizes,
+};
+use crate::{protocol::Kind, Error, Result};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
+use taffy::prelude::*;
+
+/// A laid-out candidate, ready to become the active generation.
+pub(super) struct Built {
+    pub(super) tree: TaffyTree<u32>,
+    pub(super) ids: HashMap<u32, NodeId>,
+    pub(super) context: LayoutContext,
+    /// Nodes changed between the active generation and the candidate model.
+    pub(super) since_active: HashSet<u32>,
+}
+
+/// Page sizing taken from the layout context, keyed by node.
+struct Pages {
+    bottom_insets: HashMap<u32, f32>,
+    content: HashMap<u32, bool>,
+}
+
+impl Engine {
+    /// Lays out `model` on top of the spare generation (or a copy of the
+    /// active one). A failure drops the spare; the active tree is untouched
+    /// and seeds the next attempt.
+    pub(super) fn build_layout(&mut self, model: &Model, changed: &HashSet<u32>) -> Result<Built> {
+        // Nodes whose committed state differs from the active layout's model.
+        let mut since_active = changed.clone();
+        since_active.extend(self.dirty_since_layout.iter().copied());
+        // Two committed layout generations alternate. A failed candidate is
+        // discarded; the active tree remains intact and seeds the next attempt.
+        let Generation {
+            model: baseline,
+            mut tree,
+            mut ids,
+            context: baseline_context,
+            delta: mut since_baseline,
+        } = self.spare.take().unwrap_or_else(|| Generation {
+            model: self.model.clone(),
+            tree: self.tree.clone(),
+            ids: self.ids.clone(),
+            context: self.context.clone(),
+            delta: HashSet::new(),
+        });
+        since_baseline.extend(since_active.iter().copied());
+        #[cfg(debug_assertions)]
+        assert_changes_tracked(model, &baseline, &since_baseline);
+        unlink_removed(model, &baseline, &since_baseline, &mut tree, &mut ids)?;
+        // Scroll pages fill the navigation viewport. UIKit animates their
+        // adjusted content inset together with large/inline header transitions.
+        // Subtracting a static bar height here gives the two pages incompatible
+        // geometry while the native header is still animating.
+        let context = self.layout_context(model);
+        let restyle_all = baseline_context.as_ref() != Some(&context);
+        let targets: Vec<u32> = if restyle_all {
+            model.nodes.keys().copied().collect()
+        } else {
+            since_baseline
+                .iter()
+                .copied()
+                .filter(|id| model.nodes.contains_key(id))
+                .collect()
+        };
+        restyle(model, &baseline, &context, &targets, &mut tree, &mut ids)?;
+        link_children(model, &baseline, &since_baseline, &mut tree, &ids)?;
+        if model.root != 0 {
+            self.compute(model, &mut tree, ids[&model.root])?;
+            let check_all = restyle_all || self.context.as_ref() != Some(&context);
+            self.verify_finite(model, &tree, &ids, &since_active, check_all)?;
+        }
+        Ok(Built {
+            tree,
+            ids,
+            context,
+            since_active,
+        })
+    }
+
+    /// Runs Taffy with the native leaf measurer.
+    fn compute(&mut self, model: &Model, tree: &mut TaffyTree<u32>, root: NodeId) -> Result<()> {
+        #[cfg(test)]
+        {
+            self.layout_passes += 1;
+        }
+        let mut failure = None;
+        tree.compute_layout_with_measure(
+            root,
+            Size {
+                width: AvailableSpace::Definite(model.viewport[0]),
+                height: AvailableSpace::Definite(model.viewport[1]),
+            },
+            |known, available, _, context, _| {
+                // A native measurer may leave a pending JNI exception. Once
+                // it fails, do not make additional native calls in this batch.
+                if failure.is_some() {
+                    return Size::ZERO;
+                }
+                let Some(id) = context else {
+                    return Size::ZERO;
+                };
+                match self.measure_leaf(model, *id, known, available) {
+                    Ok(size) => size,
+                    Err(error) => {
+                        failure = Some(error);
+                        Size::ZERO
+                    }
+                }
+            },
+        )?;
+        match failure {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    /// Native size of one leaf, served from the text-size cache when possible.
+    fn measure_leaf(
+        &mut self,
+        model: &Model,
+        id: u32,
+        known: Size<Option<f32>>,
+        available: Size<AvailableSpace>,
+    ) -> Result<Size<f32>> {
+        let node = &model.nodes[&id];
+        // Text and button sizes depend only on the node and the query.
+        let pure = matches!(node.kind, Kind::Text | Kind::Button);
+        if pure {
+            if let Some(size) = self
+                .text_sizes
+                .get(&id)
+                .filter(|entry| Arc::ptr_eq(&entry.node, node))
+                .and_then(|entry| entry.sizes.iter().find(|(q, _)| *q == (known, available)))
+            {
+                return Ok(size.1);
+            }
+        }
+        match self.measure.measure(node, known, available) {
+            Ok(size)
+                if size.width.is_finite()
+                    && size.height.is_finite()
+                    && size.width >= 0.
+                    && size.height >= 0. =>
+            {
+                if pure {
+                    let entry = self.text_sizes.entry(id).or_insert_with(|| TextSizes {
+                        node: node.clone(),
+                        sizes: Vec::new(),
+                    });
+                    if !Arc::ptr_eq(&entry.node, node) || entry.sizes.len() >= 16 {
+                        entry.node = node.clone();
+                        entry.sizes.clear();
+                    }
+                    entry.sizes.push(((known, available), size));
+                }
+                Ok(size)
+            }
+            Ok(size) => {
+                eprintln!("Invalid native measurement: node {id}, kind {:?}, known {known:?}, available {available:?}, result {size:?}", model.nodes[&id].kind);
+                Err(at(id, Error::Measurement("invalid measured size")))
+            }
+            Err(error) => Err(at(id, error)),
+        }
+    }
+
+    /// Deleted nodes release their sizes; rejected candidates may leave
+    /// entries for nodes that never committed, so the map is also bounded.
+    pub(super) fn prune_text_sizes(&mut self, model: &Model, since_active: &HashSet<u32>) {
+        for id in since_active {
+            if !model.nodes.contains_key(id) {
+                self.text_sizes.remove(id);
+            }
+        }
+        if self.text_sizes.len() > 2 * model.nodes.len() + 1024 {
+            self.text_sizes.retain(|id, entry| {
+                model
+                    .nodes
+                    .get(id)
+                    .is_some_and(|node| Arc::ptr_eq(node, &entry.node))
+            });
+        }
+    }
+}
+
+#[cfg(debug_assertions)]
+fn assert_changes_tracked(model: &Model, baseline: &Model, since_baseline: &HashSet<u32>) {
+    for (id, node) in &model.nodes {
+        debug_assert!(
+            since_baseline.contains(id)
+                || baseline
+                    .nodes
+                    .get(id)
+                    .is_some_and(|old| Arc::ptr_eq(old, node)),
+            "untracked change to node {id}"
+        );
+    }
+    for id in baseline.nodes.keys() {
+        debug_assert!(model.nodes.contains_key(id) || since_baseline.contains(id));
+    }
+}
+
+/// Unlinks removed hierarchies first, before reparenting/removing Taffy IDs.
+fn unlink_removed(
+    model: &Model,
+    baseline: &Model,
+    since_baseline: &HashSet<u32>,
+    tree: &mut TaffyTree<u32>,
+    ids: &mut HashMap<u32, NodeId>,
+) -> Result<()> {
+    for id in since_baseline {
+        let Some(old) = baseline.nodes.get(id) else {
+            continue;
+        };
+        if model
+            .nodes
+            .get(id)
+            .is_none_or(|new| new.children != old.children)
+        {
+            tree.set_children(ids[id], &[])?;
+        }
+    }
+    for id in since_baseline {
+        if baseline.nodes.contains_key(id) && !model.nodes.contains_key(id) {
+            tree.remove(ids.remove(id).unwrap())?;
+        }
+    }
+    Ok(())
+}
+
+/// Recomputes the Taffy style of every target, creating leaves for new nodes
+/// and marking nodes whose measured content changed dirty.
+fn restyle(
+    model: &Model,
+    baseline: &Model,
+    context: &LayoutContext,
+    targets: &[u32],
+    tree: &mut TaffyTree<u32>,
+    ids: &mut HashMap<u32, NodeId>,
+) -> Result<()> {
+    let mut pages = Pages {
+        bottom_insets: HashMap::new(),
+        content: HashMap::new(),
+    };
+    for (id, inset, subtract) in &context.pages {
+        pages.bottom_insets.insert(*id, *inset);
+        pages.content.insert(*id, *subtract);
+    }
+    for id in targets {
+        let node = &model.nodes[id];
+        let style = node_style(model, *id, context, &pages);
+        if let Some(taffy_id) = ids.get(id).copied() {
+            if tree.style(taffy_id)? != &style {
+                tree.set_style(taffy_id, style)?;
+            }
+            if baseline
+                .nodes
+                .get(id)
+                .is_some_and(|old| content_changed(old, node))
+            {
+                tree.mark_dirty(taffy_id)?;
+            }
+        } else {
+            let taffy_id = if node.kind.is_container() {
+                tree.new_leaf(style)?
+            } else {
+                tree.new_leaf_with_context(style, *id)?
+            };
+            ids.insert(*id, taffy_id);
+        }
+    }
+    Ok(())
+}
+
+/// Whether a leaf's native measurement may differ between the two states.
+fn content_changed(old: &Node, node: &Node) -> bool {
+    old.text != node.text
+        || old.font_revision != node.font_revision
+        || old.font_asset != node.font_asset
+        || old.font_axes != node.font_axes
+        || old.text_runs != node.text_runs
+        || old.typography != node.typography
+        || old.style != node.style
+        || old.control != node.control
+        || old.text_input != node.text_input
+        || old.image != node.image
+}
+
+/// The Taffy style of node `id`, with navigation page, modal and safe-area
+/// sizing from the layout context applied.
+fn node_style(model: &Model, id: u32, context: &LayoutContext, pages: &Pages) -> taffy::Style {
+    let node = &model.nodes[&id];
+    let mut root_viewport = model.viewport;
+    if context.bottom_safe_area > 0.
+        && id == model.root
+        && node.kind != Kind::Navigation
+        && !context.root_owns_bottom
+    {
+        root_viewport[1] = (root_viewport[1] - context.bottom_safe_area).max(0.);
+    }
+    let mut style = layout_style(node, id == model.root, root_viewport);
+    style.scrollbar_width = context.scrollbar_width;
+    let navigation_viewport = context.navigation_viewport;
+    if node.kind == Kind::Navigation && id != model.root {
+        style.size = Size {
+            width: Dimension::length(navigation_viewport[0]),
+            height: Dimension::length(navigation_viewport[1]),
+        };
+    }
+    if node.kind == Kind::NavigationPage || pages.content.contains_key(&id) {
+        if node.kind == Kind::NavigationPage {
+            style.position = Position::Absolute;
+        }
+        style.size = Size {
+            width: Dimension::length(navigation_viewport[0]),
+            height: Dimension::length(
+                (navigation_viewport[1]
+                    - pages.bottom_insets.get(&id).copied().unwrap_or(0.)
+                    - if pages.content.get(&id).copied().unwrap_or(
+                        node.header.visible
+                            && !node.header.large_title
+                            && node.header.opacity == 1.,
+                    ) {
+                        context.bar_height
+                    } else {
+                        0.
+                    })
+                .max(0.),
+            ),
+        };
+    }
+    if node.kind == Kind::ModalHost {
+        // Presented above the owner in its own native container: always
+        // the full window viewport, independent of the owner's geometry.
+        style.position = Position::Absolute;
+        style.inset = taffy::Rect {
+            left: LengthPercentageAuto::length(0.),
+            top: LengthPercentageAuto::length(0.),
+            right: LengthPercentageAuto::auto(),
+            bottom: LengthPercentageAuto::auto(),
+        };
+        style.margin = taffy::Rect::zero();
+        style.size = Size {
+            width: Dimension::length(model.viewport[0]),
+            height: Dimension::length(model.viewport[1]),
+        };
+    }
+    style
+}
+
+/// Re-links Taffy children of every changed node whose child list differs.
+fn link_children(
+    model: &Model,
+    baseline: &Model,
+    since_baseline: &HashSet<u32>,
+    tree: &mut TaffyTree<u32>,
+    ids: &HashMap<u32, NodeId>,
+) -> Result<()> {
+    for id in since_baseline {
+        let Some(node) = model.nodes.get(id) else {
+            continue;
+        };
+        if baseline
+            .nodes
+            .get(id)
+            .is_none_or(|old| old.children != node.children)
+        {
+            let children: Vec<_> = node.children.iter().map(|id| ids[id]).collect();
+            tree.set_children(ids[id], &children)?;
+        }
+    }
+    Ok(())
+}
