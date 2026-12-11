@@ -187,3 +187,19 @@ mod imp {
     }
     pub(super) fn close(_handle: *mut c_void) {}
 }
+
+#[cfg(all(test, not(target_os = "android")))]
+mod tests {
+    #[test]
+    fn exists_is_false_without_an_asset_store() {
+        let name = b"app/missing.ttf";
+        assert_eq!(
+            unsafe { super::dotnative_asset_exists(name.as_ptr(), name.len()) },
+            0
+        );
+        assert_eq!(
+            unsafe { super::dotnative_asset_exists(std::ptr::null(), 0) },
+            0
+        );
+    }
+}
