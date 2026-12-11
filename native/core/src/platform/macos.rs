@@ -1680,13 +1680,23 @@ impl Registry {
                 }
             }
             for (id, old) in &self.applied {
-                if engine.node(*id).is_some_and(|n| n.children != old.children) {
+                if let Some(new) = engine.node(*id).filter(|n| n.children != old.children) {
+                    // Children that stay keep their view mounted: removing a view
+                    // from its window resigns a focused text field.
+                    let stable = old
+                        .children
+                        .iter()
+                        .filter(|c| new.children.contains(c))
+                        .eq(new.children.iter().filter(|c| old.children.contains(c)));
                     for child in &old.children {
                         // Modal hosts live in their sheet window.
                         if engine
                             .node(*child)
                             .is_some_and(|n| n.kind == Kind::ModalHost)
                         {
+                            continue;
+                        }
+                        if stable && new.children.contains(child) {
                             continue;
                         }
                         if let Some(e) = self
@@ -1713,11 +1723,18 @@ impl Registry {
                         {
                             continue;
                         }
-                        self.entries[&id]
+                        let parent = self.entries[&id]
                             .document
                             .as_deref()
-                            .unwrap_or(&self.entries[&id].view)
-                            .addSubview(&self.entries[child].view);
+                            .unwrap_or(&self.entries[&id].view);
+                        let view = &self.entries[child].view;
+                        // SAFETY: plain property read on the main thread.
+                        if unsafe { view.superview() }
+                            .is_some_and(|superview| std::ptr::eq(&*superview, parent))
+                        {
+                            continue;
+                        }
+                        parent.addSubview(view);
                     }
                 }
             }
