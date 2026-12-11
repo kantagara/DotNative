@@ -1,7 +1,7 @@
 //! The one engine per process: its owner thread, the commit marker and the
 //! shared flush path every platform adapter runs through.
 
-use crate::{diagnostics, protocol, protocol::Command, Engine, Error, Measure, Result};
+use crate::{diagnostics, protocol::Command, Engine, Error, Measure, Result};
 use std::{cell::RefCell, sync::OnceLock, thread::LocalKey, thread::ThreadId};
 
 static OWNER: OnceLock<ThreadId> = OnceLock::new();
@@ -25,8 +25,8 @@ pub fn initialize(measure: Box<dyn Measure>) -> Result<()> {
 }
 /// True when `error` says `initialize` already ran. Matches both the old
 /// `Tree` value `initialize` still returns and `Error::AlreadyInitialized`.
-// Used by the Android adapter from P11 on; until then it matches the old value itself.
-#[allow(dead_code)]
+// Only the Android adapter calls it so far; other targets would warn.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn is_already_initialized(error: &Error) -> bool {
     matches!(
         error,
@@ -143,12 +143,9 @@ pub(crate) fn flush_with<P: Presenter>(
                 .try_borrow_mut()
                 .map_err(|_| Error::Tree("reentrant engine"))?;
             let engine = engine.as_mut().ok_or(Error::Tree("missing engine"))?;
-            {
-                // TODO(wave 3): use Engine::parse + Engine::commit_parsed to avoid the second parse
-                let commands = protocol::parse(bytes)?;
-                presenter.before_commit(engine, &commands)?;
-            }
-            engine.flush(bytes)?;
+            let commands = Engine::parse(bytes)?;
+            presenter.before_commit(engine, &commands)?;
+            engine.commit_parsed(&commands)?;
             engine.report_layouts()?;
             presenter.present(engine)
         })
