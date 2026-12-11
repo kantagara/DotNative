@@ -14,7 +14,7 @@ emulator-5554, Release APK with R8 (`AndroidLinkTool=r8`; `r8.json` is produced,
 | Login: back, eye toggle, Sign in disabled until both fields filled | x | x |
 | Login: wrong password toast `requestFailed`, no inline text | x | x |
 | Login: right password to Home, session stored | x | x |
-| Login form stays visible above the keyboard (both fields; the Sign in button is reached by scrolling) | x | x |
+| Login form stays visible above the keyboard, Sign in reachable (form scrolls to its end) | x | x |
 | Login "Forgot your password?", Google, Apple toast | - | x |
 | Home list (virtualized), card opens details, card "Sign up" opens details and does not sign up | x | x |
 | Home sport dropdown | - | - |
@@ -41,7 +41,7 @@ Rows marked `-` use the same `ShowNotInDemo` command as a row that was exercised
 
 ## Not 1:1 / open
 
-- Russian group label "Настройки конфиденциальности рекламы" is clipped on one line (no wrap), like a one-line label.
+- Russian group label "Настройки конфиденциальности рекламы" now wraps to two lines (fixed; checked on Android and iOS).
 - Language card: the real app only shows the English ring on the selected flag; same here.
 - The password field has a light border at rest (`#F6F6F6`), copied from the real login form.
 
