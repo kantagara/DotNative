@@ -12,6 +12,13 @@ pub(super) fn traits(field: &AnyObject, node: &Node) {
         // UIKit forwards optional UITextInputTraits accessors. objc2's debug
         // verifier requires a concrete Method and rejects legitimate forwarded
         // messages. Keep the exact UIKit ABI here; all other view calls stay typed.
+        // SAFETY: each pointer is objc_msgSend called with exactly the C signature
+        // of the Objective-C method it is used for, which is the arm64/x86_64 ABI
+        // for that message: `- (BOOL)isSecureTextEntry`,
+        // `- (void)setSecureTextEntry:(BOOL)`, `- (void)setXxx:(NSInteger)` for the
+        // enum setters (keyboard, return key, capitalization, correction, spell
+        // check) and `- (void)setTextContentType:(NSString * _Nullable)`. The
+        // receiver is a live UITextField/UITextView and this runs on the main thread.
         let set_bool: unsafe extern "C-unwind" fn(
             *const AnyObject,
             objc2::runtime::Sel,
