@@ -30,6 +30,17 @@ embed-manifest = "=1.5.0"
 imbl = "=7.0.2"
 taffy = { version = "=0.11.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid"] }
 
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "allow"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+unwrap_used = "warn"
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
