@@ -64,15 +64,49 @@ public abstract class ScreenComponent(UiContext ui) : Component
 
     public virtual void Leave() { }
 
-    protected void NavigateAuth(ApplicationScreen page) => ui.Router.Go(page);
-
     protected void OpenLogin() => ui.Router.OpenLogin();
+
+#if FNI_SLICE
+    // comparisons/fni-slice compares seven screens. Everything they link to (registration,
+    // recovery, editor, profiles, share, maps, documents) answers with one toast, in all four apps.
+    protected static readonly bool InSlice = true;
+
+    protected void NotInSlice() =>
+        ShowRecoveryToast(FniSlice.Shared.SliceData.NotInDemo(presentation.Locale.Value));
+
+    protected Action OutsideSlice(Action? action) => NotInSlice;
+
+    protected void NavigateAuth(ApplicationScreen page)
+    {
+        if (page is ApplicationScreen.Landing or ApplicationScreen.Login)
+            ui.Router.Go(page);
+        else
+            NotInSlice();
+    }
+
+    protected void OpenRegistration() => NotInSlice();
+
+    protected void OpenRecovery() => NotInSlice();
+
+    protected Task SocialSignInAsync(string provider)
+    {
+        NotInSlice();
+        return Task.CompletedTask;
+    }
+#else
+    protected static readonly bool InSlice = false;
+
+    // The action itself; the comparison slice replaces it with its "not in this demo" toast.
+    protected Action OutsideSlice(Action? action) => action ?? (() => { });
+
+    protected void NavigateAuth(ApplicationScreen page) => ui.Router.Go(page);
 
     protected void OpenRegistration() => ui.Router.OpenRegistration();
 
     protected void OpenRecovery() => ui.Router.OpenRecovery();
 
     protected Task SocialSignInAsync(string provider) => ui.Router.SocialSignInAsync(provider);
+#endif
 
     protected Task RetryStartupAsync() => ui.Router.RetryStartupAsync();
 

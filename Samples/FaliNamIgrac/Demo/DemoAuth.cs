@@ -6,7 +6,14 @@ namespace FaliNamIgrac;
 internal sealed class DemoSessionService : ISessionService
 {
     private readonly object gate = new();
+#if FNI_SLICE
+    // comparisons/fni-slice: all four apps sign in against Shared FakeAuthService and keep the
+    // token in session.json (Shared JsonFileStore), so a relaunch opens Home.
+    private static FniSlice.Shims.FileStore Stored => FniSlice.Shims.FileStore.Session;
+    private bool signedIn = DemoBench.IsEnabled || Stored.Read("token") is not null;
+#else
     private bool signedIn = DemoBench.IsEnabled;
+#endif
 
     public bool IsSignedIn
     {
@@ -19,6 +26,26 @@ internal sealed class DemoSessionService : ISessionService
 
     public string Email => IsSignedIn ? DemoAccount.Email : "";
 
+#if FNI_SLICE
+    public async Task SignInAsync(string email, string password, CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        ArgumentException.ThrowIfNullOrWhiteSpace(password);
+        try
+        {
+            var session = await FniSlice
+                .Shared.AuthServiceFactory.Create()
+                .SignInAsync(email, password, token);
+            Stored.Write("token", session);
+        }
+        catch (FniSlice.Shared.AuthException)
+        {
+            throw new InvalidOperationException("Email ili lozinka nisu ispravni.");
+        }
+        lock (gate)
+            signedIn = true;
+    }
+#else
     public Task SignInAsync(string email, string password, CancellationToken token)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
@@ -36,6 +63,7 @@ internal sealed class DemoSessionService : ISessionService
             signedIn = true;
         return Task.CompletedTask;
     }
+#endif
 
     public Task<AccountInfo> AcceptWebSessionAsync(
         string accessToken,
@@ -96,6 +124,9 @@ internal sealed class DemoSessionService : ISessionService
     public Task SignOutAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+#if FNI_SLICE
+        Stored.Write("token", null);
+#endif
         lock (gate)
             signedIn = false;
         return Task.CompletedTask;

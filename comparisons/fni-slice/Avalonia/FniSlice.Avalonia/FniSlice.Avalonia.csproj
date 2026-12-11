@@ -5,6 +5,7 @@
     <AssemblyName>FniSlice.Avalonia</AssemblyName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
@@ -14,11 +15,10 @@
     <ProjectReference Include="..\..\Shared\FniSlice.Shared.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Assets are linked from ../Shared/Assets, never copied. Served as avares://FniSlice.Avalonia/Assets/... -->
-    <AvaloniaResource Include="..\..\Shared\Assets\fonts\*.ttf;..\..\Shared\Assets\fonts\*.otf" Link="Assets\fonts\%(Filename)%(Extension)" />
-    <AvaloniaResource Include="..\..\Shared\Assets\images\*.png;..\..\Shared\Assets\images\*.jpg" Link="Assets\images\%(Filename)%(Extension)" />
-    <AvaloniaResource Include="..\..\Shared\Assets\flags\*.png" Link="Assets\flags\%(Filename)%(Extension)" />
-    <AvaloniaResource Include="..\..\Shared\Assets\sports\*.png" Link="Assets\sports\%(Filename)%(Extension)" />
-    <AvaloniaResource Include="..\..\Shared\Assets\thumbnails\*.jpeg" Link="Assets\thumbnails\%(Filename)%(Extension)" />
+    <!-- Every image and font under ../Shared/Assets, linked (never copied). Served as avares://FniSlice.Avalonia/Assets/... -->
+    <AvaloniaResource
+      Include="..\..\Shared\Assets\**\*.png;..\..\Shared\Assets\**\*.jpg;..\..\Shared\Assets\**\*.jpeg;..\..\Shared\Assets\**\*.ttf;..\..\Shared\Assets\**\*.otf"
+      Link="Assets\%(RecursiveDir)%(Filename)%(Extension)"
+    />
   </ItemGroup>
 </Project>

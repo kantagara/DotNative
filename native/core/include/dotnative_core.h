@@ -79,6 +79,20 @@ int32_t dotnative_report_locale(const uint8_t *text, size_t length, int32_t dire
  * size (nothing written if `capacity` is smaller) or 0 before any report. */
 size_t dotnative_current_locale(uint8_t *buffer, size_t capacity);
 
+/* ---- Application assets ---- */
+
+/* Opens the packaged asset `name` (UTF-8). Android: an APK asset, read through
+ * AAssetManager (mapped when stored uncompressed, inflated once otherwise). Other
+ * platforms have no asset store and return NULL. On success sets *data and *length
+ * to the whole asset, valid until dotnative_asset_close. NULL when missing.
+ * Any thread, once NativeHost.start has run. */
+void* dotnative_asset_open(const uint8_t *name, size_t name_len, const uint8_t **data, uint64_t *length);
+/* 1 when the packaged asset `name` exists, else 0; reads nothing (a compressed asset is
+ * not inflated). Any thread, once NativeHost.start has run. */
+int32_t dotnative_asset_exists(const uint8_t *name, size_t name_len);
+/* Releases a handle from dotnative_asset_open (NULL is ignored). */
+void dotnative_asset_close(void *handle);
+
 /* ---- Plugin channels ---- */
 
 /* Request bytes are borrowed only during the callback. Invoked on the UI thread. */

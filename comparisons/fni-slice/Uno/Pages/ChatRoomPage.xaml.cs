@@ -15,36 +15,62 @@ public sealed partial class ChatRoomPage : Page
     public ChatRoomPage()
     {
         InitializeComponent();
-        MessagesList.ItemsSource = messages;
+        MessageBox.PlaceholderText = L.Get("chatMessageHint");
+        ApplyInsets();
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
+        base.OnNavigatedTo(e);
         chat = (Chat)e.Parameter;
+        HeaderInitials.Text = SliceData.Initials(chat.Name);
         HeaderName.Text = chat.Name;
-        HeaderInitials.Text = chat.Initials;
-        messages.Clear();
-        foreach (var message in SliceData.Messages(chat))
+        // A group room has no header avatar and an edit icon at the right instead.
+        HeaderAvatar.Visibility = chat.IsGroup ? Visibility.Collapsed : Visibility.Visible;
+        GroupButton.Visibility = chat.IsGroup ? Visibility.Visible : Visibility.Collapsed;
+        HeaderName.MaxWidth = chat.IsGroup ? 223 : 231;
+        foreach (var message in SliceStore.Messages(chat))
             messages.Add(new MessageItem(message));
-        ScrollToNewest();
+        MessagesList.ItemsSource = messages;
     }
 
-    private void ScrollToNewest()
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        App.InsetsChanged += ApplyInsets;
+        ScrollToEnd();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e) => App.InsetsChanged -= ApplyInsets;
+
+    private void ApplyInsets()
+    {
+        Safe.Padding = new Thickness(16, App.Top, 16, Math.Max(App.Bottom, App.Keyboard));
+        ScrollToEnd();
+    }
+
+    private void ScrollToEnd()
     {
         if (messages.Count > 0)
-            MessagesList.ScrollIntoView(messages[^1]);
+            DispatcherQueue.TryEnqueue(() => MessagesList.ScrollIntoView(messages[^1]));
     }
 
-    private void OnBack(object sender, RoutedEventArgs e) => App.RootFrame.GoBack();
+    private void OnTextChanged(object sender, TextChangedEventArgs e)
+    {
+        SendButton.IsEnabled = MessageBox.Text.Trim().Length > 0;
+        SendButton.Opacity = SendButton.IsEnabled ? 1 : .4;
+    }
 
     private void OnSend(object sender, RoutedEventArgs e)
     {
-        var text = ComposerBox.Text.Trim();
+        var text = MessageBox.Text.Trim();
         if (text.Length == 0)
             return;
-        var item = new MessageItem(new ChatMessage(SliceData.Me, text, DateTime.Now));
-        messages.Add(item);
-        ComposerBox.Text = string.Empty;
-        ScrollToNewest();
+        messages.Add(new MessageItem(SliceStore.Send(chat, text)));
+        MessageBox.Text = "";
+        ScrollToEnd();
     }
+
+    private void OnGroup(object sender, RoutedEventArgs e) => App.NotInDemo();
+
+    private void OnBack(object sender, RoutedEventArgs e) => App.RootFrame.GoBack();
 }

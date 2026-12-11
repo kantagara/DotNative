@@ -1,53 +1,24 @@
-using CoreGraphics;
 using Foundation;
-using Security;
-using UIKit;
 
 namespace FniSlice.Uno;
 
-/// <summary>iOS platform code: Keychain for the session token, UIActivityViewController for share.</summary>
+/// <summary>iOS platform code: the bytes of a bundled image, for Art to recolour.</summary>
 internal static class Native
 {
-    private const string Service = "com.fnislice.uno";
+    public static byte[] ReadAsset(string path) =>
+        File.ReadAllBytes(Path.Combine(NSBundle.MainBundle.BundlePath, "Assets", path));
 
-    private static SecRecord Query(string key) => new(SecKind.GenericPassword) { Service = Service, Account = key };
-
-    public static string? SecureRead(string key)
+    /// <summary>Makes the status bar text dark on a light page and light on a dark one.</summary>
+    public static void SetSystemBars(bool dark)
     {
-        var record = SecKeyChain.QueryAsRecord(Query(key), out var code);
-        return code == SecStatusCode.Success && record?.ValueData is { } data
-            ? NSString.FromData(data, NSStringEncoding.UTF8)?.ToString()
-            : null;
-    }
-
-    public static void SecureWrite(string key, string value)
-    {
-        SecureDelete(key);
-        SecKeyChain.Add(new SecRecord(SecKind.GenericPassword)
+        foreach (var scene in UIKit.UIApplication.SharedApplication.ConnectedScenes)
         {
-            Service = Service,
-            Account = key,
-            ValueData = NSData.FromString(value),
-            Accessible = SecAccessible.AfterFirstUnlockThisDeviceOnly,
-        });
-    }
-
-    public static void SecureDelete(string key) => SecKeyChain.Remove(Query(key));
-
-    public static void ShareText(string text)
-    {
-        var controller = new UIActivityViewController(new NSObject[] { new NSString(text) }, null);
-        var root = UIApplication.SharedApplication.ConnectedScenes
-            .OfType<UIWindowScene>()
-            .SelectMany(scene => scene.Windows)
-            .FirstOrDefault(window => window.IsKeyWindow)?.RootViewController;
-        while (root?.PresentedViewController is { } presented)
-            root = presented;
-        if (controller.PopoverPresentationController is { } popover && root?.View is { } view)
-        {
-            popover.SourceView = view;
-            popover.SourceRect = new CGRect(view.Bounds.Width / 2, view.Bounds.Height / 2, 1, 1);
+            if (scene is not UIKit.UIWindowScene windowScene)
+                continue;
+            foreach (var window in windowScene.Windows)
+                window.OverrideUserInterfaceStyle = dark
+                    ? UIKit.UIUserInterfaceStyle.Dark
+                    : UIKit.UIUserInterfaceStyle.Light;
         }
-        root?.PresentViewController(controller, true, null);
     }
 }

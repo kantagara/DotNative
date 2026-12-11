@@ -26,6 +26,23 @@ public sealed class LoginScreen : ScreenComponent
 
     private readonly FocusNode loginEmailFocus = new();
     private readonly FocusNode loginPasswordFocus = new();
+    private readonly ScrollController formScroll = new();
+    private float keyboardHeight;
+
+    // With the keyboard up the form scrolls to its end so the fields and Sign in stay in view.
+    private void KeepSignInVisible()
+    {
+        var height = Insets.Keyboard;
+        if (height == keyboardHeight)
+            return;
+        keyboardHeight = height;
+        if (height > 0)
+            dispatcher.Post(() =>
+            {
+                if (!disposed)
+                    formScroll.JumpTo(10000);
+            });
+    }
 
     private Element SignIn()
     {
@@ -57,6 +74,7 @@ public sealed class LoginScreen : ScreenComponent
                 );
             return label;
         }
+        KeepSignInVisible();
         var canSignIn =
             form.Password.Length > 0
             && System.Text.RegularExpressions.Regex.IsMatch(form.Email, "^[^@]+@[^@]+\\.[^@]+");
@@ -220,6 +238,7 @@ public sealed class LoginScreen : ScreenComponent
             )
             {
                 AccessibilityLabel = Loc.SignIn,
+                Controller = formScroll,
             }
                 .Grow()
                 .Shrink()

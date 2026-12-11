@@ -95,11 +95,13 @@
       Include="Resources/Assets/**/*"
       Exclude="Resources/Assets/**/.DS_Store;Resources/Assets/localizations/**/*"
       LogicalName="fni/%(RecursiveDir)%(Filename)%(Extension)"
+      DotNativeAsset="true"
     />
     <EmbeddedResource
       Include="$(FniPublicConfiguration)"
       LogicalName="fni/public-configuration.json"
       Condition="Exists('$(FniPublicConfiguration)')"
+      DotNativeAsset="true"
     />
     <PackageReference Include="DotNetEnv" Version="3.2.0" />
     <PackageReference Include="AWSSDK.CognitoIdentity" Version="4.0.2.18" />

@@ -3,77 +3,54 @@ using FniSlice.Shared;
 
 namespace FniSlice.Maui.Services;
 
-/// <summary>Formatting and mapping helpers shared by the screens.</summary>
+/// <summary>Formatting and mapping helpers shared by the screens (the same rules as HomeGameCard and GameDetailsScreen).</summary>
 public static class FniFormat
 {
-	/// <summary>Reference point for the "Closest location" sort (fixtures are around Belgrade).</summary>
-	public const double RefLatitude = 44.8125;
-	public const double RefLongitude = 20.4612;
+    public static CultureInfo Culture(string lang) =>
+        CultureInfo.GetCultureInfo(
+            lang switch
+            {
+                "en" => "en-GB",
+                "ru" => "ru-RU",
+                _ => "sr-Latn-RS",
+            }
+        );
 
-	public static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
+    public static string SportImage(string sportId) =>
+        "sports/" + Fixtures.Sports.First(s => s.Id == sportId).Icon;
 
-	public static double DistanceKm(Game game)
-	{
-		const double r = 6371;
-		var dLat = (game.Latitude - RefLatitude) * Math.PI / 180;
-		var dLon = (game.Longitude - RefLongitude) * Math.PI / 180;
-		var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2)
-			+ Math.Cos(RefLatitude * Math.PI / 180) * Math.Cos(game.Latitude * Math.PI / 180)
-			* Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
-		return 2 * r * Math.Asin(Math.Min(1, Math.Sqrt(a)));
-	}
+    /// <summary>The real app's sport name (ARB keys football, tableTennis, eGames, ...).</summary>
+    public static string SportName(string sportId, string lang) =>
+        Texts.Get(SliceData.SportTextKey(sportId), lang);
 
-	/// <summary>Thumbnail per sport, the same mapping as HomeGameCard.Thumbnail() in the real app.</summary>
-	public static string Thumbnail(string sportId) => sportId switch
-	{
-		"football" => "thumbnails/football_one.jpeg",
-		"basketball" => "thumbnails/basketball_parquete_one.jpeg",
-		"tennis" => "thumbnails/tennis_outdoor_grass_one.jpeg",
-		"table_tennis" => "thumbnails/table_tennis.jpeg",
-		"badminton" => "thumbnails/badmintonOutdoorOne.jpeg",
-		"volleyball" => "thumbnails/volleyball_concrete_one.jpeg",
-		"padel" => "thumbnails/padelOutdoor.jpeg",
-		"handball" => "thumbnails/handballOutdoorOne.jpeg",
-		"running" => "thumbnails/running_1.jpeg",
-		"cycling" => "thumbnails/cycling_1.jpeg",
-		"hiking" => "thumbnails/hiking_1.jpeg",
-		"swimming" => "thumbnails/swimming_1.jpeg",
-		_ => "thumbnails/football_one.jpeg",
-	};
+    /// <summary>"Parquet - Indoor" (TerrainVenue in HomeGameCard.cs).</summary>
+    public static string TerrainVenue(Game game, string lang) =>
+        $"{Texts.Get(SliceData.Terrain(game), lang)} - {Texts.Get(SliceData.Venue(game), lang)}";
 
-	public static string SportImage(string sportId) => "sports/" + sportId + ".png";
+    public static string Weekday(Game game, string lang) =>
+        game.StartsAt.ToString("dddd", Culture(lang)).ToUpper(Culture(lang));
 
-	public static string SportName(string sportId, string lang) => Strings.SportName(sportId, lang);
+    /// <summary>"5.01." as on the real app's card.</summary>
+    public static string ShortDate(DateTime d) => $"{d.Day}.{d.Month:00}.";
 
-	public static string Weekday(Game game) =>
-		game.StartsAt.ToString("dddd", En).ToUpperInvariant();
+    public static string Time(DateTime d) => d.ToString("HH:mm", CultureInfo.InvariantCulture);
 
-	/// <summary>"5.01." as in the real app's card.</summary>
-	public static string ShortDate(DateTime d) => $"{d.Day}.{d.Month:00}.";
+    /// <summary>"11. December 2026".</summary>
+    public static string LongDate(DateTime d, string lang) =>
+        d.ToString("d. MMMM yyyy", Culture(lang));
 
-	public static string Time(DateTime d) => d.ToString("HH:mm", En);
+    public static string TimeRange(Game game) =>
+        $"{Time(game.StartsAt)} - {Time(game.StartsAt.AddMinutes(SliceData.DurationMinutes))}";
 
-	/// <summary>"11. December 2026".</summary>
-	public static string LongDate(DateTime d) => $"{d.Day}. {d.ToString("MMMM yyyy", En)}";
+    public static string Duration(string lang) =>
+        SliceData.DurationMinutes / 60 + Texts.Get("hour", lang);
 
-	public static string TimeRange(Game game) =>
-		$"{Time(game.StartsAt)} - {Time(game.StartsAt.AddMinutes(SliceData.DurationMinutes))}";
+    /// <summary>Total players and missing count as on the card: "8 (4 missing)".</summary>
+    public static string PlayersText(Game game, string lang) =>
+        $"{game.Capacity} ({SliceStore.Missing(game)} {Texts.Get("missing", lang)})";
 
-	/// <summary>Players and missing count as shown on the card: "8 (4 missing)".</summary>
-	public static string PlayersText(Game game, bool signedUp)
-	{
-		var players = game.Players + (signedUp ? 1 : 0);
-		var missing = Math.Max(0, SliceData.Missing(game) - (signedUp ? 1 : 0));
-		return $"{players} ({missing} missing)";
-	}
+    public static string Money(decimal amount) => $"{amount:0.##} RSD";
 
-	public static string MissingCount(Game game, bool signedUp) =>
-		Math.Max(0, SliceData.Missing(game) - (signedUp ? 1 : 0)).ToString(En);
-
-	public static string PlayersCount(Game game, bool signedUp) =>
-		(game.Players + (signedUp ? 1 : 0)).ToString(En);
-
-	public static string Money(decimal amount) => $"{amount:0} RSD";
-
-	public static string ChatTime(DateTime d) => d.ToString("dd.MM HH:mm", En);
+    public static string ChatTime(DateTime d) =>
+        d.ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
 }

@@ -1,47 +1,124 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="FniSlice.Avalonia.Views.ChatRoomView"
-             Background="{DynamicResource ScreenBrush}">
-  <Grid RowDefinitions="Auto,*,Auto" Margin="16,0,16,16">
-    <!-- Header: back, avatar, name. -->
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*" Margin="0,40,0,8">
-      <Button Grid.Column="0" Classes="plain" Command="{Binding Back}" Width="48" Height="48">
-        <TextBlock Classes="icon" Text="&#xe092;" FontSize="26" />
-      </Button>
-      <Border Grid.Column="1" Width="56" Height="56" CornerRadius="28" Background="{DynamicResource InitialsBrush}" Margin="8,0,16,0">
-        <TextBlock Text="{Binding Initials}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
-      </Border>
-      <TextBlock Grid.Column="2" Text="{Binding Name}" FontSize="24" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-    </Grid>
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:FniSlice.Avalonia.ViewModels"
+    xmlns:s="using:FniSlice.Avalonia.Services"
+    x:Class="FniSlice.Avalonia.Views.ChatRoomView"
+    x:DataType="vm:ChatRoomViewModel"
+    Background="{DynamicResource BgBrush}"
+>
+    <UserControl.Styles>
+        <Style Selector="Border.bubble">
+            <Setter Property="CornerRadius" Value="24" />
+            <Setter Property="MaxWidth" Value="{s:W 264}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Padding" Value="{s:Pad 18,12,24,12}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        </Style>
+        <Style Selector="Border.bubble.mine">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Padding" Value="{s:Pad 24,12,18,12}" />
+            <Setter Property="Background" Value="#3C5EF5" />
+        </Style>
+        <Style Selector="Border.bubble.mine > TextBlock">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+    </UserControl.Styles>
+    <!-- The bottom margin grows with the keyboard, so the composer stays above it. -->
+    <Panel Margin="{Binding Shell.SafeArea}">
+        <DockPanel Margin="{s:Pad 16,0,16,16}">
+            <Grid DockPanel.Dock="Top" Height="{s:H 56}" ColumnDefinitions="Auto,Auto,*,Auto">
+                <Button Command="{Binding Back}" Width="48" Height="48">
+                    <TextBlock Classes="icon" Text="&#xe092;" FontSize="24" />
+                </Button>
+                <Border
+                    Grid.Column="1"
+                    Classes="initials"
+                    IsVisible="{Binding IsDirect}"
+                    Width="40"
+                    Height="40"
+                    CornerRadius="20"
+                    Margin="{s:Pad 12,0,0,0}"
+                >
+                    <TextBlock Text="{Binding Initials}" FontSize="14.4" />
+                </Border>
+                <TextBlock
+                    Grid.Column="2"
+                    Text="{Binding Name}"
+                    FontWeight="Medium"
+                    FontSize="{s:W 22}"
+                    VerticalAlignment="Center"
+                    TextTrimming="CharacterEllipsis"
+                    Margin="{s:Pad 12,0}"
+                />
+                <Button
+                    Grid.Column="3"
+                    Command="{Binding Info}"
+                    IsVisible="{Binding IsGroup}"
+                    Width="48"
+                    Height="48"
+                >
+                    <TextBlock Classes="icon" Text="&#xf00d;" FontSize="24" />
+                </Button>
+            </Grid>
 
-    <!-- Messages: virtualized list, scrolled to the newest message. -->
-    <ListBox x:Name="MessageList" Grid.Row="1" ItemsSource="{Binding Messages}" Margin="0,8,0,8" Padding="0,8">
-      <ListBox.ItemTemplate>
-        <DataTemplate>
-          <Grid Margin="0,0,0,12">
-            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Left" IsVisible="{Binding IsIncoming}">
-              <Border Width="36" Height="36" CornerRadius="18" Background="{DynamicResource InitialsBrush}" VerticalAlignment="Bottom">
-                <TextBlock Text="{Binding Initials}" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-              <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="24" Padding="18,12" MaxWidth="280">
-                <TextBlock Text="{Binding Text}" FontSize="17" TextWrapping="Wrap" />
-              </Border>
-            </StackPanel>
-            <Border Background="{DynamicResource PrimaryBrush}" CornerRadius="24" Padding="18,12" MaxWidth="280"
-                    HorizontalAlignment="Right" IsVisible="{Binding IsOutgoing}">
-              <TextBlock Text="{Binding Text}" FontSize="17" TextWrapping="Wrap" Foreground="{DynamicResource OnPrimaryBrush}" />
+            <Border
+                DockPanel.Dock="Bottom"
+                Margin="0,12,0,0"
+                Padding="{s:Pad 12,8}"
+                CornerRadius="24"
+                Background="{DynamicResource PanelBrush}"
+            >
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBox
+                        Text="{Binding Draft}"
+                        Watermark="{s:T chatMessageHint}"
+                        FontSize="{s:W 16}"
+                        Padding="12,0"
+                        Height="52"
+                        CornerRadius="16"
+                        AcceptsReturn="True"
+                        TextWrapping="Wrap"
+                    />
+                    <Button
+                        Grid.Column="1"
+                        Command="{Binding Send}"
+                        Focusable="False"
+                        Width="48"
+                        Height="52"
+                        Margin="8,0,0,0"
+                    >
+                        <TextBlock Classes="icon" Text="&#xe571;" FontSize="24" />
+                    </Button>
+                </Grid>
             </Border>
-          </Grid>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
 
-    <!-- Composer. -->
-    <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-      <TextBox x:Name="Composer" Grid.Column="0" Text="{Binding Draft}" Watermark="Write a message…" Height="60" Padding="22,18,22,0" />
-      <Button Grid.Column="1" Classes="plain" Command="{Binding Send}" Width="48" Height="48" Margin="8,0,0,0" VerticalAlignment="Center">
-        <TextBlock Classes="icon" Text="&#xe571;" FontSize="26" />
-      </Button>
-    </Grid>
-  </Grid>
+            <!-- Messages: virtualized, kept scrolled to the newest. -->
+            <ListBox x:Name="MessageList" ItemsSource="{Binding Messages}" Margin="0,12,0,0">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MessageViewModel">
+                        <DockPanel Margin="{s:Pad 0,4}">
+                            <Border
+                                Classes="initials"
+                                IsVisible="{Binding Theirs}"
+                                Width="32"
+                                Height="32"
+                                CornerRadius="16"
+                                Margin="{s:Pad 0,0,8,0}"
+                            >
+                                <TextBlock Text="{Binding Initials}" FontSize="11.52" />
+                            </Border>
+                            <Border Classes="bubble" Classes.mine="{Binding Mine}">
+                                <TextBlock
+                                    Text="{Binding Text}"
+                                    FontSize="{s:W 16}"
+                                    TextWrapping="Wrap"
+                                />
+                            </Border>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </Panel>
 </UserControl>

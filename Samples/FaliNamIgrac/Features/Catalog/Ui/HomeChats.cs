@@ -31,7 +31,9 @@ public sealed partial class HomeScreen
                             .Grow(),
                         ChatIcon(
                             "+",
-                            () => showChatCreateMenu.Value = !showChatCreateMenu.Value,
+                            OutsideSlice(() =>
+                                showChatCreateMenu.Value = !showChatCreateMenu.Value
+                            ),
                             scale.R
                         )
                     ).CrossAlignment(CrossAxisAlignment.Center),
@@ -86,11 +88,11 @@ public sealed partial class HomeScreen
                     group
                         ? ChatIcon(
                             "\uf00d",
-                            () =>
+                            OutsideSlice(() =>
                             {
                                 confirmDeleteChat.Value = false;
                                 showChatInfo.Value = true;
-                            },
+                            }),
                             r
                         )
                         : new VStack()

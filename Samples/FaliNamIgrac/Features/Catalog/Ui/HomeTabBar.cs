@@ -1,6 +1,8 @@
 using System.Text;
 using DotNative;
+#if !FNI_SLICE
 using DotNative.Svg;
+#endif
 
 namespace FaliNamIgrac;
 
@@ -69,6 +71,12 @@ public sealed partial class HomeScreen
 
     private ImageSource NavigationShape(float width, float height, float r, bool dark, bool notch)
     {
+#if FNI_SLICE
+        // comparisons/fni-slice uses no SVG library: all four apps stretch the same PNG.
+        return FniAssets.Image(
+            $"images/tab_bar_{(dark ? "dark" : "light")}{(notch ? "_notch" : "")}.png"
+        );
+#else
         var key = (width, height, r, dark, notch);
         if (navigationShapeKey == key && navigationShape is not null)
             return navigationShape;
@@ -86,6 +94,7 @@ public sealed partial class HomeScreen
         );
         navigationShapeKey = key;
         return navigationShape = Svg.Picture(Encoding.UTF8.GetBytes(svg), width, height);
+#endif
     }
 
     private VStack TabSlot<T>(int index, T icon, int current, float r)
@@ -112,7 +121,7 @@ public sealed partial class HomeScreen
                 .TextStyle(TextStyleFor("Bold"))
                 .FontSize(32 * r)
                 .ForegroundColor(Color.White),
-            new Button("", () => OpenEditor?.Invoke(null))
+            new Button("", OutsideSlice(() => OpenEditor?.Invoke(null)))
                 .Width(size)
                 .Height(size)
                 .Position(PositionMode.Absolute)

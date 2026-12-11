@@ -1,6 +1,8 @@
 using DotNative;
 using DotNative.Composition;
+#if !FNI_SLICE
 using DotNative.Svg;
+#endif
 
 namespace FaliNamIgrac;
 
@@ -308,7 +310,18 @@ public sealed partial class HomeScreen : ScreenComponent, IDisposable
                 .CornerRadius(size / 2);
 
     private Image Icon(string asset, float height, float width, Color? color) =>
+#if FNI_SLICE
+        // comparisons/fni-slice uses no SVG library: the icons are PNGs, pre-tinted per theme.
+        new Image(
+            FniAssets.Image(
+                asset == "svg/all_sports.svg"
+                    ? "icons/all_sports.png"
+                    : $"icons/tab_{Path.GetFileNameWithoutExtension(asset)}_{(theme.Foreground.R > 128 ? "dark" : "light")}.png"
+            )
+        )
+#else
         new Image(Svg.Picture(FniAssets.Read(asset), width, height, color))
+#endif
             .Width(width)
             .Height(height)
             .Fit(ImageFit.Contain);

@@ -1,123 +1,473 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="FniSlice.Avalonia.Views.GamesTabView"
-             Background="{DynamicResource ScreenBrush}">
-  <UserControl.Styles>
-    <Style Selector="Button.sortItem.selected > TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
-    </Style>
-  </UserControl.Styles>
-  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="16,0,16,0">
-    <TextBlock Grid.Row="0" Text="{Binding Title}" FontSize="32" FontWeight="Bold" HorizontalAlignment="Center"
-               Margin="0,40,0,24" />
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:FniSlice.Avalonia.ViewModels"
+    xmlns:s="using:FniSlice.Avalonia.Services"
+    x:Class="FniSlice.Avalonia.Views.GamesTabView"
+    x:DataType="vm:GamesTabViewModel"
+>
+    <UserControl.Styles>
+        <Style Selector="Border.menu">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="Button.square">
+            <Setter Property="Width" Value="56" />
+            <Setter Property="Height" Value="56" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="{s:Pad 8,0,0,0}" />
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+        </Style>
+        <Style Selector="Button.square > s|Icon">
+            <Setter Property="Width" Value="23.52" />
+            <Setter Property="Height" Value="23.52" />
+            <Setter Property="Tint" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="Button.period">
+            <Setter Property="Height" Value="48" />
+            <Setter Property="CornerRadius" Value="100" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="Button.period.on">
+            <Setter Property="Background" Value="{DynamicResource PeriodBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="Button.choice">
+            <Setter Property="Height" Value="40" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="Button.choice.selected">
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.note">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBox.filter">
+            <Setter Property="Height" Value="44" />
+            <Setter Property="FontSize" Value="{s:Px 17}" />
+        </Style>
+        <Style Selector="Button.filter">
+            <Setter Property="FontSize" Value="{s:Px 17}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <!-- Card rows: a 24 box with the icon, then the text. -->
+        <Style Selector="Border.mark">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Background" Value="{DynamicResource DetailIconBrush}" />
+        </Style>
+        <Style Selector="Border.mark > s|Icon">
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="Tint" Value="White" />
+        </Style>
+        <Style Selector="TextBlock.detail">
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+        </Style>
+        <Style Selector="TextBlock.date">
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.price">
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{DynamicResource PriceTextBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
+    <Panel Margin="{Binding Shell.TopInset}">
+        <DockPanel Margin="{s:Pad 16,0}">
+            <Border DockPanel.Dock="Top" Height="{s:H 8}" IsVisible="{Binding Mine}" />
+            <TextBlock
+                DockPanel.Dock="Top"
+                Text="{Binding Title}"
+                FontWeight="Bold"
+                FontSize="32"
+                TextAlignment="Center"
+            />
 
-    <!-- Toolbar: sport picker, sort and filter buttons. -->
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,12">
-      <ComboBox Grid.Column="0" ItemsSource="{Binding Sports}" SelectedItem="{Binding SelectedSport}"
-                MinWidth="160" FontSize="18" Padding="0">
-        <ComboBox.ItemTemplate>
-          <DataTemplate>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <Image Source="{Binding Icon}" Width="28" Height="28" />
-              <TextBlock Text="{Binding Name}" FontSize="18" VerticalAlignment="Center" />
-            </StackPanel>
-          </DataTemplate>
-        </ComboBox.ItemTemplate>
-      </ComboBox>
-      <Button Grid.Column="1" Classes="plain" Command="{Binding ToggleSort}" Width="48" Height="48">
-        <TextBlock Classes="icon" Text="&#xe627;" FontSize="26" />
-      </Button>
-      <Button Grid.Column="2" Classes="plain" Command="{Binding ToggleFilter}" Width="48" Height="48">
-        <TextBlock Classes="icon" Text="&#xe683;" FontSize="26" />
-      </Button>
-    </Grid>
+            <!-- My games: Upcoming / Finished. -->
+            <Border
+                DockPanel.Dock="Top"
+                IsVisible="{Binding Mine}"
+                Margin="{s:Pad 0,32,0,0}"
+                Padding="2"
+                CornerRadius="100"
+                Background="{DynamicResource PanelBrush}"
+            >
+                <UniformGrid Columns="2">
+                    <Button
+                        Classes="period"
+                        Classes.on="{Binding Upcoming}"
+                        Command="{Binding ShowUpcoming}"
+                        Content="{s:T upcoming}"
+                        HorizontalAlignment="Stretch"
+                    />
+                    <Button
+                        Classes="period"
+                        Classes.on="{Binding Passed}"
+                        Command="{Binding ShowFinished}"
+                        Content="{s:T finished}"
+                        HorizontalAlignment="Stretch"
+                    />
+                </UniformGrid>
+            </Border>
+            <Border DockPanel.Dock="Top" Height="{s:H 8}" IsVisible="{Binding All}" />
 
-    <!-- Sort panel (inline, shown by the sort button). -->
-    <ItemsControl Grid.Row="2" ItemsSource="{Binding SortOptions}" IsVisible="{Binding SortOpen}" Margin="4,8,0,16">
-      <ItemsControl.ItemTemplate>
-        <DataTemplate>
-          <Button Classes="plain sortItem" Classes.selected="{Binding IsSelected}" Command="{Binding Select}" Margin="0,0,0,18" HorizontalAlignment="Left">
-            <TextBlock Text="{Binding Title}" FontSize="20" />
-          </Button>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
-
-    <!-- Filter panel (inline, shown by the filter button). -->
-    <StackPanel Grid.Row="2" IsVisible="{Binding FilterOpen}" Spacing="6" Margin="4,8,0,16">
-      <TextBlock Text="Filter" FontSize="24" FontWeight="Bold" Margin="0,0,0,8" />
-      <TextBlock Text="Minimum price per player" FontSize="16" Classes="muted" />
-      <TextBox Text="{Binding MinPrice}" Watermark="0" Height="48" />
-      <TextBlock Text="Maximum price per player" FontSize="16" Classes="muted" Margin="0,8,0,0" />
-      <TextBox Text="{Binding MaxPrice}" Watermark="0" Height="48" />
-      <TextBlock Text="Distance (km, 0–200)" FontSize="16" Classes="muted" Margin="0,8,0,0" />
-      <Slider Minimum="0" Maximum="200" Value="{Binding DistanceKm}" Margin="0,4,0,0" />
-      <TextBlock Text="{Binding DistanceText}" FontSize="18" />
-      <TextBlock Text="The search area is approximate; the server uses a geographic bounding box." FontSize="14"
-                 Classes="muted" TextWrapping="Wrap" Margin="0,4,0,8" />
-      <StackPanel Orientation="Horizontal" Spacing="20">
-        <Button Classes="link" Content="Apply" Command="{Binding ApplyFilter}" FontSize="18" />
-        <Button Classes="link" Content="Reset" Command="{Binding ResetFilter}" FontSize="18" />
-        <Button Classes="link" Content="Cancel" Command="{Binding CancelFilter}" FontSize="18" Foreground="{DynamicResource TextBrush}" />
-      </StackPanel>
-    </StackPanel>
-
-    <!-- The 2,000-game list: virtualized ListBox. Tapping a card opens its details. -->
-    <ListBox x:Name="GamesList" Grid.Row="3" ItemsSource="{Binding Visible}" SelectionChanged="OnCardSelected"
-             Margin="0" Padding="0,0,0,96">
-      <ListBox.ItemTemplate>
-        <DataTemplate>
-          <Border Background="{DynamicResource BgBrush}" CornerRadius="24" Padding="16,16,16,16" Margin="0,0,0,16">
-            <Grid ColumnDefinitions="Auto,*">
-              <StackPanel Grid.Column="0" Width="96" Spacing="2" HorizontalAlignment="Center">
-                <TextBlock Classes="icon" Text="&#xe556;" FontSize="16" HorizontalAlignment="Center" />
-                <TextBlock Text="{Binding Weekday}" FontSize="14" FontWeight="Medium" HorizontalAlignment="Center" />
-                <TextBlock Text="{Binding DateText}" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" />
-                <TextBlock Text="{Binding TimeText}" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" />
-                <Border Width="72" Height="83" CornerRadius="16" ClipToBounds="True" Margin="0,16,0,0">
-                  <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                </Border>
-              </StackPanel>
-              <StackPanel Grid.Column="1" Spacing="12" Margin="8,0,0,0">
-                <Border Background="{DynamicResource ScreenBrush}" CornerRadius="24" Padding="16">
-                  <StackPanel Spacing="12">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                      <Image Source="{Binding SportIcon}" Width="28" Height="28" />
-                      <TextBlock Text="{Binding SportName}" FontSize="18" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <Grid ColumnDefinitions="28,*" RowDefinitions="Auto">
-                      <TextBlock Classes="icon" Text="&#xe4f0;" FontSize="22" />
-                      <TextBlock Grid.Column="1" Text="{Binding Game.Place}" FontSize="17" TextWrapping="Wrap" />
+            <!-- Toolbar: sport dropdown, sort, filter. -->
+            <Grid
+                DockPanel.Dock="Top"
+                Height="{s:H 56}"
+                Margin="{s:Pad 0,24,0,0}"
+                ColumnDefinitions="*,Auto,Auto"
+            >
+                <Button
+                    Command="{Binding ToggleSports}"
+                    Height="56"
+                    VerticalAlignment="Top"
+                    CornerRadius="14"
+                    Padding="{s:Pad 14,0}"
+                    Background="{DynamicResource PanelBrush}"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                >
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Width="20" Height="20" CornerRadius="10" ClipToBounds="True">
+                            <Image Source="{Binding SportPhoto}" Stretch="UniformToFill" />
+                        </Border>
+                        <TextBlock
+                            Grid.Column="1"
+                            Text="{Binding SportName}"
+                            FontSize="16"
+                            VerticalAlignment="Center"
+                            Margin="{s:Pad 12,0}"
+                        />
+                        <s:Icon
+                            Grid.Column="2"
+                            Source="icons/arrow_down.png"
+                            Tint="{DynamicResource TextBrush}"
+                            Width="16"
+                            Height="16"
+                        />
                     </Grid>
-                    <Grid ColumnDefinitions="28,*">
-                      <TextBlock Classes="icon" Text="&#xe2eb;" FontSize="22" />
-                      <TextBlock Grid.Column="1" Text="{Binding PlayersText}" FontSize="17" />
-                    </Grid>
-                    <Grid ColumnDefinitions="28,*">
-                      <TextBlock Classes="icon" Text="&#xe556;" FontSize="22" />
-                      <TextBlock Grid.Column="1" Text="{Binding DurationText}" FontSize="17" />
-                    </Grid>
-                    <Border Background="{DynamicResource PriceBgBrush}" CornerRadius="24" Padding="14,8" HorizontalAlignment="Stretch">
-                      <StackPanel Orientation="Horizontal" Spacing="10">
-                        <TextBlock Classes="icon" Text="&#xe2eb;" FontSize="20" Foreground="{DynamicResource PriceTextBrush}" />
-                        <TextBlock Text="{Binding TotalPriceText}" FontSize="17" Foreground="{DynamicResource PriceTextBrush}" />
-                        <TextBlock Classes="icon" Text="&#xe491;" FontSize="20" Foreground="{DynamicResource PriceTextBrush}" Margin="8,0,0,0" />
-                        <TextBlock Text="{Binding PerPlayerText}" FontSize="17" Foreground="{DynamicResource PriceTextBrush}" />
-                      </StackPanel>
-                    </Border>
-                  </StackPanel>
-                </Border>
-                <Button Classes="surface" Command="{Binding SignUp}" Height="52">
-                  <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
-                    <TextBlock Text="{Binding SignUpText}" FontSize="18" VerticalAlignment="Center" />
-                    <TextBlock Classes="icon" Text="&#xe09b;" FontSize="22" VerticalAlignment="Center" />
-                  </StackPanel>
                 </Button>
-              </StackPanel>
+                <Button Grid.Column="1" Classes="square" Command="{Binding ToggleSort}">
+                    <s:Icon Source="icon/sort.png" />
+                </Button>
+                <Button Grid.Column="2" Classes="square" Command="{Binding ToggleFilter}">
+                    <s:Icon Source="icon/filter.png" />
+                </Button>
             </Grid>
-          </Border>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
-  </Grid>
+
+            <!-- Sport list. -->
+            <Border
+                DockPanel.Dock="Top"
+                Classes="menu"
+                Height="260"
+                IsVisible="{Binding SportsOpen}"
+            >
+                <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding Sports}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SportOption">
+                                <Button
+                                    Command="{Binding Select}"
+                                    Height="44"
+                                    Padding="{s:Pad 14,0}"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Left"
+                                >
+                                    <StackPanel Orientation="Horizontal" Spacing="{s:W 16}">
+                                        <Border
+                                            Width="20"
+                                            Height="20"
+                                            CornerRadius="10"
+                                            ClipToBounds="True"
+                                        >
+                                            <Image
+                                                Source="{Binding Photo}"
+                                                Stretch="UniformToFill"
+                                            />
+                                        </Border>
+                                        <TextBlock
+                                            Text="{Binding Name}"
+                                            FontSize="16"
+                                            VerticalAlignment="Center"
+                                        />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Sort: five options, the chosen one in the primary colour. -->
+            <Border
+                DockPanel.Dock="Top"
+                Classes="menu"
+                Padding="{s:Pad 14,0}"
+                IsVisible="{Binding SortOpen}"
+            >
+                <ItemsControl ItemsSource="{Binding SortOptions}" Margin="0,12">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SortOption">
+                            <Button
+                                Classes="choice"
+                                Classes.selected="{Binding IsSelected}"
+                                Command="{Binding Select}"
+                                Content="{Binding Title}"
+                                HorizontalAlignment="Stretch"
+                            />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+            <TextBlock
+                DockPanel.Dock="Top"
+                Classes="note"
+                Text="{s:T filterMyGamesLimit}"
+                IsVisible="{Binding NoteOpen}"
+            />
+
+            <!-- Filter: price per player and distance. -->
+            <Border DockPanel.Dock="Top" Classes="menu" IsVisible="{Binding FilterOpen}">
+                <ScrollViewer>
+                    <StackPanel Spacing="8" Margin="{s:Pad 14,0}">
+                        <TextBlock
+                            Text="{s:T filter}"
+                            FontWeight="Bold"
+                            FontSize="16"
+                            Margin="0,12,0,0"
+                        />
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="note" Text="{s:T filterMinPrice}" />
+                            <TextBox Classes="filter" Text="{Binding MinPrice}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="note" Text="{s:T filterMaxPrice}" />
+                            <TextBox Classes="filter" Text="{Binding MaxPrice}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="note" Text="{s:T filterDistanceKm}" />
+                            <TextBox Classes="filter" Text="{Binding DistanceKm}" />
+                        </StackPanel>
+                        <TextBlock Classes="note" Text="{Binding FilterNote}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
+                            <Button
+                                Classes="filter"
+                                Command="{Binding ApplyFilter}"
+                                Content="{s:T filterApply}"
+                            />
+                            <Button
+                                Classes="filter"
+                                Command="{Binding ResetFilter}"
+                                Content="{s:T filterReset}"
+                            />
+                            <Button
+                                Classes="filter"
+                                Command="{Binding CancelFilter}"
+                                Content="{s:T filterCancel}"
+                            />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <Border DockPanel.Dock="Top" Height="{s:H 24}" />
+            <Panel>
+                <TextBlock
+                    Text="{Binding EmptyText}"
+                    FontSize="16"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    IsVisible="{Binding IsEmpty}"
+                />
+
+                <!-- All 2,000 games in a virtualized list. A tap on a card opens its details. -->
+                <ListBox
+                    x:Name="GamesList"
+                    ItemsSource="{Binding Visible}"
+                    IsVisible="{Binding HasGames}"
+                >
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:GameCardViewModel">
+                            <Button
+                                Command="{Binding Open}"
+                                Margin="{s:Pad 0,0,0,24}"
+                                Padding="16"
+                                CornerRadius="24"
+                                Background="{DynamicResource BgBrush}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Top"
+                            >
+                                <Grid ColumnDefinitions="80,Auto,*">
+                                    <StackPanel Spacing="4">
+                                        <s:Icon
+                                            Source="icon/clock.png"
+                                            Tint="{DynamicResource TextBrush}"
+                                            Width="12"
+                                            Height="12"
+                                        />
+                                        <TextBlock
+                                            Text="{Binding Weekday}"
+                                            FontWeight="Medium"
+                                            FontSize="14"
+                                            TextAlignment="Center"
+                                        />
+                                        <TextBlock Classes="date" Text="{Binding DateText}" />
+                                        <TextBlock Classes="date" Text="{Binding TimeText}" />
+                                        <Border Height="16" />
+                                        <Border
+                                            Width="72"
+                                            Height="83"
+                                            CornerRadius="8"
+                                            ClipToBounds="True"
+                                        >
+                                            <Image
+                                                Source="{Binding Thumbnail}"
+                                                Stretch="UniformToFill"
+                                            />
+                                        </Border>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Width="{s:W 10}" />
+                                    <StackPanel Grid.Column="2" Spacing="8">
+                                        <Border
+                                            Background="{DynamicResource CardInnerBrush}"
+                                            CornerRadius="16"
+                                            Padding="16"
+                                        >
+                                            <StackPanel Spacing="8">
+                                                <DockPanel>
+                                                    <Border Classes="mark">
+                                                        <Image
+                                                            Source="{Binding SportIcon}"
+                                                            Width="24"
+                                                            Height="24"
+                                                        />
+                                                    </Border>
+                                                    <TextBlock
+                                                        Classes="detail"
+                                                        Text="{Binding SportName}"
+                                                    />
+                                                </DockPanel>
+                                                <DockPanel>
+                                                    <Border Classes="mark">
+                                                        <s:Icon Source="icon/location.png" />
+                                                    </Border>
+                                                    <TextBlock
+                                                        Classes="detail"
+                                                        Text="{Binding Game.Place}"
+                                                    />
+                                                </DockPanel>
+                                                <DockPanel>
+                                                    <Border Classes="mark">
+                                                        <s:Icon Source="icon/players.png" />
+                                                    </Border>
+                                                    <TextBlock
+                                                        Classes="detail"
+                                                        Text="{Binding PlayersText}"
+                                                    />
+                                                </DockPanel>
+                                                <DockPanel>
+                                                    <Border Classes="mark">
+                                                        <s:Icon Source="icon/clock.png" />
+                                                    </Border>
+                                                    <TextBlock
+                                                        Classes="detail"
+                                                        Text="{Binding DurationText}"
+                                                    />
+                                                </DockPanel>
+                                                <DockPanel>
+                                                    <Border Classes="mark">
+                                                        <s:Icon Source="icon/football_field.png" />
+                                                    </Border>
+                                                    <TextBlock
+                                                        Classes="detail"
+                                                        Text="{Binding FieldText}"
+                                                    />
+                                                </DockPanel>
+                                                <Border
+                                                    Height="32"
+                                                    CornerRadius="16"
+                                                    Padding="6,4"
+                                                    Background="{DynamicResource PriceBgBrush}"
+                                                >
+                                                    <StackPanel
+                                                        Orientation="Horizontal"
+                                                        Spacing="4"
+                                                        HorizontalAlignment="Center"
+                                                    >
+                                                        <s:Icon
+                                                            Source="icon/players.png"
+                                                            Tint="{DynamicResource PriceTextBrush}"
+                                                            Width="16"
+                                                            Height="16"
+                                                        />
+                                                        <TextBlock
+                                                            Classes="price"
+                                                            Text="{Binding TotalPriceText}"
+                                                        />
+                                                        <Border Width="3" />
+                                                        <s:Icon
+                                                            Source="icon/player.png"
+                                                            Tint="{DynamicResource PriceTextBrush}"
+                                                            Width="16"
+                                                            Height="16"
+                                                        />
+                                                        <TextBlock
+                                                            Classes="price"
+                                                            Text="{Binding PerPlayerText}"
+                                                        />
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                        <Button
+                                            Command="{Binding Open}"
+                                            Height="36"
+                                            CornerRadius="18"
+                                            Background="{DynamicResource JoinBrush}"
+                                            HorizontalAlignment="Stretch"
+                                        >
+                                            <StackPanel Orientation="Horizontal" Spacing="20">
+                                                <TextBlock
+                                                    Text="{Binding JoinText}"
+                                                    FontWeight="Medium"
+                                                    FontSize="16"
+                                                    Foreground="White"
+                                                    VerticalAlignment="Center"
+                                                />
+                                                <s:Icon
+                                                    Source="icons/arrow_right.png"
+                                                    Tint="White"
+                                                    Width="24"
+                                                    Height="24"
+                                                />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Panel>
+        </DockPanel>
+    </Panel>
 </UserControl>

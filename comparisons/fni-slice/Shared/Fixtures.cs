@@ -3,20 +3,23 @@ namespace FniSlice.Shared;
 /// <summary>Deterministic data: identical on every run and in every framework.</summary>
 public static class Fixtures
 {
+    /// The real app's sport catalog, in its order (Samples/FaliNamIgrac/Core/FniSports.cs).
     public static readonly IReadOnlyList<Sport> Sports =
     [
         new("football", "football.png"),
         new("basketball", "basketball.png"),
         new("tennis", "tennis.png"),
-        new("padel", "padel.png"),
-        new("volleyball", "volleyball.png"),
-        new("handball", "handball.png"),
-        new("badminton", "badminton.png"),
         new("table_tennis", "table_tennis.png"),
+        new("badminton", "badminton.png"),
+        new("padel", "padel.png"),
+        new("handball", "handball.png"),
+        new("volleyball", "volleyball.png"),
         new("running", "running.png"),
         new("cycling", "cycling.png"),
-        new("swimming", "swimming.png"),
         new("hiking", "hiking.png"),
+        new("swimming", "swimming.png"),
+        new("e_games", "egames.png"),
+        new("board_games", "board_games.png"),
     ];
 
     private static readonly string[] Places =
@@ -33,7 +36,7 @@ public static class Fixtures
         "Zvezdara Park",
     ];
 
-    internal static readonly string[] Names =
+    public static readonly string[] Names =
     [
         "Marko Petrović",
         "Ana Jovanović",
@@ -45,7 +48,23 @@ public static class Fixtures
         "Sara Pavlović",
         "Filip Popović",
         "Teodora Kostić",
+        "Petar Savić",
+        "Ivana Tomić",
+        "Vuk Lazić",
+        "Mina Radović",
+        "Aleksa Simić",
+        "Tijana Vasić",
+        "Milan Todorović",
+        "Katarina Mitić",
+        "Bojan Ristić",
+        "Jovana Milosavljević",
+        "Dušan Vasiljević",
+        "Lazar Antić",
+        "Marija Živković",
+        "Uroš Stanković",
     ];
+
+    private static readonly int[] Capacities = [4, 6, 8, 10, 12, 14, 16, 20];
 
     internal static readonly string[] Lines =
     [
@@ -67,15 +86,16 @@ public static class Fixtures
 
     public static Sport SportOf(Game game) => Sports.First(s => s.Id == game.SportId);
 
+    // Like the real app's demo data: every game has open spots, a price and a daytime start.
     private static List<Game> CreateGames(int count)
     {
-        var start = new DateTime(2027, 1, 4, 8, 0, 0, DateTimeKind.Local);
+        var start = new DateTime(2027, 1, 4, 0, 0, 0, DateTimeKind.Local);
         var games = new List<Game>(count);
         for (var i = 0; i < count; i++)
         {
             var sport = Sports[i % Sports.Count];
             var place = Places[(i * 7) % Places.Length];
-            var capacity = 4 + (i % 4) * 2;
+            var capacity = Capacities[i % Capacities.Length];
             games.Add(
                 new Game(
                     i + 1,
@@ -84,10 +104,10 @@ public static class Fixtures
                     place,
                     44.78 + (i % 50) * 0.001,
                     20.44 + (i % 37) * 0.001,
-                    start.AddHours(i * 3 % 24 * 7 + i / 8),
-                    i % (capacity + 1),
+                    start.AddDays(i * 11 % 30).AddHours(8 + i * 5 % 13),
+                    2 + i * 5 % (capacity - 2),
                     capacity,
-                    i % 3 == 0 ? 0m : 300m + (i % 5) * 100m,
+                    200m + 50m * (i * 7 % 21),
                     $"Friendly {Strings.SportName(sport.Id, "en").ToLowerInvariant()} game at {place}. All levels welcome."
                 )
             );
@@ -101,17 +121,21 @@ public static class Fixtures
         var chats = new List<Chat>(count);
         for (var i = 0; i < count; i++)
         {
-            var name = i % 3 == 0 ? $"{Places[i % Places.Length]} group" : Names[i % Names.Length];
+            var group = i % 3 == 0;
+            var name = group ? $"{Places[i % Places.Length]} group" : Names[i % Names.Length];
             chats.Add(
                 new Chat(
                     i + 1,
                     name,
                     new ChatMessage(
-                        Names[(i + 3) % Names.Length],
+                        group ? Names[(i + 3) % Names.Length] : name,
                         Lines[i % Lines.Length],
                         now.AddMinutes(-i * 37)
                     )
                 )
+                {
+                    IsGroup = group,
+                }
             );
         }
         return chats;

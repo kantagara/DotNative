@@ -1,81 +1,100 @@
+using System.Diagnostics;
 using Avalonia;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
-using Avalonia.Controls.Platform;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
-using Avalonia.Platform;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using FniSlice.Avalonia.Services;
 using FniSlice.Avalonia.ViewModels;
 
 namespace FniSlice.Avalonia.Views;
 
+/// <summary>Login. The header plays the real app's two-second entrance (LoginMotion.cs).</summary>
 public partial class LoginView : UserControl
 {
-    private IInputPane? inputPane;
+    private static readonly (string Asset, double Size, double Offset)[] Circles =
+    [
+        ("landing_circle_4", 53, -.4),
+        ("landing_circle_2", 53, .4),
+        ("landing_circle_1", 106, -.2),
+        ("landing_circle_5", 106, .2),
+    ];
+
+    private static readonly SplineEasing EaseOut = new(0, 0, .58, 1);
+    private readonly List<(ScaleTransform Scale, TranslateTransform Slide, double Offset)> circles =
+        new();
+    private readonly Image logo;
+    private readonly Stopwatch clock = new();
 
     public LoginView()
     {
         AvaloniaXamlLoader.Load(this);
-        // Focusable so that tapping outside the fields can move focus here and hide the keyboard.
-        Focusable = true;
-        DataContextChanged += (_, _) =>
+        var header = this.FindControl<Panel>("Header")!;
+        foreach (var (asset, size, offset) in Circles)
         {
-            if (DataContext is LoginViewModel vm)
-            {
-                vm.PropertyChanged += (_, e) =>
+            var (scale, slide) = (new ScaleTransform(), new TranslateTransform());
+            header.Children.Add(
+                new Image
                 {
-                    if (e.PropertyName == nameof(LoginViewModel.ShowPassword))
-                        UpdateMask(vm);
-                };
-                UpdateMask(vm);
-            }
+                    Source = AppAssets.Load($"images/{asset}.png"),
+                    Width = size * Scale.W,
+                    Height = size * Scale.H,
+                    RenderTransform = new TransformGroup { Children = { scale, slide } },
+                }
+            );
+            circles.Add((scale, slide, offset));
+        }
+        logo = new Image
+        {
+            Source = AppAssets.Load("images/logo.png"),
+            Width = 122 * Scale.W,
+            RenderTransform = new ScaleTransform(),
         };
+        header.Children.Add(logo);
 
-        // Return in the email field moves to the password field.
+        // Return in the email field marks a wrong address, as in the real form.
         this.FindControl<TextBox>("EmailBox")!.KeyDown += (_, e) =>
         {
-            if (e.Key != Key.Enter)
-                return;
-            this.FindControl<TextBox>("PasswordBox")?.Focus();
-            e.Handled = true;
+            if (e.Key == Key.Enter)
+                (DataContext as LoginViewModel)?.SubmitEmail();
         };
-
-        // Return in the password field runs Sign in.
-        this.FindControl<TextBox>("PasswordBox")!.KeyDown += (_, e) =>
-        {
-            if (e.Key != Key.Enter || DataContext is not LoginViewModel vm)
-                return;
-            if (vm.SignInCommand.CanExecute(null))
-                vm.SignInCommand.Execute(null);
-            e.Handled = true;
-        };
-
-        // A tap that is not on a text field clears focus, which hides the keyboard.
-        PointerPressed += (_, e) =>
-        {
-            if (e.Source is not TextBox)
-                Focus();
-        };
-
         AttachedToVisualTree += (_, _) =>
         {
-            // Keep the Sign in button above the software keyboard: bottom padding = keyboard height.
-            inputPane = TopLevel.GetTopLevel(this)?.PlatformImpl?.TryGetFeature<IInputPane>();
-            if (inputPane is not null)
-                inputPane.StateChanged += (_, _) => UpdateKeyboardPadding();
+            clock.Restart();
+            Animate();
         };
     }
 
-    private void UpdateKeyboardPadding()
+    /// <summary>With the keyboard up the form scrolls to its end: the fields and Sign in all stay in view.</summary>
+    public void ShowSignIn() =>
+        Dispatcher.UIThread.Post(
+            () => this.FindControl<ScrollViewer>("FormScroll")!.ScrollToEnd(),
+            DispatcherPriority.Background
+        );
+
+    /// <summary>0 to 0.3: the logo fades and grows in; 0.3 to 0.4: the circles grow; 0.4 to 0.6: they slide apart.</summary>
+    private void Animate()
     {
-        var height = inputPane?.OccludedRect.Height ?? 0;
-        if (this.FindControl<ScrollViewer>("LoginScroll") is { } scroll)
-            scroll.Padding = new Thickness(0, 0, 0, height);
+        var progress = Math.Min(1, clock.Elapsed.TotalSeconds / 2);
+        var grow = EaseOut.Ease(Interval(progress, .3, .4));
+        var slide = EaseOut.Ease(Interval(progress, .4, .6));
+        var width = this.FindControl<Panel>("Header")!.Bounds.Width;
+        foreach (var circle in circles)
+        {
+            circle.Scale.ScaleX = circle.Scale.ScaleY = grow;
+            circle.Slide.X = width * circle.Offset * slide * grow;
+        }
+        var appear = Interval(progress, 0, .3);
+        logo.Opacity = appear;
+        var scale = (ScaleTransform)logo.RenderTransform!;
+        scale.ScaleX = scale.ScaleY = .5 + .5 * EaseOut.Ease(appear);
+        if (progress < 1 && this.IsAttachedToVisualTree())
+            TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => Animate());
     }
 
-    /// <summary>Bullets while hidden, plain text when the eye is toggled.</summary>
-    private void UpdateMask(LoginViewModel vm)
-    {
-        if (this.FindControl<TextBox>("PasswordBox") is { } box)
-            box.PasswordChar = vm.ShowPassword ? '\0' : '•';
-    }
+    private static double Interval(double value, double start, double end) =>
+        Math.Clamp((value - start) / (end - start), 0, 1);
 }

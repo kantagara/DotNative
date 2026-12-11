@@ -30,7 +30,10 @@ namespace DotNative.Preferences
 
     public static class Preferences
     {
-        private static readonly FniSlice.Shims.FileStore Store = new("preferences.tsv");
+        private static readonly FniSlice.Shims.FileStore Store = FniSlice
+            .Shims
+            .FileStore
+            .Preferences;
 
         public static IPreferences Create(
             IPlatformChannels? channels,
@@ -115,7 +118,7 @@ namespace DotNative.SecureStorage
     /// <summary>Demo data only: an app-private file, not the keystore.</summary>
     public static class SecureStorage
     {
-        private static readonly FniSlice.Shims.FileStore Store = new("secure.tsv");
+        private static readonly FniSlice.Shims.FileStore Store = FniSlice.Shims.FileStore.Session;
 
         public static ISecureStorage Create(
             IPlatformChannels? channels,
@@ -463,83 +466,31 @@ namespace DotNative.ImagePicker
 
 namespace FniSlice.Shims
 {
-    /// <summary>String key/value file in the app's private data directory.</summary>
-    internal sealed class FileStore(string name)
+    /// <summary>The comparison's one store: Shared JsonFileStore in the app's private data directory.</summary>
+    internal sealed class FileStore(Func<string, FniSlice.Shared.JsonFileStore> open)
     {
-        private readonly object gate = new();
-        private Dictionary<string, string>? values;
+        public static readonly FileStore Preferences = new(
+            FniSlice.Shared.JsonFileStore.Preferences
+        );
+        public static readonly FileStore Session = new(FniSlice.Shared.JsonFileStore.Session);
 
-        private string Path =>
-            System.IO.Path.Combine(FaliNamIgrac.FniStoragePaths.DataDirectory, name);
+        private FniSlice.Shared.JsonFileStore? store;
 
-        public string? Read(string key)
-        {
-            lock (gate)
-                return Load().GetValueOrDefault(key);
-        }
+        private FniSlice.Shared.JsonFileStore Store =>
+            store ??= open(FaliNamIgrac.FniStoragePaths.DataDirectory);
 
-        public IReadOnlyDictionary<string, string> All()
-        {
-            lock (gate)
-                return new Dictionary<string, string>(Load());
-        }
+        public string? Read(string key) => Store.Get(key);
+
+        public IReadOnlyDictionary<string, string> All() => Store.All();
 
         public void Write(string key, string? value)
         {
-            lock (gate)
-            {
-                var all = Load();
-                if (value is null)
-                    all.Remove(key);
-                else
-                    all[key] = value;
-                Save(all);
-            }
+            if (value is null)
+                Store.Remove(key);
+            else
+                Store.Set(key, value);
         }
 
-        public void Clear()
-        {
-            lock (gate)
-            {
-                Load().Clear();
-                Save(values!);
-            }
-        }
-
-        private Dictionary<string, string> Load()
-        {
-            if (values is not null)
-                return values;
-            values = new(StringComparer.Ordinal);
-            try
-            {
-                if (File.Exists(Path))
-                    values =
-                        JsonSerializer.Deserialize(
-                            File.ReadAllText(Path),
-                            FileStoreJson.Default.DictionaryStringString
-                        ) ?? values;
-            }
-            catch (Exception error) when (error is IOException or JsonException)
-            {
-                values = new(StringComparer.Ordinal);
-            }
-            return values;
-        }
-
-        private void Save(Dictionary<string, string> all)
-        {
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-            var temporary = Path + ".tmp";
-            File.WriteAllText(
-                temporary,
-                JsonSerializer.Serialize(all, FileStoreJson.Default.DictionaryStringString)
-            );
-            File.Move(temporary, Path, overwrite: true);
-        }
+        public void Clear() => Store.Clear();
     }
-
-    [System.Text.Json.Serialization.JsonSerializable(typeof(Dictionary<string, string>))]
-    internal sealed partial class FileStoreJson
-        : System.Text.Json.Serialization.JsonSerializerContext;
 }

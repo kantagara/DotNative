@@ -12,10 +12,14 @@
     <ApplicationVersion>1</ApplicationVersion>
     <SupportedOSPlatformVersion>30</SupportedOSPlatformVersion>
     <IsTrimmable>true</IsTrimmable>
+    <AndroidLinkTool>r8</AndroidLinkTool>
+    <AndroidEnableResourceShrinking>true</AndroidEnableResourceShrinking>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Android" Version="11.3.23" />
-    <PackageReference Include="Xamarin.AndroidX.Security.SecurityCrypto" Version="1.1.0.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProguardConfiguration Include="proguard.cfg" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\Shared\Bench\ScrollBench.cs" Link="Bench\ScrollBench.cs" />

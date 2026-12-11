@@ -315,6 +315,41 @@ var title = new Text("Variable typography")
     .FontSize(24);
 ```
 
+### Assets in the APK instead of the NativeAOT library
+
+On Android a NativeAOT app keeps `EmbeddedResource` files in its native library, which the
+APK stores uncompressed. Mark large resources (fonts, images) with `DotNativeAsset="true"`
+and they ship as ordinary APK assets instead: the CLI copies them to
+`assets/<LogicalName>` in the Gradle project, Gradle compresses fonts and stores
+PNG/JPG as is, and the library no longer contains them. Other platforms still embed the
+same items, so one name works everywhere.
+
+```xml
+<EmbeddedResource Include="Assets/**/*" LogicalName="app/%(RecursiveDir)%(Filename)%(Extension)"
+                  DotNativeAsset="true" />
+```
+
+```csharp
+var face = FontSource.FromResource(typeof(Program).Assembly, "Example", "app/fonts/Example.ttf");
+byte[] logo = AppAssets.ReadAllBytes(typeof(Program).Assembly, "app/images/logo.png");
+using Stream config = AppAssets.Open(typeof(Program).Assembly, "app/config.json");
+```
+
+`AppAssets.Open`, `TryOpen`, `Exists` and `ReadAllBytes` read the APK asset through the
+NDK `AAssetManager` on Android (mapped when stored, inflated once when compressed; the
+stream is a native-memory view, so dispose it) and the assembly's embedded resource
+elsewhere. `FontSource.FromResource` uses the same lookup and reads the face in place.
+`FromResource` only checks that the asset exists (`AppAssets.Exists` reads nothing); the
+bytes are read the first time a node that uses the font is mounted, so a theme can declare
+every face and the first screen pays only for the ones it draws; a face is read when a
+screen first uses it. Fonts are the one cost: Gradle deflates them (about half the size), and the
+first read inflates each face once (about 50 ms per 3.5 MB face, measured on the Android
+emulator). An app that prefers the faster start over the smaller APK stores them by adding
+`android.aaptOptions.noCompress 'ttf', 'otf'` to its `Platform/Android/app/build.gradle`;
+the download size is the same either way because stores compress the APK in transit.
+`StringCatalog.FromEmbeddedResources` and direct `GetManifestResourceStream` calls keep
+reading embedded resources: do not mark those items `DotNativeAsset`.
+
 `FontSource.FromBytes`, `FromFileAsync` and `FromStreamAsync` copy a single-face
 TTF/OTF font (12 bytes–8 MiB). Use the font's embedded Unicode family name;
 metadata mismatch, corrupt table ranges and native decoder failures are rejected.

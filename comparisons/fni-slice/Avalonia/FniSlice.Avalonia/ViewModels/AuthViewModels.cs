@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using FniSlice.Avalonia.Services;
 using FniSlice.Shared;
 
 namespace FniSlice.Avalonia.ViewModels;
@@ -6,54 +8,83 @@ public sealed class LandingViewModel
 {
     public LandingViewModel(ShellViewModel shell)
     {
+        Shell = shell;
         SignIn = new Command(() => shell.Push(new LoginViewModel(shell)));
-        Register = new Command(() => shell.ShowToast("Registration is not part of this demo"));
+        Register = new Command(() => shell.ShowNotInDemo());
     }
+
+    public ShellViewModel Shell { get; }
 
     public Command SignIn { get; }
 
     public Command Register { get; }
 }
 
-public sealed class LoginViewModel : ObservableObject
+public sealed partial class LoginViewModel : ObservableObject
 {
-    private readonly ShellViewModel shell;
     private string email = "";
     private string password = "";
-    private string error = "";
+    private bool emailError;
+    private bool emailFillError;
     private bool showPassword;
     private bool busy;
 
     public LoginViewModel(ShellViewModel shell)
     {
-        this.shell = shell;
-        SignInCommand = new Command(() => _ = SignInAsync(), () => CanSubmit);
+        Shell = shell;
+        SignIn = new Command(() => _ = SignInAsync(), () => CanSubmit);
         Back = new Command(() => shell.Back());
         TogglePassword = new Command(() => ShowPassword = !ShowPassword);
-        ForgotPassword = new Command(() => shell.ShowToast("Not part of this demo"));
-        SocialSignIn = new Command(() => shell.ShowToast("Not part of this demo"));
+        NotInDemo = new Command(() => shell.ShowNotInDemo());
     }
 
-    public Command SignInCommand { get; }
+    public ShellViewModel Shell { get; }
+
+    public Command SignIn { get; }
 
     public Command Back { get; }
 
     public Command TogglePassword { get; }
 
-    public Command ForgotPassword { get; }
+    /// <summary>Forgot password, Google and Apple.</summary>
+    public Command NotInDemo { get; }
 
-    public Command SocialSignIn { get; }
+    public string BackGlyph => AppServices.IsIos ? "" : "";
 
     public string Email
     {
         get => email;
-        set => Changed(SetProperty(ref email, value));
+        set
+        {
+            if (!SetProperty(ref email, value))
+                return;
+            EmailError = email.Length > 0 && !EmailPattern().IsMatch(email);
+            Changed();
+        }
     }
 
     public string Password
     {
         get => password;
-        set => Changed(SetProperty(ref password, value));
+        set
+        {
+            if (SetProperty(ref password, value))
+                Changed();
+        }
+    }
+
+    /// <summary>The email is not empty and not an address: red border and a hint under the field.</summary>
+    public bool EmailError
+    {
+        get => emailError;
+        private set => SetProperty(ref emailError, value);
+    }
+
+    /// <summary>Set when Return is pressed on a wrong address: the field turns light red.</summary>
+    public bool EmailFillError
+    {
+        get => emailFillError;
+        private set => SetProperty(ref emailFillError, value);
     }
 
     public bool ShowPassword
@@ -66,50 +97,45 @@ public sealed class LoginViewModel : ObservableObject
         }
     }
 
-    /// <summary>Material "visibility" while the password is hidden, "visibility_off" while shown.</summary>
-    public string EyeGlyph => showPassword ? "\ue6be" : "\ue6bd";
+    public string EyeGlyph => showPassword ? "" : "";
 
-    public string Error
+    public bool Busy => busy;
+
+    /// <summary>A password and an address: the button turns from dimmed to primary.</summary>
+    public bool Valid => password.Length > 0 && EmailPattern().IsMatch(email);
+
+    public bool CanSubmit => Valid && !busy;
+
+    public void SubmitEmail() => EmailFillError = EmailError;
+
+    private void Changed()
     {
-        get => error;
-        private set
-        {
-            if (SetProperty(ref error, value))
-                OnPropertyChanged(nameof(HasError));
-        }
-    }
-
-    public bool HasError => error.Length > 0;
-
-    public bool CanSubmit => !busy && email.Trim().Length > 0 && password.Length > 0;
-
-    private void Changed(bool changed)
-    {
-        if (!changed)
-            return;
-        OnPropertyChanged(nameof(CanSubmit));
-        SignInCommand.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(Valid));
+        OnPropertyChanged(nameof(Busy));
+        SignIn.RaiseCanExecuteChanged();
     }
 
     private async Task SignInAsync()
     {
         busy = true;
-        Changed(true);
-        Error = "";
+        Changed();
         try
         {
-            var token = await shell.Auth.SignInAsync(Email, Password);
-            await shell.Platform.SecureStore.SetAsync("token", token);
-            shell.Replace(new HomeViewModel(shell));
+            var token = await Shell.Auth.SignInAsync(Email, Password);
+            await Shell.Session.SetAsync("token", token);
+            Shell.Replace(new HomeViewModel(Shell));
         }
-        catch (AuthException e)
+        catch (AuthException)
         {
-            Error = e.Message;
+            Shell.ShowToast(Loc.Instance["requestFailed"]);
         }
         finally
         {
             busy = false;
-            Changed(true);
+            Changed();
         }
     }
+
+    [GeneratedRegex("^[^@]+@[^@]+\\.[^@]+")]
+    private static partial Regex EmailPattern();
 }

@@ -1,4 +1,6 @@
 use super::*;
+use objc2::ClassType;
+use objc2_foundation::NSObjectProtocol;
 use objc2_ui_kit::UITapGestureRecognizer;
 
 pub(super) struct ScrollIvars {
@@ -16,6 +18,17 @@ define_class!(
     #[ivars=ScrollIvars]
     pub(super) struct NativeScroll;
     impl NativeScroll {
+        // Buttons receive taps immediately (delaysContentTouches is off), but
+        // UIKit never lets a scroll view cancel a touch held by a UIControl, so
+        // a drag that starts on a button-covered row would never scroll.
+        #[unsafe(method(touchesShouldCancelInContentView:))]
+        fn cancel_control_touch(&self, view: &UIView) -> bool {
+            if view.isKindOfClass(UIButton::class()) {
+                true
+            } else {
+                unsafe { msg_send![super(self), touchesShouldCancelInContentView: view] }
+            }
+        }
         #[unsafe(method(tapped:))]
         fn tapped(&self, gesture: &UITapGestureRecognizer) {
             let point = gesture.locationInView(Some(self));

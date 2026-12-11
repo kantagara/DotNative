@@ -37,13 +37,36 @@ internal sealed class NoProfilePhotoStorage : IProfilePhotoStorage
         throw new NotSupportedException("The comparison slice has no backend.");
 }
 
-internal sealed class NoToast : IToast
+/// <summary>
+/// The toast the other three apps draw with their own controls: a short text near the bottom
+/// that leaves after two seconds, shown with the framework's overlay (no native toast plugin).
+/// </summary>
+internal sealed class SliceToast(IOverlayPresenter overlays, IUiDispatcher dispatcher) : IToast
 {
-    public Task ShowAsync(string message, CancellationToken cancellationToken = default)
-    {
-        Console.Error.WriteLine("Toast: " + message);
-        return Task.CompletedTask;
-    }
+    public Task ShowAsync(string message, CancellationToken cancellationToken = default) =>
+        overlays.ShowAsync<bool>(
+            close =>
+            {
+                _ = Task.Delay(2000, CancellationToken.None)
+                    .ContinueWith(_ => dispatcher.Post(() => close(true)), TaskScheduler.Default);
+                return new VStack(
+                    new Text(message)
+                        .TextStyle(new TextStyle { Font = FniAssets.Font("Medium") })
+                        .FontSize(14)
+                        .ForegroundColor(Color.White)
+                        .TextAlignment(TextAlignment.Center)
+                        .Padding(20, 12)
+                        .BackgroundColor(new Color(50, 50, 50))
+                        .CornerRadius(22)
+                )
+                    .WidthPercent(100)
+                    .HeightPercent(100)
+                    .Padding(24, 0, 24, 120)
+                    .MainAlignment(MainAxisAlignment.End)
+                    .CrossAlignment(CrossAxisAlignment.Center);
+            },
+            cancellationToken
+        );
 }
 
 internal sealed class NoImagePicker : IImagePicker

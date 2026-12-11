@@ -1,34 +1,190 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="FniSlice.Avalonia.Views.LandingView"
-             Background="{DynamicResource BgBrush}">
-  <Grid RowDefinitions="*,Auto,Auto,Auto,Auto" Margin="16,0">
-    <!-- Orbit: two dashed circles, six round photos moving on them, the logo in the centre. -->
-    <Canvas x:Name="Orbit" Grid.Row="0" Width="380" Height="380" HorizontalAlignment="Center" VerticalAlignment="Center">
-      <Ellipse Canvas.Left="10" Canvas.Top="30" Width="360" Height="320" Stroke="{DynamicResource PrimaryBrush}"
-               StrokeThickness="1.5" StrokeDashArray="5,5" Opacity="0.3" />
-      <Ellipse Canvas.Left="70" Canvas.Top="70" Width="240" Height="240" Stroke="{DynamicResource PrimaryBrush}"
-               StrokeThickness="1.5" StrokeDashArray="5,5" Opacity="0.3" />
-      <Image Canvas.Left="115" Canvas.Top="115" Width="150" Height="150"
-             Source="avares://FniSlice.Avalonia/Assets/images/logo.png" />
-    </Canvas>
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:FniSlice.Avalonia.ViewModels"
+    xmlns:s="using:FniSlice.Avalonia.Services"
+    x:Class="FniSlice.Avalonia.Views.LandingView"
+    x:DataType="vm:LandingViewModel"
+    Background="{DynamicResource BgBrush}"
+>
+    <UserControl.Styles>
+        <Style Selector="Button.flag">
+            <Setter Property="Width" Value="50" />
+            <Setter Property="Height" Value="50" />
+            <Setter Property="CornerRadius" Value="25" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        </Style>
+        <Style Selector="Button.flag.selected">
+            <Setter Property="Background" Value="#263C5EF5" />
+        </Style>
+        <Style Selector="Button.flag > Border">
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="46" />
+            <Setter Property="CornerRadius" Value="23" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="TextBlock.flag">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="Margin" Value="{s:Pad 0,8,0,0}" />
+        </Style>
+    </UserControl.Styles>
+    <Panel>
+        <ScrollViewer Margin="{Binding Shell.SafeArea}">
+            <StackPanel>
+                <!-- Two dashed rings, the logo and six orbiting pictures: built in LandingView.axaml.cs. -->
+                <Canvas x:Name="Orbit" Height="{s:H 426}" />
+                <StackPanel Margin="{s:Pad 16,24}">
+                    <TextBlock
+                        Text="{s:T landingTitle}"
+                        FontWeight="Bold"
+                        FontSize="32"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap"
+                    />
+                    <TextBlock
+                        Text="{s:T landingBody}"
+                        FontSize="14"
+                        Foreground="{DynamicResource MutedBrush}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap"
+                        Margin="{s:Pad 0,8,0,0}"
+                    />
+                    <Button
+                        Command="{Binding SignIn}"
+                        Height="{s:H 56}"
+                        Margin="{s:Pad 0,32,0,0}"
+                        CornerRadius="16"
+                        Background="{DynamicResource PrimaryBrush}"
+                    >
+                        <StackPanel Orientation="Horizontal" Spacing="{s:W 20}">
+                            <TextBlock
+                                Text="{s:T signIn}"
+                                FontWeight="ExtraBold"
+                                FontSize="16"
+                                Foreground="White"
+                                VerticalAlignment="Center"
+                            />
+                            <s:Icon
+                                Source="icons/arrow_right.png"
+                                Tint="White"
+                                Width="{s:W 24}"
+                                Height="{s:H 24}"
+                            />
+                        </StackPanel>
+                    </Button>
+                    <StackPanel
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Margin="{s:Pad 0,24,0,0}"
+                    >
+                        <TextBlock
+                            Text="{s:T dontHaveProfile}"
+                            FontSize="16"
+                            LineHeight="{s:H 20}"
+                            Foreground="{DynamicResource MutedBrush}"
+                        />
+                        <Button Command="{Binding Register}" Margin="5,0,0,0">
+                            <TextBlock
+                                Text="{s:T register}"
+                                FontWeight="ExtraBold"
+                                FontSize="16"
+                                LineHeight="{s:H 20}"
+                                Foreground="{DynamicResource PrimaryBrush}"
+                            />
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
 
-    <StackPanel Grid.Row="1" Spacing="10" Margin="0,8,0,0">
-      <TextBlock Text="Missing a player?" FontSize="34" FontWeight="Bold" HorizontalAlignment="Center" />
-      <TextBlock Text="Find a team or a player for your favorite sports!" FontSize="16" Classes="muted"
-                 HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="8,0" />
-    </StackPanel>
-
-    <Button Grid.Row="2" Classes="primary" Margin="0,32,0,0" Command="{Binding SignIn}">
-      <StackPanel Orientation="Horizontal" Spacing="22" HorizontalAlignment="Center">
-        <TextBlock Text="Sign in" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource OnPrimaryBrush}" VerticalAlignment="Center" />
-        <TextBlock Classes="icon" Text="&#xe09b;" FontSize="22" Foreground="{DynamicResource OnPrimaryBrush}" VerticalAlignment="Center" />
-      </StackPanel>
-    </Button>
-
-    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,24,0,40" Spacing="6">
-      <TextBlock Text="Don't have a profile?" FontSize="16" Classes="muted" VerticalAlignment="Center" />
-      <Button Classes="link" Content="Register" Command="{Binding Register}" FontSize="16" />
-    </StackPanel>
-  </Grid>
+        <!-- Language card: first launch only. A flag switches the language at once; Apply closes the card. -->
+        <Panel IsVisible="{Binding Shell.ShowLanguage}" Background="#8A000000">
+            <ScrollViewer VerticalAlignment="Center">
+                <Border
+                    x:Name="LanguagePanel"
+                    Margin="10,16"
+                    Background="{DynamicResource SurfaceBrush}"
+                >
+                    <StackPanel>
+                        <Image
+                            x:Name="LanguagesImage"
+                            Source="avares://FniSlice.Avalonia/Assets/images/languages.png"
+                            Height="{s:H 310}"
+                            Stretch="Uniform"
+                        />
+                        <TextBlock
+                            Text="{s:T chooseLanguage}"
+                            FontSize="24"
+                            TextAlignment="Center"
+                            Margin="{s:Pad 0,16,0,0}"
+                        />
+                        <Grid ColumnDefinitions="*,Auto,*,Auto,*,Auto,*" Margin="{s:Pad 0,32,0,0}">
+                            <StackPanel Grid.Column="1">
+                                <Button
+                                    Classes="flag"
+                                    Classes.selected="{Binding Shell.IsSr}"
+                                    Command="{Binding Shell.SelectSr}"
+                                >
+                                    <Border>
+                                        <Image
+                                            Source="avares://FniSlice.Avalonia/Assets/flags/serbia.png"
+                                            Stretch="UniformToFill"
+                                        />
+                                    </Border>
+                                </Button>
+                                <TextBlock Classes="flag" Text="Srpski" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Margin="{s:Pad 32,0}">
+                                <Button
+                                    Classes="flag"
+                                    Classes.selected="{Binding Shell.IsEn}"
+                                    Command="{Binding Shell.SelectEn}"
+                                >
+                                    <Border>
+                                        <Image
+                                            Source="avares://FniSlice.Avalonia/Assets/flags/uk.png"
+                                            Stretch="UniformToFill"
+                                        />
+                                    </Border>
+                                </Button>
+                                <TextBlock Classes="flag" Text="English" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="5">
+                                <Button
+                                    Classes="flag"
+                                    Classes.selected="{Binding Shell.IsRu}"
+                                    Command="{Binding Shell.SelectRu}"
+                                >
+                                    <Border>
+                                        <Image
+                                            Source="avares://FniSlice.Avalonia/Assets/flags/ru.png"
+                                            Stretch="UniformToFill"
+                                        />
+                                    </Border>
+                                </Button>
+                                <TextBlock Classes="flag" Text="Русский" />
+                            </StackPanel>
+                        </Grid>
+                        <Button
+                            x:Name="ApplyButton"
+                            Command="{Binding Shell.ApplyLanguage}"
+                            Height="{s:H 56}"
+                            Margin="{s:Pad 0,32,0,0}"
+                            CornerRadius="16"
+                            Background="{DynamicResource PrimaryBrush}"
+                            HorizontalAlignment="Center"
+                        >
+                            <TextBlock
+                                Text="{s:T apply}"
+                                FontWeight="Normal"
+                                FontSize="16"
+                                Foreground="White"
+                            />
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </Panel>
+    </Panel>
 </UserControl>
