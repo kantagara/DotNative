@@ -135,7 +135,7 @@
                                 </Button>
                                 <TextBlock Classes="flag" Text="Srpski" />
                             </StackPanel>
-                            <StackPanel Grid.Column="3" Margin="{s:Pad 15,0}">
+                            <StackPanel Grid.Column="3" Margin="{s:Pad 8,0}">
                                 <Button
                                     Classes="flag"
                                     Classes.selected="{Binding Shell.IsEn}"
