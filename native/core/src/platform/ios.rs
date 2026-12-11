@@ -17,19 +17,22 @@ mod navigation;
 mod scroll;
 mod style;
 mod sync;
-mod text;
+
 mod text_input;
 mod views;
 pub(super) use self::image::decoded_image;
 pub use self::measure::NativeMeasurer;
 use self::{
-    style::{apply_gradient, apply_style, apply_visual, color, configure_button, configure_label},
-    text::{attributed_text, line_break, max_lines, styled_font, text_alignment},
+    style::{apply_gradient, apply_style, apply_visual, configure_button, configure_label},
     views::{
         configure_field, configure_radio, create_view, NativeRadio, NativeTextField, PaddedLabel,
     },
 };
-use crate::platform::apple::sf_symbols;
+use crate::platform::apple::{
+    kit::color,
+    sf_symbols,
+    text::{attributed_text, line_break, max_lines, styled_font, text_alignment},
+};
 use crate::{
     session::{self, Presenter},
     AvailableSpace, Engine, Error, Kind, Measure, Node, Result, Size, Style,
@@ -43,8 +46,8 @@ use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSInteger, NSString};
 use objc2_quartz_core::CATransaction;
 use objc2_ui_kit::{
-    NSLineBreakMode, UIButton, UIButtonType, UIColor, UIControlEvents, UIControlState,
-    UIEdgeInsets, UIFont, UILabel, UIView, UIViewAutoresizing,
+    UIButton, UIButtonType, UIColor, UIControlEvents, UIControlState, UIEdgeInsets, UIFont,
+    UILabel, UIView, UIViewAutoresizing,
 };
 use objc2_ui_kit::{
     UIImage, UIImageView, UIScrollView, UISlider, UISwitch, UITextField, UIViewContentMode,

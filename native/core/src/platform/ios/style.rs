@@ -130,15 +130,6 @@ pub(super) fn apply_visual(layer: &objc2_quartz_core::CALayer, node: &Node) {
     layer.setTransform(transform.concat(projection));
 }
 
-pub(super) fn color(rgba: [u8; 4]) -> Retained<UIColor> {
-    UIColor::colorWithRed_green_blue_alpha(
-        rgba[0] as CGFloat / 255.,
-        rgba[1] as CGFloat / 255.,
-        rgba[2] as CGFloat / 255.,
-        rgba[3] as CGFloat / 255.,
-    )
-}
-
 /// Applies the validated Style decoded from SET_STYLE's 24-byte payload (4 bytes
 /// are the node ID). Never reinterpret packed wire bytes as a Rust/ObjC struct.
 /// Padding changes content placement only; Taffy already included it in the frame.

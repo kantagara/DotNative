@@ -136,14 +136,6 @@ pub(super) fn centered_transform(
         .concat(transform)
         .concat(CATransform3D::new_translation(x, y, 0.))
 }
-pub(super) fn color(v: [u8; 4]) -> Retained<NSColor> {
-    NSColor::colorWithSRGBRed_green_blue_alpha(
-        v[0] as f64 / 255.,
-        v[1] as f64 / 255.,
-        v[2] as f64 / 255.,
-        v[3] as f64 / 255.,
-    )
-}
 pub(super) fn label(mtm: MainThreadMarker) -> Retained<NSTextField> {
     let label = NSTextField::labelWithString(&NSString::from_str(""), mtm);
     label.setMaximumNumberOfLines(0);

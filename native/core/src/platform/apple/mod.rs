@@ -4,5 +4,7 @@
 pub(crate) mod background;
 pub(crate) mod box_layers;
 pub(crate) mod fonts;
+pub(crate) mod kit;
 pub(crate) mod locale;
 pub(crate) mod sf_symbols;
+pub(crate) mod text;

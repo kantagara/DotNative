@@ -4,6 +4,7 @@
 //! velocity. Refresh uses overscroll on DotNativeMacScrollView; swipe actions
 //! shift the row's bounds like the iOS adapter.
 use crate::gestures::{self as g, Gestures, SwipeActions};
+use crate::platform::apple::kit::color;
 use crate::{Kind, Node};
 use objc2::{
     define_class, msg_send,
@@ -12,8 +13,8 @@ use objc2::{
     sel, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message,
 };
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSColor, NSGestureRecognizer, NSGestureRecognizerState,
-    NSPanGestureRecognizer, NSScrollView, NSView,
+    NSBezelStyle, NSButton, NSGestureRecognizer, NSGestureRecognizerState, NSPanGestureRecognizer,
+    NSScrollView, NSView,
 };
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSObjectProtocol, NSString};

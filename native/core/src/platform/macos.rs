@@ -22,11 +22,15 @@ mod sidebar;
 mod style;
 mod sync;
 mod teardown;
-mod text;
+
 mod text_view;
 mod toolbar;
 mod views;
-use crate::platform::apple::sf_symbols;
+use crate::platform::apple::{
+    kit::color,
+    sf_symbols,
+    text::{attributed_text, line_break, max_lines, styled_font, text_alignment},
+};
 use crate::{AvailableSpace, Engine, Error, Kind, Measure, Node, Result, Size};
 use objc2::{
     define_class, msg_send,
@@ -53,7 +57,6 @@ use objc2::AnyThread;
 use objc2_app_kit::{NSImage, NSImageScaling, NSImageView, NSScrollView, NSSlider, NSSwitch};
 use objc2_foundation::{NSData, NSNotification};
 use style::*;
-use text::*;
 use text_view::*;
 use views::*;
 

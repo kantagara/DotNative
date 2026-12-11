@@ -30,14 +30,6 @@ pub(super) fn swipe_ours(recognizer: &NSGestureRecognizer) -> bool {
     }
     .is_null()
 }
-pub(super) fn color(v: [u8; 4]) -> Retained<NSColor> {
-    NSColor::colorWithSRGBRed_green_blue_alpha(
-        v[0] as f64 / 255.,
-        v[1] as f64 / 255.,
-        v[2] as f64 / 255.,
-        v[3] as f64 / 255.,
-    )
-}
 pub(super) struct SwipeIvars {
     id: Cell<u32>,
     actions: RefCell<Arc<SwipeActions>>,
