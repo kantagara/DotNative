@@ -458,6 +458,7 @@
                 />
                 <Border
                     x:Name="FilterSheet"
+                    Margin="0,0,0,-20"
                     Background="{ThemeResource ToolBrush}"
                     CornerRadius="14"
                 >
@@ -479,6 +480,7 @@
                                 <TextBox
                                     x:Name="MinBox"
                                     Height="44"
+                                    FontSize="14"
                                     InputScope="Number"
                                     Style="{StaticResource Field}"
                                 />
@@ -493,6 +495,7 @@
                                 <TextBox
                                     x:Name="MaxBox"
                                     Height="44"
+                                    FontSize="14"
                                     InputScope="Number"
                                     Style="{StaticResource Field}"
                                 />
@@ -507,6 +510,7 @@
                                 <TextBox
                                     x:Name="DistanceBox"
                                     Height="44"
+                                    FontSize="14"
                                     InputScope="Number"
                                     Style="{StaticResource Field}"
                                 />
@@ -520,38 +524,38 @@
                             />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button
-                                    Height="36"
+                                    Height="30"
                                     Click="OnFilterApply"
                                     Style="{StaticResource Tap}"
                                 >
                                     <TextBlock
                                         x:Name="ApplyText"
                                         FontFamily="{StaticResource RegularFont}"
-                                        FontSize="17"
+                                        FontSize="15.5"
                                         Foreground="{ThemeResource TextBrush}"
                                     />
                                 </Button>
                                 <Button
-                                    Height="36"
+                                    Height="30"
                                     Click="OnFilterReset"
                                     Style="{StaticResource Tap}"
                                 >
                                     <TextBlock
                                         x:Name="ResetText"
                                         FontFamily="{StaticResource RegularFont}"
-                                        FontSize="17"
+                                        FontSize="15.5"
                                         Foreground="{ThemeResource TextBrush}"
                                     />
                                 </Button>
                                 <Button
-                                    Height="36"
+                                    Height="30"
                                     Click="OnFilterCancel"
                                     Style="{StaticResource Tap}"
                                 >
                                     <TextBlock
                                         x:Name="CancelText"
                                         FontFamily="{StaticResource RegularFont}"
-                                        FontSize="17"
+                                        FontSize="15.5"
                                         Foreground="{ThemeResource TextBrush}"
                                     />
                                 </Button>
@@ -605,6 +609,9 @@
                         Click="OnNotPart"
                         Style="{StaticResource Tap}"
                     >
+                        <Button.RenderTransform>
+                            <TranslateTransform Y="6" />
+                        </Button.RenderTransform>
                         <TextBlock
                             FontFamily="{StaticResource IconFont}"
                             FontSize="24"

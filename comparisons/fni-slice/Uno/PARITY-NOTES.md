@@ -27,6 +27,8 @@ x = exercised at runtime on that platform, - = not exercised.
 Release AOT simulator build, FNI-Uno (599E7E9A), every row exercised on device. Fixes: the My games
 Upcoming/Finished switch drew as an ellipse (`CornerRadius="100"` is not clamped on a non-square
 border in Uno); radii set to 26/24 and re-checked after a rebuild.
+Second pass for 1:1: Chats "+" translated down 6 pt; filter sheet fields 14 pt text, Apply/Reset/Cancel 15.5 pt
+in 30 pt buttons, sheet bottom margin -20, so Apply row and first card line up with 11-filter (within 1 pt).
 
 | Item | Result | Note |
 |---|---|---|
@@ -37,15 +39,15 @@ border in Uno); radii set to 26/24 and re-checked after a rebuild.
 | Login: Forgot, Google, Apple toasts | ✓ | |
 | Login: Sign in reachable with keyboard up | ✓ | form scrolls above the keyboard |
 | Home list scroll | ✓ | |
-| Sort: Closest, Price asc/desc, Earliest, Latest | ✓ | scroll position not reset to top after sorting (minor) |
+| Sort: Closest, Price asc/desc, Earliest, Latest | ✓ | list keeps its scroll offset after sorting, as FaliNamIgrac does |
 | Sport dropdown | ✓ | |
-| Filter Apply / Reset / Cancel | ✓ | Reset clears the draft, Apply then applies (as Avalonia); panel ~3-8 pt lower than reference |
+| Filter Apply / Reset / Cancel | ✓ | Reset clears the draft, Apply then applies (as Avalonia); positions and text sizes re-measured against 11-filter after fix |
 | Card tap to details; details actions (share, organizer, Players overview, See on map toasts) | ✓ | |
-| Sign up in details (missing -1, button disappears, avatar chip +1) | ✓ | list card button keeps "Sign up" |
+| Sign up in details (missing -1, button disappears, avatar chip +1) | ✓ | list card button keeps "Sign up" (FaliNamIgrac: label depends on the tab, not on joined state; missing count updates) |
 | My games Upcoming / Finished | ✓ | pill shape fixed |
 | Home + and Chats + toasts | ✓ | |
-| Chats list, search, open room at newest | ✓ | Chats "+" ~6 pt above reference |
-| Group-room header icon toast | ✓ | group rooms have no avatar and a pencil icon by design |
+| Chats list, search, open room at newest | ✓ | "+" moved down 6 pt to match 07-chats |
+| Group-room header icon toast | ✓ | matches FaliNamIgrac HomeChats: group rooms have no avatar and an edit icon at the right |
 | Send message: appears, field clears, room moves to top of Chats | ✓ | |
 | Profile rows and out-of-scope toasts (pencil, sport, info, Terms, Privacy, Ad privacy) | ✓ | |
 | Theme light/dark via switch; stored on relaunch | ✓ | |
