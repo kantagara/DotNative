@@ -65,11 +65,13 @@ pub(super) fn children(view: &NSView) -> Option<Option<Retained<NSArray<AnyObjec
     let views: Vec<&AnyObject> = order.iter().map(|v| v.as_ref() as &AnyObject).collect();
     let array = NSArray::from_slice(&views);
     // Ignored wrappers are replaced by their accessible descendants on each query.
+    // SAFETY: `array` is a live NSArray for the whole call; the function takes and returns an NSArray.
     let unignored = unsafe {
         Retained::retain_autoreleased(NSAccessibilityUnignoredChildren(
             Retained::as_ptr(&array) as *mut AnyObject
         ))
     };
+    // SAFETY: NSAccessibilityUnignoredChildren returns an NSArray of objects, the type the caller expects.
     Some(unignored.map(|value| unsafe { Retained::cast_unchecked(value) }))
 }
 
