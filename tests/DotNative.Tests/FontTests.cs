@@ -58,6 +58,16 @@ internal static class FontTests
                 FontSource.FromResource(assembly, "Test", "DotNativeTest.ttc")
             )
         );
+        // Application assets fall back to the assembly's resources off Android.
+        Check(AppAssets.Exists(assembly, "DotNativeTest.ttc"));
+        Check(!AppAssets.Exists(assembly, "missing/asset.png"));
+        Check(AppAssets.ReadAllBytes(assembly, "DotNativeTest.ttc").SequenceEqual(expected));
+        try
+        {
+            AppAssets.Open(assembly, "missing/asset.png");
+            Check(false);
+        }
+        catch (FileNotFoundException) { }
         Check(embedded.CacheKey == FontSource.FromBytes("test", expected).CacheKey);
         Check(embedded.CacheKey != font.CacheKey);
         // A length-misreporting or forward-only stream still yields the whole font.

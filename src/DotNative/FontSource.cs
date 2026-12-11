@@ -15,7 +15,10 @@ public sealed class FontSource
 
     public string Family { get; }
 
-    /// <summary>Loads and caches an embedded font. Native registration is owned by the render session.</summary>
+    /// <summary>
+    /// Loads and caches a font named like an embedded resource; <see cref="AppAssets"/>
+    /// serves it from the APK on Android. Native registration is owned by the render session.
+    /// </summary>
     public static FontSource FromResource(Assembly assembly, string family, string resourceName)
     {
         ArgumentNullException.ThrowIfNull(assembly);
@@ -28,13 +31,14 @@ public sealed class FontSource
                 key => new Lazy<FontSource>(() =>
                 {
                     var stream =
-                        assembly.GetManifestResourceStream(key.Resource)
+                        AppAssets.TryOpen(assembly, key.Resource)
                         ?? throw new FileNotFoundException(
                             $"Missing embedded font: {key.Resource}"
                         );
-                    // The runtime serves embedded resources straight from the loaded
-                    // image. Reading the font in place keeps megabytes per face out of
-                    // the managed heap; the stream is retained, never disposed.
+                    // The runtime serves embedded resources (and Android the APK asset)
+                    // straight from native memory. Reading the font in place keeps
+                    // megabytes per face out of the managed heap; the stream is
+                    // retained, never disposed.
                     if (
                         stream is UnmanagedMemoryStream { CanSeek: true, Position: 0 } mapped
                         && mapped.Length <= MaximumBytes
