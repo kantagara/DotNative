@@ -126,8 +126,14 @@ string json = await web.EvaluateJavaScriptAsync("document.title"); // "\"Docs\""
   - Android: `addJavascriptInterface` with a dedicated object whose only
     `@JavascriptInterface` method is `postMessage(String)`.
 
-  Messages are delivered only while the current page is allowed by
-  `AllowedHosts`. Never put secrets on a page that loads untrusted scripts.
+  Messages are delivered only while the current page has an `http`/`https` URL
+  with a well-formed host (no backslash, control character, whitespace or
+  userinfo) that `AllowedHosts` allows; without `AllowedHosts`, any such page
+  qualifies. `about:` and `data:` documents never get the bridge, restricted
+  or not. A page from `WebView.FromHtml(html)` without a base URL has the URL
+  `about:blank`, so its messages are dropped. To let an HTML-string page post
+  messages, pass an `http`/`https` base URL (`FromHtml(html, baseUrl)`) whose
+  host `AllowedHosts` allows. Never put secrets on a page that loads untrusted scripts.
 - `JavaScriptEnabled = false` turns scripting off.
 - Android web views never get file or content access.
 - WebKit apps must link `WebKit.framework`. The CLI adds it to Apple link lists.

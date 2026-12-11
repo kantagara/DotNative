@@ -73,7 +73,7 @@ int main(void) {
         NSMutableData *p=[NSMutableData data]; word(p,3); byte(p,0); byte(p,0); byte(p,1);
         quad(p,Jan2024); quad(p,Jan2024-Day); quad(p,0); op(commands,66,p);
         p=[NSMutableData data]; word(p,4); f32(p,200); f32(p,120); f32(p,0); f32(p,0); byte(p,0); byte(p,0); byte(p,0); byte(p,0); op(commands,8,p);
-        p=[NSMutableData data]; word(p,4); word(p,1); byte(p,2); str(p,@"<title>T</title><p>hi</p>"); str(p,@""); op(commands,67,p);
+        p=[NSMutableData data]; word(p,4); word(p,1); byte(p,2); str(p,@"<title>T</title><p>hi</p>"); str(p,@"https://example.com/"); op(commands,67,p);
         p=[NSMutableData data]; word(p,4); str(p,@"host"); op(commands,70,p);
         p=[NSMutableData data]; word(p,1); word(p,3); word(p,2); word(p,3); word(p,4); op(commands,4,p);
         p=[NSMutableData data]; word(p,1); op(commands,5,p);
@@ -106,7 +106,7 @@ int main(void) {
             commands=batch(); p=[NSMutableData data]; word(p,4); word(p,8); str(p,@"throw new Error('x')"); op(commands,69,p);
             assert(flush(commands)==0);
             text=await(4,53,&value,10); assert(value==1 && [text hasPrefix:@"8:"]);
-            // JS -> C# bridge, then an allow-list denial reported as WebNavigationBlocked.
+            // JS -> C# bridge (allowed because the page has an https base URL; about:blank pages never get it), then an allow-list denial reported as WebNavigationBlocked.
             commands=batch(); p=[NSMutableData data]; word(p,4); word(p,9); str(p,@"window.host.postMessage('hello'); 0"); op(commands,69,p);
             assert(flush(commands)==0);
             text=await(4,54,NULL,10); assert([text isEqualToString:@"hello"]);
