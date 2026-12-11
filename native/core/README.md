@@ -91,3 +91,42 @@ The iOS objc2 implementation and Simulator checks are described in
 [ios.md](ios.md). JNI, event callbacks, camera and lists remain unimplemented.
 iOS device artifacts cross-compile; real-device execution, application packaging
 and C# NativeAOT static linking still require a runner.
+
+## Layout of the crate
+
+Dependencies point one way: `platform/*` -> `session` -> `engine` -> `protocol` ->
+{`font_assets`, `gestures`, `native_controls`} -> `events::kinds`. Lower layers never
+import upper ones.
+
+| Module | Role |
+| --- | --- |
+| `ffi`, `events`, `plugins`, `locale`, `app_assets`, `platform_view` | C exports; every pointer is validated here |
+| `session` | process-lifetime engine, owner-thread check, `Presenter` and `flush_with` |
+| `engine` | node model, incremental apply, Taffy layout, accessibility tree |
+| `protocol` | bounded little-endian reader and decoders (`protocol/reader.rs`) |
+| `platform/{macos,ios,android,desktop}` | adapters that implement `Presenter`/`Measure` |
+| `dev_host*`, `managed_host`, `desktop_main` | host entry points behind features |
+| `testing`, `tests/` | shared fixtures and cross-module tests |
+
+The seam between engine and adapters is `session::Presenter`: `flush_with(&dyn
+Presenter, bytes)` decodes and validates a batch, commits the model, then asks the
+presenter to apply it. Errors before the commit point leave engine and native views
+unchanged. Tests drive `flush_with` with a fake presenter and need no UI toolkit.
+
+Security limits live next to the code that enforces them: `protocol::MAX_BYTES`,
+`engine::{MAX_NODES, MAX_DEPTH}`, `events::{MAX_QUEUED_EVENTS, MAX_EVENT_TEXT}`,
+`protocol/image_probe.rs` (16 384 px per side, 64 MP), `native_controls/wire.rs`
+(picker items, hosts, URL length) and `locale.rs` (tags).
+
+## Lint policy
+
+`Cargo.toml` sets `[lints]`; CI runs `cargo clippy -- -D warnings` for every target.
+
+- `unsafe_op_in_unsafe_fn` and `clippy::undocumented_unsafe_blocks` are denied: each
+  `unsafe` block needs a `// SAFETY:` comment directly above the `unsafe` line that
+  names the invariant and who upholds it. `// SAFETY: UNVERIFIED - ...` marks an
+  invariant that could not be established.
+- `cast_possible_truncation`, `cast_sign_loss`, `cast_possible_wrap` and `unwrap_used`
+  warn. Wire-facing code uses `try_from`/`From` and returns the module's error;
+  platform adapters, host entry points, tests and examples carry a file-level allow
+  with a reason (toolkit geometry and handles; invariants documented in place).

@@ -407,3 +407,15 @@ All findings are to be fixed and the five open points are accepted:
 Additional requirement: no file stays a god file. Aim for files that do one thing, roughly under 500 lines where that makes sense, without splitting for its own sake. This applies to every split package (P7 to P13) and to `tests.rs` (P14 splits it by topic under `src/tests/`).
 
 Line numbers in this document refer to commit `3c925ca`; later commits on `main` shift them slightly.
+
+## 8. Status
+
+Packages P1 to P14 have landed on the integration branch. P14 added the crate lint policy
+(`[lints]` in `native/core/Cargo.toml`), SAFETY comments on every `unsafe` block,
+`-D warnings` clippy in the core, apple, ios, android, windows and linux CI scripts,
+a refreshed `native/skia-layout/Cargo.lock`, `Error::AlreadyInitialized` returned by
+`session::initialize`, and the README layout section.
+
+Left open: `cargo deny` was not run locally; the GTK, WinUI and Android APK paths are only
+type-checked locally (CI covers the link and runtime steps); S10 (dev-host fallback) stays
+as decided in section 7.
