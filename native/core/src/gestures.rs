@@ -118,6 +118,8 @@ impl SwipeActions {
 
 /// Event text: comma-separated invariant decimals.
 #[cfg(any(test, target_vendor = "apple"))]
+// Gesture values are f32 on the native side; finite f64 inputs round to the nearest f32.
+#[allow(clippy::cast_possible_truncation)]
 pub(crate) fn text(values: &[f64]) -> String {
     let mut out = String::with_capacity(values.len() * 8);
     for (index, value) in values.iter().enumerate() {

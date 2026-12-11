@@ -7,7 +7,7 @@ pub(super) fn typography<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>> {
     let weight = payload.u16()?;
     let italic = payload.u8()?;
     let alignment = payload.u8()?;
-    let max_lines = payload.u32()? as i32;
+    let max_lines = payload.i32()?;
     let overflow = payload.u8()?;
     let letter_spacing = payload.finite()?;
     let line_height = payload.distance()?;
@@ -58,8 +58,8 @@ pub(super) fn text_runs<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>> {
             .to_owned();
         let mask = payload.u8()?;
         let font_size = payload.distance()?;
-        let foreground = payload.take(4)?.try_into().unwrap();
-        let weight = u16::from_le_bytes(payload.take(2)?.try_into().unwrap());
+        let foreground = payload.rgba()?;
+        let weight = payload.u16()?;
         let italic = payload.u8()?;
         let decoration = payload.u8()?;
         let count = payload.u32()? as usize;
@@ -100,8 +100,8 @@ pub(super) fn font_variations<'a>(payload: &mut Reader<'a>) -> Result<Command<'a
     }
     let mut axes = Vec::with_capacity(count as usize);
     for _ in 0..count {
-        let tag: [u8; 4] = payload.take(4)?.try_into().unwrap();
-        let value = f32::from_le_bytes(payload.take(4)?.try_into().unwrap());
+        let tag = payload.tag()?;
+        let value = payload.f32()?;
         if !tag.iter().all(u8::is_ascii_alphanumeric)
             || !value.is_finite()
             || axes.iter().any(|(old, _)| *old == tag)

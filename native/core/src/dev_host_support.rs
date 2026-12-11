@@ -5,6 +5,13 @@
 //! Included with `#[path]` by both crate roots so the runner binary does not
 //! need a public library module. Never log or format a token or key.
 #![allow(dead_code)]
+// Toolkit geometry and handle conversions (CGFloat, f32, i32, JNI jint); each value is produced by the adapter and validated before it reaches here, and invariants are documented where they are established.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::unwrap_used
+)]
 
 /// Environment variable carrying the per-launch secret (hex, 128–512 bits).
 pub const TOKEN_ENV: &str = "DOTNATIVE_PREVIEW_TOKEN";

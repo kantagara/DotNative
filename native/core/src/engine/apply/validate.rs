@@ -45,6 +45,9 @@ impl Model {
 
     /// Navigation-shaped nodes are few; validate all of them because their
     /// rules depend on the root and on sibling kinds.
+    // `control.value` is checked to be >= 1 and integral right before the `as usize`, which
+    // saturates for floats, so the comparison with the child count stays exact.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn validate_special(&self) -> Result<()> {
         for id in &self.special {
             let node = &self.nodes[id];
@@ -52,8 +55,8 @@ impl Model {
                 && (node.children.len() != 1
                     || !(180. ..=1000.).contains(&node.desktop_navigation.width)
                     || node.desktop_navigation.selected < -1
-                    || node.desktop_navigation.selected
-                        >= node.desktop_navigation.items.len() as i32)
+                    || usize::try_from(node.desktop_navigation.selected)
+                        .is_ok_and(|selected| selected >= node.desktop_navigation.items.len()))
             {
                 return Err(at(*id, Error::Tree("invalid desktop navigation")));
             }
@@ -177,7 +180,12 @@ impl Model {
             self.revision += 1;
             let revision = self.revision;
             // Already unique in this candidate model: no additional clone.
-            Arc::make_mut(self.nodes.get_mut(&id).unwrap()).revision = revision;
+            Arc::make_mut(
+                self.nodes
+                    .get_mut(&id)
+                    .expect("filtered by contains_key above"),
+            )
+            .revision = revision;
         }
     }
 }

@@ -28,21 +28,24 @@ impl FontAsset {
         if &data[..4] != b"OTTO" && data[..4] != [0, 1, 0, 0] {
             return Err(Error::Wire("font asset must be a single-face TTF/OTF"));
         }
-        let u16_at = |p: usize| -> Result<usize> {
-            Ok(u16::from_be_bytes(
-                data.get(p..p + 2)
-                    .ok_or(Error::Wire("truncated font"))?
-                    .try_into()
-                    .unwrap(),
-            ) as usize)
+        let be_bytes = |p: usize| -> Result<[u8; 4]> {
+            let mut out = [0; 4];
+            out.copy_from_slice(
+                data.get(p..p.checked_add(4).ok_or(Error::Wire("truncated font"))?)
+                    .ok_or(Error::Wire("truncated font"))?,
+            );
+            Ok(out)
         };
+        let u16_raw = |p: usize| -> Result<u16> {
+            let bytes = data
+                .get(p..p.checked_add(2).ok_or(Error::Wire("truncated font"))?)
+                .ok_or(Error::Wire("truncated font"))?;
+            Ok(u16::from_be_bytes([bytes[0], bytes[1]]))
+        };
+        let u16_at = |p: usize| -> Result<usize> { Ok(usize::from(u16_raw(p)?)) };
         let u32_at = |p: usize| -> Result<usize> {
-            Ok(u32::from_be_bytes(
-                data.get(p..p + 4)
-                    .ok_or(Error::Wire("truncated font"))?
-                    .try_into()
-                    .unwrap(),
-            ) as usize)
+            usize::try_from(u32::from_be_bytes(be_bytes(p)?))
+                .map_err(|_| Error::Wire("truncated font"))
         };
         let count = u16_at(4)?;
         if count > 256 {
@@ -66,7 +69,7 @@ impl FontAsset {
                 if len < 64 {
                     return Err(Error::Wire("truncated OS/2 font style"));
                 }
-                let weight = u16_at(start + 4)? as u16;
+                let weight = u16_raw(start + 4)?;
                 if !(1..=1000).contains(&weight) {
                     return Err(Error::Wire("invalid font weight"));
                 }

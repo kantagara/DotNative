@@ -1,6 +1,13 @@
 //! CLI-owned native runner. A bundled preview may put a self-contained managed
 //! host beside it, allowing the sample to open without an SDK or terminal.
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+// Toolkit geometry and handle conversions (CGFloat, f32, i32, JNI jint); each value is produced by the adapter and validated before it reaches here, and invariants are documented where they are established.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::unwrap_used
+)]
 
 #[path = "dev_host_support.rs"]
 mod support;

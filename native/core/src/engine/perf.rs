@@ -1,5 +1,12 @@
 //! Release-mode timing harness for incremental flushes. Run with
 //! `cargo test --release --lib engine::perf -- --ignored --nocapture`.
+// Test-only timing harness: fixture literals and counters.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::unwrap_used
+)]
 use super::*;
 use crate::testing::BatchBuilder;
 use std::time::{Duration, Instant};

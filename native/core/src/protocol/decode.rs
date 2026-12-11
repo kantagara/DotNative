@@ -48,7 +48,7 @@ pub(super) fn command<'a>(
         25 => visual::background_image(payload)?,
         24 => visual::image_tint(payload)?,
         23 => visual::image_fit(payload)?,
-        22 => Command::ZIndex(payload.id()?, payload.u32()? as i32),
+        22 => Command::ZIndex(payload.id()?, payload.i32()?),
         21 => visual::gradient(payload)?,
         33 => navigation::desktop_navigation(payload)?,
         37 => Command::VirtualList(payload.id()?),

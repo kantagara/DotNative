@@ -193,7 +193,9 @@ pub unsafe extern "C" fn dotnative_poll_event(buffer: *mut u8, capacity: usize) 
         out[..4].copy_from_slice(&event.id.to_le_bytes());
         out[4..8].copy_from_slice(&event.kind.to_le_bytes());
         out[8..12].copy_from_slice(&event.value.to_le_bytes());
-        out[12..16].copy_from_slice(&(event.text.len() as u32).to_le_bytes());
+        let text_len =
+            u32::try_from(event.text.len()).expect("emit caps event text at MAX_EVENT_TEXT");
+        out[12..16].copy_from_slice(&text_len.to_le_bytes());
         out[16..].copy_from_slice(event.text.as_bytes());
         q.pop_front();
         length

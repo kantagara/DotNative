@@ -1,3 +1,7 @@
+// Build script: cargo always sets CARGO_CFG_* and OUT_DIR, and the archive path was just
+// checked to be an absolute file, so its parent exists. A failure aborts the build.
+#![allow(clippy::unwrap_used)]
+
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(dotnative_native_plugins)");
     println!("cargo:rerun-if-env-changed=DOTNATIVE_PLUGIN_ARCHIVE");

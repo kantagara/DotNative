@@ -50,9 +50,10 @@ pub(crate) fn detach(node_id: u32, type_name: &str, view: *const c_void) {
     if view.is_null() {
         return;
     }
-    if let Some(detach) = factory(type_name).and_then(|factory| factory.detach) {
-        let context = factory(type_name).unwrap().context;
-        unsafe { detach(node_id, view.cast_mut(), context) };
+    if let Some(factory) = factory(type_name) {
+        if let Some(detach) = factory.detach {
+            unsafe { detach(node_id, view.cast_mut(), factory.context) };
+        }
     }
 }
 
@@ -61,9 +62,10 @@ pub(crate) fn rebind(old_id: u32, new_id: u32, type_name: &str, view: *const c_v
     if old_id == new_id || view.is_null() {
         return;
     }
-    if let Some(rebind) = factory(type_name).and_then(|factory| factory.rebind) {
-        let context = factory(type_name).unwrap().context;
-        unsafe { rebind(old_id, new_id, view.cast_mut(), context) };
+    if let Some(factory) = factory(type_name) {
+        if let Some(rebind) = factory.rebind {
+            unsafe { rebind(old_id, new_id, view.cast_mut(), factory.context) };
+        }
     }
 }
 
@@ -79,7 +81,10 @@ pub unsafe extern "C" fn dotnative_register_platform_view(
     rebind: Option<Rebind>,
     context: *mut c_void,
 ) -> i32 {
-    if crate::bind_thread().is_err() || create.is_none() {
+    let Some(create) = create else {
+        return -1;
+    };
+    if crate::bind_thread().is_err() {
         return -1;
     }
     let Some(bytes) = (unsafe { crate::ffi::borrow_bytes(name, name_len, 64) }) else {
@@ -99,7 +104,7 @@ pub unsafe extern "C" fn dotnative_register_platform_view(
         registry.insert(
             name.to_string(),
             Factory {
-                create: create.unwrap(),
+                create,
                 detach,
                 rebind,
                 context,
@@ -110,6 +115,12 @@ pub unsafe extern "C" fn dotnative_register_platform_view(
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss
+)]
 mod tests {
     use super::*;
 

@@ -38,7 +38,7 @@ pub(super) fn text_input<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>> {
         placeholder_color: if payload.at_end() {
             None
         } else {
-            Some(payload.take(4)?.try_into().unwrap())
+            Some(payload.rgba()?)
         },
     };
     if input.keyboard > 5

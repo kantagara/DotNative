@@ -21,20 +21,34 @@ impl<'a> Reader<'a> {
         self.cursor = end;
         Ok(value)
     }
+    /// Exactly `N` bytes as an array; a short read is a truncated field.
+    fn array<const N: usize>(&mut self) -> Result<[u8; N]> {
+        self.take(N)?
+            .try_into()
+            .map_err(|_| Error::Wire("truncated field"))
+    }
     pub(crate) fn u8(&mut self) -> Result<u8> {
-        Ok(self.take(1)?[0])
+        Ok(self.array::<1>()?[0])
     }
     pub(crate) fn u16(&mut self) -> Result<u16> {
-        Ok(u16::from_le_bytes(self.take(2)?.try_into().unwrap()))
+        Ok(u16::from_le_bytes(self.array()?))
     }
     pub(crate) fn u32(&mut self) -> Result<u32> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        Ok(u32::from_le_bytes(self.array()?))
+    }
+    /// A signed 32-bit field (two's complement on the wire, so `-1` is `0xFFFFFFFF`).
+    pub(crate) fn i32(&mut self) -> Result<i32> {
+        Ok(i32::from_le_bytes(self.array()?))
     }
     pub(crate) fn i64(&mut self) -> Result<i64> {
-        Ok(i64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+        Ok(i64::from_le_bytes(self.array()?))
     }
     pub(crate) fn rgba(&mut self) -> Result<[u8; 4]> {
-        Ok(self.take(4)?.try_into().unwrap())
+        self.array()
+    }
+    /// Four raw bytes, such as an OpenType axis tag.
+    pub(crate) fn tag(&mut self) -> Result<[u8; 4]> {
+        self.array()
     }
     /// One byte that must be `0` or `1`; anything else fails with `message`.
     pub(crate) fn flag(&mut self, message: &'static str) -> Result<bool> {
@@ -61,7 +75,7 @@ impl<'a> Reader<'a> {
         Ok(id)
     }
     pub(crate) fn f32(&mut self) -> Result<f32> {
-        Ok(f32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        Ok(f32::from_le_bytes(self.array()?))
     }
     pub(crate) fn distance(&mut self) -> Result<f32> {
         let value = self.f32()?;

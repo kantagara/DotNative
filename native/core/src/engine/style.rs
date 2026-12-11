@@ -132,7 +132,7 @@ fn placement(start: u16, count: u16) -> taffy::geometry::Line<GridPlacement> {
         start: if start == 0 {
             GridPlacement::Auto
         } else {
-            line(start as i16)
+            line(i16::try_from(start).unwrap_or(i16::MAX))
         },
         end: span(count),
     }

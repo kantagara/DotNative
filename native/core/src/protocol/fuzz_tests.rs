@@ -1,6 +1,13 @@
 //! Deterministic mutation test for the batch parser: valid batches are
 //! corrupted with a fixed-seed generator and `parse` must return `Ok` or
 //! `Err` without panicking, never producing more commands than input bytes.
+// Test code: unwrap on known-good fixtures and small literal casts.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::unwrap_used
+)]
 
 use super::image_probe::fixtures;
 use super::{parse, MAX_BYTES};

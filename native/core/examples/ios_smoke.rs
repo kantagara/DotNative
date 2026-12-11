@@ -1,4 +1,11 @@
 //! Run as a native main-thread executable inside an iOS Simulator (see README).
+// Test code: unwrap on known-good fixtures and small literal casts.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::unwrap_used
+)]
 #[cfg(target_os = "ios")]
 #[path = "common/batch.rs"]
 mod batch;

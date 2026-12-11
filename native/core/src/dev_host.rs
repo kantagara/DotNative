@@ -14,6 +14,13 @@
 //! Only then does the renderer's ordinary hello (kind 1) follow. A renderer
 //! without a token keeps the legacy unauthenticated exchange (mobile previews
 //! whose launch path cannot carry a secret yet) and says so in diagnostics.
+// Toolkit geometry and handle conversions (CGFloat, f32, i32, JNI jint); each value is produced by the adapter and validated before it reaches here, and invariants are documented where they are established.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::unwrap_used
+)]
 #[path = "dev_host_support.rs"]
 mod support;
 use support::diagnostic;

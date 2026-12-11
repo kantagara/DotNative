@@ -157,11 +157,12 @@ mod imp {
             }
             let bytes = AAsset_getBuffer(asset);
             let length = AAsset_getLength64(asset);
-            if bytes.is_null() || length < 0 {
+            // A negative length is the NDK's error value.
+            let Some(length) = u64::try_from(length).ok().filter(|_| !bytes.is_null()) else {
                 AAsset_close(asset);
                 return None;
-            }
-            Some((asset.cast(), bytes.cast(), length as u64))
+            };
+            Some((asset.cast(), bytes.cast(), length))
         }
     }
 

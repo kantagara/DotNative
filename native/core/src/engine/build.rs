@@ -229,7 +229,7 @@ fn unlink_removed(
     }
     for id in since_baseline {
         if baseline.nodes.contains_key(id) && !model.nodes.contains_key(id) {
-            tree.remove(ids.remove(id).unwrap())?;
+            tree.remove(ids.remove(id).ok_or(Error::Tree("missing layout node"))?)?;
         }
     }
     Ok(())

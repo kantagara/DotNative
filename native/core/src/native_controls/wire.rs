@@ -54,13 +54,13 @@ pub(crate) fn parse(opcode: u8, payload: &[u8]) -> Result<ControlCommand<'_>> {
     let command = match opcode {
         OP_PICKER => {
             let id = p.id()?;
-            let selected = p.u32()? as i32;
+            let selected = p.i32()?;
             let style = p.u8()?;
             let count = p.u32()? as usize;
             if style > PICKER_WHEEL || count > MAX_PICKER_ITEMS {
                 return Err(Error::Wire("invalid picker options"));
             }
-            if selected < -1 || selected >= count as i32 {
+            if selected < -1 || usize::try_from(selected).is_ok_and(|selected| selected >= count) {
                 return Err(Error::Wire("invalid picker selection"));
             }
             let placeholder = Arc::from(p.str()?);

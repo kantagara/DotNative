@@ -266,7 +266,9 @@ pub(crate) fn plan(
     let mut nodes = HashSet::new();
     let mut orders = HashSet::new();
     for id in &changed {
-        let node = engine.node(*id).unwrap();
+        let Some(node) = engine.node(*id) else {
+            continue;
+        };
         let old = base(*id);
         let semantic_change = match old {
             Some(old) => {
@@ -319,7 +321,9 @@ pub(crate) fn plan(
         }
     };
     for id in &changed {
-        let node = engine.node(*id).unwrap();
+        let Some(node) = engine.node(*id) else {
+            continue;
+        };
         // Style-only commits cannot change spoken text or traversal order.
         if base(*id).is_none_or(|old| {
             old.text != node.text
@@ -340,7 +344,9 @@ pub(crate) fn plan(
     }
     if live {
         for id in live_regions {
-            let node = engine.node(id).unwrap();
+            let Some(node) = engine.node(id) else {
+                continue;
+            };
             if previous.get(&id).is_none() || moved.contains_key(&id) {
                 continue;
             }

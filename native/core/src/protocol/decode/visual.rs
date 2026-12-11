@@ -6,9 +6,9 @@ pub(super) fn style<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>> {
     let id = payload.id()?;
     let style = Style {
         padding: payload.distance()?,
-        background: payload.take(4)?.try_into().unwrap(),
+        background: payload.rgba()?,
         radius: payload.distance()?,
-        foreground: payload.take(4)?.try_into().unwrap(),
+        foreground: payload.rgba()?,
         font_size: payload.distance()?,
     };
     if style.font_size == 0. {
@@ -21,8 +21,8 @@ pub(super) fn visual<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>> {
     let visual = VisualStyle {
         opacity: payload.distance()?,
         border_width: payload.distance()?,
-        border_color: payload.take(4)?.try_into().unwrap(),
-        shadow_color: payload.take(4)?.try_into().unwrap(),
+        border_color: payload.rgba()?,
+        shadow_color: payload.rgba()?,
         shadow_blur: payload.distance()?,
         shadow_x: payload.finite()?,
         shadow_y: payload.finite()?,
@@ -55,7 +55,7 @@ pub(super) fn box_decoration<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>
     let mut borders = [None; 4];
     for (i, border) in borders.iter_mut().enumerate() {
         let width = payload.distance()?;
-        let color = payload.take(4)?.try_into().unwrap();
+        let color = payload.rgba()?;
         let style = payload.u8()?;
         if style > 2 {
             return Err(Error::Wire("invalid border line style"));
@@ -94,7 +94,7 @@ pub(super) fn gradient<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>> {
     let mut stops: Vec<(f32, [u8; 4])> = Vec::with_capacity(count);
     for i in 0..count {
         let offset = payload.distance()?;
-        let color = payload.take(4)?.try_into().unwrap();
+        let color = payload.rgba()?;
         if offset > 1.
             || (i == 0 && offset != 0.)
             || (i > 0 && stops[i - 1].0 >= offset)
@@ -142,7 +142,7 @@ pub(super) fn image_tint<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>> {
     if enabled > 1 {
         return Err(Error::Wire("invalid image tint flag"));
     }
-    let color: [u8; 4] = payload.take(4)?.try_into().unwrap();
+    let color: [u8; 4] = payload.rgba()?;
     Ok(Command::ImageTint(id, (enabled == 1).then_some(color)))
 }
 pub(super) fn background_image<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>> {

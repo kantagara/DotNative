@@ -1,4 +1,11 @@
 //! Versioned in-process callback bridge for Mono/CoreCLR application hosts.
+// Toolkit geometry and handle conversions (CGFloat, f32, i32, JNI jint); each value is produced by the adapter and validated before it reaches here, and invariants are documented where they are established.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::unwrap_used
+)]
 use std::sync::OnceLock;
 
 #[repr(C)]

@@ -1,6 +1,8 @@
 //! Shared premultiplied sRGB interpolation for raster fallbacks and wire tests.
 use crate::protocol::Gradient;
 impl Gradient {
+    // Channel values are interpolated between u8 endpoints, so they stay in 0..=255; `as u8` saturates anyway.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub(crate) fn sample(&self, x: f32, y: f32, width: f32, height: f32) -> [u8; 4] {
         let dx = x - self.start[0] * width;
         let dy = y - self.start[1] * height;

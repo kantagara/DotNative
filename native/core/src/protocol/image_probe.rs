@@ -121,8 +121,8 @@ fn bmp(b: &[u8]) -> Option<(u32, u32)> {
     match le32(b, 14)? {
         12 => Some((le16(b, 18)?, le16(b, 20)?)),
         size if size >= 16 => {
-            let width = le32(b, 18)? as i32;
-            let height = le32(b, 22)? as i32;
+            let width = i32::from_le_bytes(le32(b, 18)?.to_le_bytes());
+            let height = i32::from_le_bytes(le32(b, 22)?.to_le_bytes());
             Some((width.unsigned_abs(), height.unsigned_abs()))
         }
         _ => None,
@@ -143,6 +143,12 @@ pub(crate) fn check(bytes: &[u8]) -> Result<()> {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss
+)]
 pub(crate) mod fixtures {
     pub fn png(w: u32, h: u32) -> Vec<u8> {
         let mut v = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
@@ -208,6 +214,12 @@ pub(crate) mod fixtures {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss
+)]
 mod tests {
     use super::fixtures::*;
     use super::{check, dimensions, Error};

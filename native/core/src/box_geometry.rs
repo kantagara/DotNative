@@ -1,4 +1,7 @@
 //! Shared geometry for corner clipping and inside borders. Physical edge order: L,T,R,B.
+// Scratch arithmetic runs in f64 and is narrowed back to the f32 geometry it came from;
+// the factors are <= 1, so values never grow past their f32 inputs.
+#![allow(clippy::cast_possible_truncation)]
 use crate::protocol::BorderSide;
 #[cfg(not(target_os = "linux"))]
 use crate::Node;
@@ -170,6 +173,12 @@ fn rounded([x, y, w, h]: [f32; 4], mut r: [[f32; 2]; 4]) -> Path {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss
+)]
 mod tests {
     use super::*;
     #[test]

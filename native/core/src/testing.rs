@@ -3,6 +3,13 @@
 //! Compiled for `cfg(test)` and for the `dev-host` smokes (desktop and macOS
 //! build their batches with it). Examples are separate crates and cannot see
 //! `pub(crate)` items, so they keep a short local copy.
+// Test batch writer: fixtures are small literals, lengths are known to fit.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::unwrap_used
+)]
 use crate::protocol::PROTOCOL_VERSION;
 
 /// Appends records to one `DNTV` batch; `finish` writes the header.

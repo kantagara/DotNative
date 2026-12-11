@@ -1,4 +1,11 @@
 //! Incremental flushes must produce exactly what a from-scratch build produces.
+// Test code: unwrap on known-good fixtures and small literal casts.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::unwrap_used
+)]
 use super::perf::{fixture, CountingMeasure};
 use super::*;
 use crate::testing::BatchBuilder;

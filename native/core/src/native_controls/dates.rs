@@ -47,6 +47,9 @@ impl DateSpec {
     }
     /// Converts a native Unix-millisecond selection back to wire units,
     /// normalized for the mode (date: UTC midnight, time: minutes) and clamped.
+    // Float-to-int `as` saturates, NaN and infinities are handled above, and the result is
+    // clamped to the representable tick range afterwards.
+    #[allow(clippy::cast_possible_truncation)]
     pub fn from_unix_millis(&self, millis: f64) -> i64 {
         let value = if !millis.is_finite() {
             self.value

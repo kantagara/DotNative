@@ -97,7 +97,7 @@ pub(super) fn bottom_navigation<'a>(payload: &mut Reader<'a>) -> Result<Command<
 }
 pub(super) fn desktop_navigation<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>> {
     let id = payload.id()?;
-    let selected = payload.u32()? as i32;
+    let selected = payload.i32()?;
     let open = payload.u32()?;
     let width = payload.distance()?;
     let count = payload.u32()? as usize;
@@ -105,7 +105,7 @@ pub(super) fn desktop_navigation<'a>(payload: &mut Reader<'a>) -> Result<Command
     if theme > 2
         || count > 256
         || selected < -1
-        || selected >= count as i32
+        || usize::try_from(selected).is_ok_and(|selected| selected >= count)
         || open > 1
         || !(180. ..=1000.).contains(&width)
     {

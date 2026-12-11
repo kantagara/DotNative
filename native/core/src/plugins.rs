@@ -50,9 +50,9 @@ pub(crate) fn send(bytes: &[u8]) -> i32 {
     if crate::bind_thread().is_err() || bytes.len() < 16 || bytes.len() > LIMIT + 16 {
         return -1;
     }
-    let id = u64::from_le_bytes(bytes[..8].try_into().unwrap());
-    let channel = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
-    let kind = u32::from_le_bytes(bytes[12..16].try_into().unwrap());
+    let id = u64::from_le_bytes(bytes[..8].try_into().expect("length checked above"));
+    let channel = u32::from_le_bytes(bytes[8..12].try_into().expect("length checked above"));
+    let kind = u32::from_le_bytes(bytes[12..16].try_into().expect("length checked above"));
     if id == 0 || !matches!(kind, 1 | 2) || (kind == 2 && bytes.len() != 16) {
         return -1;
     }
@@ -84,7 +84,8 @@ pub(crate) fn send(bytes: &[u8]) -> i32 {
 }
 fn string(out: &mut Vec<u8>, value: &str) {
     out.push(4);
-    out.extend_from_slice(&(value.len() as u32).to_le_bytes());
+    let len = u32::try_from(value.len()).expect("plugin reply strings are short literals");
+    out.extend_from_slice(&len.to_le_bytes());
     out.extend_from_slice(value.as_bytes());
 }
 fn failure(id: u64, code: &str, message: &str) -> Vec<u8> {
@@ -102,8 +103,8 @@ fn reply(bytes: &[u8]) -> i32 {
     if bytes.len() < 13 || bytes.len() > LIMIT + 12 {
         return -1;
     }
-    let id = u64::from_le_bytes(bytes[..8].try_into().unwrap());
-    let status = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
+    let id = u64::from_le_bytes(bytes[..8].try_into().expect("length checked above"));
+    let status = u32::from_le_bytes(bytes[8..12].try_into().expect("length checked above"));
     if status > 2 {
         return -1;
     }
@@ -189,6 +190,12 @@ pub unsafe extern "C" fn dotnative_poll_plugin(buffer: *mut u8, capacity: usize)
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss
+)]
 mod tests {
     use super::*;
     #[test]

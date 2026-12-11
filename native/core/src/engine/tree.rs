@@ -46,7 +46,7 @@ impl Model {
             if live.is_none() {
                 *live = Some(self.reachable()?);
             }
-            return Ok(live.as_ref().unwrap().contains(&id));
+            return Ok(live.get_or_insert_with(HashSet::new).contains(&id));
         }
         let mut current = id;
         for _ in 0..=MAX_DEPTH + 1 {
@@ -90,7 +90,11 @@ impl Model {
         for id in parents {
             self.changes.ids.insert(id);
             self.changes.paint.insert(id);
-            Arc::make_mut(self.nodes.get_mut(&id).unwrap())
+            let node = self
+                .nodes
+                .get_mut(&id)
+                .expect("parents are drawn from, or filtered against, the live node map");
+            Arc::make_mut(node)
                 .children
                 .retain(|id| !deleted.contains(id));
         }
