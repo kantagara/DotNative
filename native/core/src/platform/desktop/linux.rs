@@ -3,7 +3,9 @@
 mod accessibility;
 mod bars;
 mod configure;
+mod entry;
 mod interaction;
+mod measure;
 mod navigation;
 #[cfg(feature = "dev-host")]
 mod radio_smoke;
@@ -19,8 +21,9 @@ mod widgets;
 use crate::session::Presenter;
 use crate::{AvailableSpace, Engine, Error, Frame, Kind, Measure, Node, Result, Size};
 use bars::desktop_sidebar;
-use configure::{configure_control, line_limited, line_limited_height};
+use configure::{configure_control, line_limited};
 use gtk::{glib, prelude::*, subclass::prelude::*};
+use measure::NativeMeasurer;
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -31,87 +34,6 @@ use surface::{draw_borders, Surface};
 use text::attributes;
 use widgets::{header, image, native_control};
 
-#[derive(Default)]
-struct NativeMeasurer {
-    prototypes: HashMap<u8, gtk::Widget>,
-}
-impl Measure for NativeMeasurer {
-    // Optional presentation degrades; only invalid input rejects a batch.
-    fn validate_style(&self, node: &Node) -> Result<()> {
-        if node.kind == Kind::TextField && node.text_input.multiline() {
-            super::warn_once("GTK: multiline TextField renders as a single-line entry");
-        }
-        if node.kind != Kind::Text
-            && node.typography.max_lines > 0
-            && matches!(node.typography.overflow, 1 | 2)
-        {
-            super::warn_once("GTK: line limits with wrap/clip overflow apply to Text only");
-        }
-        super::font_assets_linux::register(node)
-    }
-    fn measure(
-        &mut self,
-        node: &Node,
-        known: Size<Option<f32>>,
-        available: Size<AvailableSpace>,
-    ) -> Result<Size<f32>> {
-        if node.kind == Kind::PlatformView {
-            return Ok(Size {
-                width: known.width.unwrap_or(0.),
-                height: known.height.unwrap_or(0.),
-            });
-        }
-        // GTK has no Picker/DatePicker/WebView backend yet: empty layout slots.
-        if let Some(size) = crate::native_controls::placeholder_size(node, known) {
-            return Ok(size);
-        }
-        // Detached prototypes are bounded by control kind; images/headers retain no cache.
-        let reusable = matches!(
-            node.kind,
-            Kind::Text
-                | Kind::Button
-                | Kind::TextField
-                | Kind::Switch
-                | Kind::Slider
-                | Kind::RadioButton
-        );
-        let widget = if reusable {
-            if let Some(widget) = self.prototypes.get(&(node.kind as u8)) {
-                configure_control(widget, node);
-                widget.clone()
-            } else {
-                let widget = native_control(node, 0, Rc::new(Cell::new(true)))?
-                    .ok_or(Error::Measurement("unsupported GTK leaf"))?;
-                self.prototypes.insert(node.kind as u8, widget.clone());
-                widget
-            }
-        } else {
-            native_control(node, 0, Rc::new(Cell::new(true)))?
-                .ok_or(Error::Measurement("unsupported GTK leaf"))?
-        };
-        let (minimum, natural, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
-        let width = known
-            .width
-            .unwrap_or(match available.width {
-                AvailableSpace::Definite(width) => (natural as f32).min(width).max(0.),
-                AvailableSpace::MinContent => minimum as f32,
-                AvailableSpace::MaxContent => natural as f32,
-            })
-            .max(0.);
-        // GTK sizes are integral. Measuring height for the ceiled width matches
-        // the ceiled size_request the frame is later allocated with.
-        let (_, mut height, _, _) = widget.measure(gtk::Orientation::Vertical, width.ceil() as i32);
-        if line_limited(node) {
-            if let Some(limited) = line_limited_height(&widget, node, width.ceil() as i32) {
-                height = height.min(limited);
-            }
-        }
-        Ok(Size {
-            width,
-            height: known.height.unwrap_or(height as f32).max(0.),
-        })
-    }
-}
 struct Entry {
     cells: crate::platform::cell_pool::CellPool<gtk::Fixed>,
     scroll_binding: Option<scroll::Binding>,
@@ -127,90 +49,6 @@ struct Entry {
     parent: u32,
     hosted_type: String,
     sidebar: Option<gtk::Box>,
-}
-impl Entry {
-    fn set_radio_group(&mut self, anchor: &gtk::CheckButton) {
-        if self.radio_group.as_ref() == Some(anchor) {
-            return;
-        }
-        let choice = self
-            .control
-            .as_ref()
-            .unwrap()
-            .downcast_ref::<gtk::CheckButton>()
-            .unwrap();
-        // GTK does not unlink an existing group when joining another. Rejoining
-        // three siblings on every commit creates a cyclic list and hangs focus
-        // traversal/activation. Detach first, and only regroup on membership changes.
-        choice.set_group(None::<&gtk::CheckButton>);
-        choice.set_group(Some(anchor));
-        self.radio_group = Some(anchor.clone());
-    }
-
-    fn new(node: &Node, id: u32) -> Result<Self> {
-        let surface: Surface = match accessibility::map_role(node.semantics.role) {
-            Some(role) => glib::Object::builder()
-                .property("accessible-role", role)
-                .build(),
-            None => glib::Object::new(),
-        };
-        let suppress = Rc::new(Cell::new(true));
-        let control = native_control(node, id, suppress.clone())?;
-        if let Some(control) = &control {
-            surface.put(control, 0., 0.);
-        }
-        let radio_anchor = if node.kind == Kind::RadioButton {
-            let anchor = gtk::CheckButton::new();
-            control
-                .as_ref()
-                .unwrap()
-                .downcast_ref::<gtk::CheckButton>()
-                .unwrap()
-                .set_group(Some(&anchor));
-            Some(anchor)
-        } else {
-            None
-        };
-        let (content, scroll) = if node.kind == Kind::ScrollView {
-            let content = gtk::Fixed::new();
-            let scroll = gtk::ScrolledWindow::new();
-            scroll.set_overlay_scrolling(true);
-            scroll.set_child(Some(&content));
-            scroll.set_kinetic_scrolling(true);
-            surface.put(&scroll, 0., 0.);
-            (content, Some(scroll))
-        } else {
-            (surface.clone().upcast::<gtk::Fixed>(), None)
-        };
-        let scroll_binding = scroll
-            .as_ref()
-            .map(|view| scroll::Binding::new(view, &surface, id, suppress.clone()));
-        let sidebar = (node.kind == Kind::DesktopNavigation).then(|| {
-            let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 4);
-            sidebar.set_margin_top(8);
-            sidebar.set_margin_bottom(8);
-            sidebar.set_margin_start(6);
-            sidebar.set_margin_end(6);
-            surface.put(&sidebar, 0., 0.);
-            sidebar
-        });
-        Ok(Self {
-            cells: Default::default(),
-            scroll_binding,
-            surface,
-            content,
-            scroll,
-            control,
-            suppress,
-            radio_group: radio_anchor.clone(),
-            radio_anchor,
-            applied: None,
-            frame: None,
-            parent: 0,
-            hosted_type: String::new(),
-            sidebar,
-        })
-    }
 }
 struct Registry {
     navigation: HashMap<u32, navigation::State>,
