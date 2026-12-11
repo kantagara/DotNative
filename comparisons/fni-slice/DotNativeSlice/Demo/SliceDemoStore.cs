@@ -165,7 +165,8 @@ internal sealed class DemoStore
                         chatId,
                         ids,
                         last.CreatedAt.AddDays(-20),
-                        source.IsGroup ? source.Name : null
+                        source.IsGroup ? source.Name : null,
+                        Admin: source.IsGroup ? ids[^1] : null
                     )
                     {
                         LastMessageContent = last.Content,

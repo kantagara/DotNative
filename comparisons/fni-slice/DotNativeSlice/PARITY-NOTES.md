@@ -1,0 +1,63 @@
+# DotNativeSlice parity notes
+
+DotNativeSlice is the reference implementation: FaliNamIgrac's own screens and demo services,
+built without plugins. The Samples/FaliNamIgrac sources and the DotNative framework were not
+changed for the comparison.
+
+## iOS walk (2026-12-11)
+
+Release build for `iossimulator-arm64` (`dotnative run ios --bindings --build-only`), installed
+fresh on an iPhone 17 Pro simulator (bundle `com.fnislice.dotnative`) and driven through the
+simulator tool. Dark and light system appearance both used. Every row below was exercised
+unless marked otherwise.
+
+| Row | iOS | Note |
+|---|---|---|
+| First launch: language card (Srpski / English / Русский) | ✓ | Matches `01-language.png`; shown in dark and light system appearance. |
+| Flag tap switches UI language at once and stores it | ✓ | Srpski switched the card at once; next launch had no card and was Serbian. |
+| Apply only closes the card; card returns next launch if no flag was tapped | ✓ | Fresh install, Apply, relaunch: card shown again. |
+| Landing: orbit animation, "Sign in" opens Login | ✓ | Orbit moving between screenshots. |
+| Landing: "Register" toast | ✓ | "Not part of this demo" pill (Serbian text when sr). |
+| Login: layout vs `03-login.png` | ✓ | Same in dark and light. |
+| Login: back chevron to Landing | ✓ | |
+| Login: Forgot password, Google, Apple toasts | ✓ | |
+| Login: Sign in disabled until both fields have text | ✓ | Disabled style with empty fields, enabled once both filled. |
+| Login: eye toggles password visibility | ✓ | |
+| Login: wrong password toast "The request failed." (no inline text) | ✓ | Served in Serbian ("Zahtev nije uspeo.") while language was sr. |
+| Login: right password opens Home, session stored | ✓ | demo@fni.app / demo1234. |
+| Login: form stays visible above the keyboard | ✗ not exercised | The simulator keeps a hardware keyboard attached, `set_keyboard show` reports the software keyboard stays hidden, so no keyboard ever came up. Code handles it (`Insets.Keyboard` in LoginScreen). |
+| Home: list scrolls (virtualized) | ✓ | |
+| Home: sport dropdown | ✗ partly | Opens and filtering works (All sports, Tennis tried), but the list only shows the first 5 sports and does not scroll with touch drags, so the other 10 sports cannot be chosen on iOS. See below. |
+| Home: sort, five options | ✓ | Closest (default), price ascending (800/200 first), price descending (7200/900 first), earliest (4 Jan 08:00 first), latest (2 Feb 20:00 first). Panel matches `10-sort.png`. |
+| Home: filter Apply / Reset / Cancel | ✓ | Panel matches `11-filter.png`. Apply 500-600 filtered to the 550 RSD games; Cancel closed and kept the filter; Reset cleared the fields. |
+| Home: card tap and "Sign up" button open Details (button does not sign up) | ✓ | |
+| Home: round "+" toast | ✓ | |
+| Card rows (sport, place, N (M missing), 1hr, Terrain - Venue, total and per-player price) | ✓ | Layout matches `04-home.png`. Serbian weekday "PONEDELJAK" wraps to two lines in the date column (real-app layout, not changed). |
+| Details: layout vs `05-details.png` / `06-details-bottom.png` | ✓ | |
+| Details: share, organizer chip, Players overview, See on map toasts | ✓ | |
+| Details: Sign up | ✓ | Missing dropped 4 to 3, button gone, game on My games, "+1" avatar chip appears (the "DP" avatar is the fifth, first four are shown), card in the list shows 3 missing. |
+| My games: Upcoming / Finished | ✓ | Upcoming shows the signed-up game with a "Details" button; Finished shows "no finished games" text. Sign-ups gone after relaunch, Upcoming shows "There are currently no upcoming games." |
+| Chats: list vs `07-chats.png` | ✓ | |
+| Chats: "+" toast | ✓ | |
+| Chats: search filters by room name | ✓ | "ana" filtered to the rooms with "ana" in the name. |
+| Chats: open room, opens at newest | ✓ | Matches `08-chat-room.png` layout. |
+| Group room: header icon toast | ✓ after fix | Group rooms had no header icon (the demo store did not set the room admin, so the app treated them as direct rooms). Fixed in `Demo/SliceDemoStore.cs`. After the fix the icon shows and taps give the toast. |
+| Send message: field clears, bubble at bottom, room moves to top with the new last message | ✓ | Empty send does nothing. |
+| Profile: layout vs `09-profile.png`, row order, nothing below Sign out | ✓ | |
+| Profile: pencil badge, Add/change sport, Edit information, Terms, Privacy, Ad privacy toasts | ✓ | |
+| Theme: follows the system until the switch is flipped | ✓ | First launch followed dark and light system appearance. |
+| Theme: Dark mode switch, stored on relaunch | ✓ | Switched to light, relaunch stayed light (system was dark at that time). |
+| Language: row expands inline with three flags, tap switches and stores at once | ✓ | |
+| Language stored on relaunch | ✓ | English kept after relaunch. |
+| Sign out returns to Landing | ✓ | |
+| Relaunch after sign out opens Landing | ✓ | |
+| Relaunch while signed in opens Home | ✓ | |
+
+## Open items (iOS)
+
+- Sport dropdown (Home and My games, `HomeFilters.SportMenu`): a `ScrollView` with a fixed
+  height of 260 inside the page; touch drags (slow, fast, from the row, from the left edge) do
+  not scroll it on iOS, so sports 6 to 14 are unreachable. This is the behaviour of
+  `Samples/FaliNamIgrac` plus the DotNative framework, so it was not changed here.
+- After typing into a login field the first tap on "Sign in" did not register (two runs); the
+  second tap did. Observed, cause not investigated.
