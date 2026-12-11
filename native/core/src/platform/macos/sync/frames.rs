@@ -105,77 +105,93 @@ impl Registry {
                 }
             }
             if let Some(doc) = e.document.as_ref().filter(|_| e.sidebar.is_none()) {
-                let extent = engine
-                    .node(id)
-                    .unwrap()
-                    .children
-                    .iter()
-                    .filter_map(|child| engine.frame(*child).ok())
-                    .fold(CGSize::new(f.width as f64, 0.), |size, c| {
-                        CGSize::new(
-                            size.width.max((c.x + c.width) as f64),
-                            size.height.max((c.y + c.height) as f64),
-                        )
-                    });
-                let horizontal = engine.node(id).unwrap().scroll_axis == 1;
-                let scroll = e
-                    .extra
-                    .as_ref()
-                    .unwrap()
-                    .downcast_ref::<NSScrollView>()
-                    .unwrap();
-                if self
-                    .applied
-                    .get(&id)
-                    .is_none_or(|old| old.scroll_axis != engine.node(id).unwrap().scroll_axis)
-                {
-                    scroll.setHasHorizontalScroller(horizontal);
-                    scroll.setHasVerticalScroller(!horizontal);
-                }
-                // Classic (non-overlay) scrollers consume viewport space.
-                let viewport = scroll.contentView().bounds().size;
-                let extent = if horizontal {
-                    CGSize::new(extent.width.max(viewport.width), viewport.height)
-                } else {
-                    CGSize::new(viewport.width, extent.height.max(viewport.height))
-                };
-                let document_frame = CGRect::new(CGPoint::ZERO, extent);
-                if doc.frame() != document_frame {
-                    doc.setFrame(document_frame);
-                }
-                if self
-                    .applied
-                    .get(&id)
-                    .is_some_and(|old| old.scroll_axis != engine.node(id).unwrap().scroll_axis)
-                {
-                    doc.scrollPoint(CGPoint::ZERO);
-                }
-                scroll
-                    .downcast_ref::<scroll::NativeScroll>()
-                    .unwrap()
-                    .configure(engine.node(id).unwrap(), !self.applied.contains_key(&id));
+                self.sync_scroll_document(engine, id, e, doc, f);
             }
-            let n = engine.node(id).unwrap();
-            if n.kind == Kind::TextField
-                && n.control.focus_revision > 0
-                && self.applied.get(&id).is_none_or(|old| {
-                    !std::ptr::eq(&**old, n)
-                        && (old.control.focus_revision != n.control.focus_revision)
-                })
-            {
-                if let Some(window) = e.view.window() {
-                    let target: Option<&objc2_app_kit::NSResponder> = match &e.text_view {
-                        Some(text) => Some(text),
-                        None => e.extra.as_deref().map(|v| &**v),
-                    };
-                    window.makeFirstResponder(if n.control.focus_requested {
-                        target
-                    } else {
-                        None
-                    });
-                }
-            }
+            self.request_focus(engine, id, e);
         }
         moved
+    }
+
+    /// Sizes a scroll view's document view to its children and applies the scroll axis.
+    fn sync_scroll_document(
+        &self,
+        engine: &Engine,
+        id: u32,
+        e: &Entry,
+        doc: &NSView,
+        f: crate::engine::Frame,
+    ) {
+        let extent = engine
+            .node(id)
+            .unwrap()
+            .children
+            .iter()
+            .filter_map(|child| engine.frame(*child).ok())
+            .fold(CGSize::new(f.width as f64, 0.), |size, c| {
+                CGSize::new(
+                    size.width.max((c.x + c.width) as f64),
+                    size.height.max((c.y + c.height) as f64),
+                )
+            });
+        let horizontal = engine.node(id).unwrap().scroll_axis == 1;
+        let scroll = e
+            .extra
+            .as_ref()
+            .unwrap()
+            .downcast_ref::<NSScrollView>()
+            .unwrap();
+        if self
+            .applied
+            .get(&id)
+            .is_none_or(|old| old.scroll_axis != engine.node(id).unwrap().scroll_axis)
+        {
+            scroll.setHasHorizontalScroller(horizontal);
+            scroll.setHasVerticalScroller(!horizontal);
+        }
+        // Classic (non-overlay) scrollers consume viewport space.
+        let viewport = scroll.contentView().bounds().size;
+        let extent = if horizontal {
+            CGSize::new(extent.width.max(viewport.width), viewport.height)
+        } else {
+            CGSize::new(viewport.width, extent.height.max(viewport.height))
+        };
+        let document_frame = CGRect::new(CGPoint::ZERO, extent);
+        if doc.frame() != document_frame {
+            doc.setFrame(document_frame);
+        }
+        if self
+            .applied
+            .get(&id)
+            .is_some_and(|old| old.scroll_axis != engine.node(id).unwrap().scroll_axis)
+        {
+            doc.scrollPoint(CGPoint::ZERO);
+        }
+        scroll
+            .downcast_ref::<scroll::NativeScroll>()
+            .unwrap()
+            .configure(engine.node(id).unwrap(), !self.applied.contains_key(&id));
+    }
+
+    /// Moves keyboard focus to or away from a TextField whose focus revision changed.
+    fn request_focus(&self, engine: &Engine, id: u32, e: &Entry) {
+        let n = engine.node(id).unwrap();
+        if n.kind == Kind::TextField
+            && n.control.focus_revision > 0
+            && self.applied.get(&id).is_none_or(|old| {
+                !std::ptr::eq(&**old, n) && (old.control.focus_revision != n.control.focus_revision)
+            })
+        {
+            if let Some(window) = e.view.window() {
+                let target: Option<&objc2_app_kit::NSResponder> = match &e.text_view {
+                    Some(text) => Some(text),
+                    None => e.extra.as_deref().map(|v| &**v),
+                };
+                window.makeFirstResponder(if n.control.focus_requested {
+                    target
+                } else {
+                    None
+                });
+            }
+        }
     }
 }
