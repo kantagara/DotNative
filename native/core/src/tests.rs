@@ -1811,18 +1811,26 @@ fn font_registration_is_deduplicated_and_failed_registration_can_retry() {
         .unwrap(),
     );
     assert!(
-        crate::font_assets::ensure(&n, |_| Err(Error::Measurement("fixture failure"))).is_err()
+        crate::font_assets::ensure_asset(n.font_asset.as_ref().unwrap(), |_| Err(
+            Error::Measurement("fixture failure")
+        ))
+        .is_err()
     );
-    crate::font_assets::ensure(&n, |_| Ok(Box::new(()))).unwrap();
-    crate::font_assets::ensure(&n, |_| panic!("same font registered twice")).unwrap();
+    crate::font_assets::ensure_asset(n.font_asset.as_ref().unwrap(), |_| Ok(Box::new(()))).unwrap();
+    crate::font_assets::ensure_asset(n.font_asset.as_ref().unwrap(), |_| {
+        panic!("same font registered twice")
+    })
+    .unwrap();
     let asset = n.font_asset.as_mut().unwrap();
     let mut changed = asset.data.to_vec();
     changed[8] ^= 1;
     asset.data = changed.into();
-    assert!(crate::font_assets::ensure(&n, |_| panic!(
-        "family conflict reached native registration"
-    ))
-    .is_err());
+    assert!(
+        crate::font_assets::ensure_asset(n.font_asset.as_ref().unwrap(), |_| panic!(
+            "family conflict reached native registration"
+        ))
+        .is_err()
+    );
 }
 
 #[test]
@@ -1844,17 +1852,29 @@ fn font_family_registers_distinct_faces_but_rejects_ambiguous_styles() {
     assert_eq!(bold.weight, 700);
     assert_ne!(regular.face, bold.face);
     node.font_asset = Some(regular.clone());
-    crate::font_assets::ensure(&node, |_| Ok(Box::new(()))).unwrap();
+    crate::font_assets::ensure_asset(node.font_asset.as_ref().unwrap(), |_| Ok(Box::new(())))
+        .unwrap();
     node.font_asset = Some(bold.clone());
-    crate::font_assets::ensure(&node, |_| Ok(Box::new(()))).unwrap();
+    crate::font_assets::ensure_asset(node.font_asset.as_ref().unwrap(), |_| Ok(Box::new(())))
+        .unwrap();
     let mut conflict = regular.clone();
     conflict.face = "Another-Regular".into();
     node.font_asset = Some(conflict);
-    assert!(crate::font_assets::ensure(&node, |_| panic!("ambiguous style registered")).is_err());
+    assert!(
+        crate::font_assets::ensure_asset(node.font_asset.as_ref().unwrap(), |_| panic!(
+            "ambiguous style registered"
+        ))
+        .is_err()
+    );
     let mut alias = bold;
     alias.family = "Another family".into();
     node.font_asset = Some(alias);
-    assert!(crate::font_assets::ensure(&node, |_| panic!("alias registered")).is_err());
+    assert!(
+        crate::font_assets::ensure_asset(node.font_asset.as_ref().unwrap(), |_| panic!(
+            "alias registered"
+        ))
+        .is_err()
+    );
 }
 
 #[test]

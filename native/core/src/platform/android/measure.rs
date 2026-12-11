@@ -22,7 +22,10 @@ impl Measure for NativeMeasurer {
                 "native desktop navigation requires macOS or Windows",
             ));
         }
-        crate::font_assets::ensure(node, |asset| {
+        let Some(asset) = &node.font_asset else {
+            return Ok(());
+        };
+        crate::font_assets::ensure_asset(asset, |asset| {
             let vm = VM.get().ok_or(Error::Tree("Android VM unavailable"))?;
             let mut env = vm.get_env().map_err(err)?;
             env.with_local_frame(8, |env| -> Result<Box<dyn std::any::Any>> {

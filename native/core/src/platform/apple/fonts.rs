@@ -54,7 +54,10 @@ unsafe extern "C-unwind" fn release_font_data(
     drop(unsafe { Box::from_raw(info.cast::<std::sync::Arc<[u8]>>()) });
 }
 pub(crate) fn register(node: &Node) -> crate::Result<()> {
-    crate::font_assets::ensure(node, |asset| {
+    let Some(asset) = &node.font_asset else {
+        return Ok(());
+    };
+    crate::font_assets::ensure_asset(asset, |asset| {
         // Core Graphics reads the shared bytes in place (CFData::from_bytes would hold
         // a second copy of every face). The provider owns one reference and drops it
         // from its release callback, whenever Core Graphics lets go of the font.

@@ -1,6 +1,13 @@
 //! Bounded process-local registration. Registration owns resources independently of a node.
-use crate::{Error, Node, Result};
-use std::{any::Any, cell::RefCell, collections::HashMap, sync::Arc};
+use crate::{Error, Result};
+use std::sync::Arc;
+#[cfg(any(
+    test,
+    target_vendor = "apple",
+    target_os = "android",
+    all(feature = "desktop", target_os = "linux")
+))]
+use std::{any::Any, cell::RefCell, collections::HashMap};
 #[derive(Clone, Debug, PartialEq)]
 pub struct FontAsset {
     pub family: Arc<str>,
@@ -132,23 +139,30 @@ impl FontAsset {
         })
     }
 }
-#[cfg_attr(target_os = "windows", allow(dead_code))]
+// Registration is native-adapter work: Windows only parses and keeps `FontAsset`s.
+#[cfg(any(
+    test,
+    target_vendor = "apple",
+    target_os = "android",
+    all(feature = "desktop", target_os = "linux")
+))]
 struct Registered {
     asset: FontAsset,
     _resource: Box<dyn Any>,
 }
+#[cfg(any(
+    test,
+    target_vendor = "apple",
+    target_os = "android",
+    all(feature = "desktop", target_os = "linux")
+))]
 thread_local! {static FONTS:RefCell<HashMap<String,Registered>>=RefCell::new(HashMap::new());}
-#[cfg_attr(any(target_os = "windows", target_os = "linux"), allow(dead_code))]
-pub fn ensure(
-    node: &Node,
-    register: impl FnOnce(&FontAsset) -> Result<Box<dyn Any>>,
-) -> Result<()> {
-    match &node.font_asset {
-        Some(asset) => ensure_asset(asset, register),
-        None => Ok(()),
-    }
-}
-#[cfg_attr(target_os = "windows", allow(dead_code))]
+#[cfg(any(
+    test,
+    target_vendor = "apple",
+    target_os = "android",
+    all(feature = "desktop", target_os = "linux")
+))]
 pub fn ensure_asset(
     asset: &FontAsset,
     register: impl FnOnce(&FontAsset) -> Result<Box<dyn Any>>,
