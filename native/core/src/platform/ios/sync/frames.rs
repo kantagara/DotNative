@@ -66,6 +66,8 @@ impl NativeRegistry {
             crate::platform::apple::box_layers::apply(&self.views[&id].layer(), node);
             if node.kind == Kind::Image {
                 let image = self.views[&id].downcast_ref::<UIImageView>().unwrap();
+                // SAFETY: `value` is the live UIImage held by the image view and `size` is a plain
+                //         getter.
                 let fits = image.image().is_some_and(|value| unsafe {
                     let size = value.size();
                     let bounds = image.bounds().size;

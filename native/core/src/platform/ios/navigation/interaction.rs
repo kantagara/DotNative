@@ -49,6 +49,11 @@ impl NavigationView {
 
     pub(super) fn install_gesture(&self) {
         // A bounded pan accepts the same 24-point edge region at any screen scale.
+        // SAFETY: `alloc` runs on the main thread (`self.mtm()`) and `initWithTarget:action:` is
+        //         the recognizer's designated initialiser. UIKit does not retain the target `self`,
+        //         but the recognizer is added to the view of the controller that `self` owns in its
+        //         ivars and is stored in `self.ivars().edge`, so it is torn down with `self`;
+        //         `dotnativeBackPan:` is implemented by this class.
         let gesture = unsafe {
             UIPanGestureRecognizer::initWithTarget_action(
                 UIPanGestureRecognizer::alloc(self.mtm()),

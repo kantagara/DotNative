@@ -50,6 +50,9 @@ define_class!(
         }
         #[unsafe(method(viewDidLayoutSubviews))]
         fn did_layout(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `viewDidLayoutSubviews` is declared by the superclass with exactly these
+            //         argument and return types.
             unsafe { let _: () = msg_send![super(self), viewDidLayoutSubviews]; }
             self.place_root();
         }
@@ -70,6 +73,9 @@ define_class!(
         #[unsafe(method(sheetPresentationControllerDidChangeSelectedDetentIdentifier:))]
         fn detent_changed(&self, sheet: &AnyObject) {
             let selected: Option<Retained<NSString>> =
+                // SAFETY: `sheet` is the live UISheetPresentationController of this controller;
+                //         `selectedDetentIdentifier` is a plain getter returning an optional
+                //         NSString.
                 unsafe { msg_send![sheet, selectedDetentIdentifier] };
             let Some(selected) = selected else { return };
             if let Some(index) = self
@@ -97,6 +103,8 @@ impl ModalController {
             identifiers: RefCell::new(vec![]),
             options: RefCell::new(None),
         });
+        // SAFETY: `allocated` comes from `alloc` with ivars initialised on the main thread, so
+        //         `init` is the valid next step and returns the initialised controller.
         unsafe { msg_send![super(allocated), init] }
     }
 
@@ -120,6 +128,11 @@ impl ModalController {
         let drag = options.has(ModalOptions::DISMISS_ON_DRAG);
         let confirm = options.has(ModalOptions::CONFIRM_DISMISS);
         self.ivars().confirm.set(confirm && drag);
+        // SAFETY: `self` is a live UIViewController on the main thread; the presentation setters
+        //         take an NSInteger and a BOOL, `presentationController` returns an optional
+        //         controller whose delegate property is weak, and `configure_sheet` is called only
+        //         with the non-nil `sheetPresentationController`, after a `respondsToSelector:`
+        //         check for the iOS 15 API.
         unsafe {
             if !self.ivars().presented.get() {
                 // UIModalPresentationFullScreen / UIModalPresentationPageSheet.
@@ -198,6 +211,8 @@ impl ModalController {
                 crate::events::emit(id, 37, 0., String::new());
             }
         });
+        // SAFETY: `self` is a live UIViewController; `dismissViewControllerAnimated:completion:`
+        //         takes a BOOL and a block, and UIKit retains `done` until it runs.
         unsafe {
             let _: () =
                 msg_send![self, dismissViewControllerAnimated: animated, completion: &*done];
@@ -212,8 +227,12 @@ fn presenter(host: &UIView) -> Option<Retained<UIViewController>> {
     let mut top = window.rootViewController()?;
     loop {
         let next: Option<Retained<UIViewController>> =
+            // SAFETY: `top` is a live UIViewController and `presentedViewController` is a plain
+            //         getter returning an optional controller.
             unsafe { msg_send![&top, presentedViewController] };
         let Some(next) = next else { break };
+        // SAFETY: `next` is a live UIViewController (checked non-nil above) and `isBeingDismissed`
+        //         returns BOOL.
         let dismissing: bool = unsafe { msg_send![&next, isBeingDismissed] };
         if dismissing {
             break;
@@ -270,6 +289,9 @@ pub(super) fn sync(
             controller.ivars().presented.set(true);
             controller.ivars().requested.set(true);
             let done = RcBlock::new(move || crate::events::emit(id, 38, 0., String::new()));
+            // SAFETY: `presenter` and `controller` are live UIViewControllers on the main thread;
+            //         `presentViewController:animated:completion:` takes a controller, a BOOL and a
+            //         block, and UIKit retains `done` until it runs.
             unsafe {
                 let _: () = msg_send![&presenter, presentViewController: &**controller, animated: animated, completion: &*done];
             }

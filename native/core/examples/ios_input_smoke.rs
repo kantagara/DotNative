@@ -44,7 +44,12 @@ fn main() {
     }
     fn trait_value(view: &UIView, selector: objc2::runtime::Sel) -> isize {
         let send: unsafe extern "C-unwind" fn(*const UIView, objc2::runtime::Sel) -> isize =
+            // SAFETY: `objc_msgSend` is cast to the C ABI of `- (NSInteger)selector` (receiver,
+            //         selector, NSInteger return), which is the signature of the accessors this
+            //         helper is called with.
             unsafe { std::mem::transmute(objc2::ffi::objc_msgSend as *const ()) };
+        // SAFETY: `view` is a live UIView on the main thread and `selector` names a zero-argument
+        //         accessor returning an NSInteger, matching `send`.
         unsafe { send(view, selector) }
     }
     fn secure(view: &UIView) -> bool {
@@ -52,11 +57,16 @@ fn main() {
             *const UIView,
             objc2::runtime::Sel,
         ) -> objc2::runtime::Bool =
+            // SAFETY: `objc_msgSend` is cast to the C ABI of `- (BOOL)isSecureTextEntry` (receiver,
+            //         selector, BOOL return).
             unsafe { std::mem::transmute(objc2::ffi::objc_msgSend as *const ()) };
+        // SAFETY: `view` is a live UIView on the main thread that implements `isSecureTextEntry`
+        //         (UITextInputTraits), matching `send`.
         unsafe { send(view, sel!(isSecureTextEntry)).as_bool() }
     }
     fn event(id: u32, value: &str) {
         let mut bytes = [0u8; 4096];
+        // SAFETY: `bytes` is a live 4096-byte array, the capacity passed.
         let n = unsafe { dotnative_poll_event(bytes.as_mut_ptr(), bytes.len()) };
         assert_eq!(n, 16 + value.len());
         assert_eq!(u32::from_le_bytes(bytes[..4].try_into().unwrap()), id);
@@ -97,6 +107,9 @@ fn main() {
         assert_eq!(trait_value(password, sel!(returnKeyType)), 9);
         assert_eq!(password.text().unwrap().to_string(), "secret🙂");
         // This executable has no UIApplication event loop; invoke the registered target selector.
+        // SAFETY: `password` is a live UIControl that registered `dotnativeSubmit:` as its action
+        //         target; the call stands in for the UIApplication event loop this executable
+        //         lacks.
         unsafe {
             let _: () = msg_send![password, dotnativeSubmit: password];
         }
@@ -108,6 +121,9 @@ fn main() {
             .unwrap();
         assert_eq!(multiline.text().to_string(), "first\nsecond");
         assert!(multiline.frame().size.height >= 64.);
+        // SAFETY: `multiline` is the live DotNative text view, which is its own UITextViewDelegate
+        //         and implements `textView:shouldChangeTextInRange:replacementText:`; the range is
+        //         inside the text and the string lives for the call.
         let accepted: bool = unsafe {
             msg_send![multiline,textView:multiline, shouldChangeTextInRange:NSRange::new(12,0), replacementText:&*NSString::from_str("\n")]
         };
@@ -123,10 +139,13 @@ fn main() {
             .downcast_ref::<UITextField>()
             .unwrap();
         field.setText(Some(&NSString::from_str(typed)));
+        // SAFETY: `field` is the live DotNative text field, which implements `dotnativeText:` as
+        //         its editing-changed action.
         unsafe {
             let _: () = msg_send![field, dotnativeText: field];
         }
         let mut bytes = [0u8; 256];
+        // SAFETY: `bytes` is a live 256-byte array, the capacity passed.
         while unsafe { dotnative_poll_event(bytes.as_mut_ptr(), bytes.len()) } != 0 {}
     }
     for (managed, expected) in [
@@ -170,6 +189,9 @@ fn main() {
         .unwrap()
         .downcast_ref::<UITextView>()
         .unwrap();
+    // SAFETY: `multiline` is the live DotNative text view, which is its own UITextViewDelegate and
+    //         implements `textView:shouldChangeTextInRange:replacementText:`; the range is inside
+    //         the text and the string lives for the call.
     let accepted: bool = unsafe {
         msg_send![multiline,textView:multiline, shouldChangeTextInRange:NSRange::new(12,0), replacementText:&*NSString::from_str("\n")]
     };

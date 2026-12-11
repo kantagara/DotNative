@@ -72,6 +72,9 @@ define_class!(
         fn activate(&self) -> bool {
             match registered(self, AccessibilityActions::ACTIVATE) {
                 Some(id) => { crate::events::emit(id, event::ACTIVATE, 0., String::new()); true }
+                // SAFETY: `self` is the live receiver of this overridden method and
+                //         `accessibilityActivate` is declared by the superclass with exactly these
+                //         argument and return types.
                 None => unsafe { msg_send![super(self), accessibilityActivate] },
             }
         }
@@ -103,6 +106,8 @@ define_class!(
 );
 impl AccessibleView {
     pub(super) fn create(mtm: MainThreadMarker) -> Retained<UIView> {
+        // SAFETY: `alloc` runs on the main thread (`mtm`) with the ivars set, and `initWithFrame:`
+        //         is UIView's designated initialiser taking a CGRect.
         let view: Retained<Self> = unsafe {
             msg_send![super(Self::alloc(mtm).set_ivars(())), initWithFrame: CGRect::ZERO]
         };
@@ -131,6 +136,9 @@ fn custom_actions(id: u32, actions: &AccessibilityActions) -> Option<Retained<NS
                 crate::events::emit(id, event::CUSTOM_ACTION, index as f32, reported.clone());
                 Bool::YES
             });
+            // SAFETY: `alloc` returns an uninitialised UIAccessibilityCustomAction that
+            //         `initWithName:actionHandler:` consumes; it takes a live NSString and a block,
+            //         and the action retains the block.
             unsafe {
                 let action: Allocated<AnyObject> =
                     msg_send![class!(UIAccessibilityCustomAction), alloc];
@@ -143,6 +151,8 @@ fn custom_actions(id: u32, actions: &AccessibilityActions) -> Option<Retained<NS
 }
 
 fn role_traits(value: u8) -> u64 {
+    // SAFETY: The `UIAccessibilityTrait*` values are immutable UIKit constants that are valid for
+    //         the process lifetime.
     unsafe {
         match value {
             role::BUTTON | role::CHECKBOX | role::SWITCH | role::RADIO | role::TAB => {
@@ -186,10 +196,14 @@ fn apply_node(view: &UIView, id: u32, node: &Node, label: &str) {
         entry.standard = if container { actions.standard } else { 0 };
         let base = *entry
             .base_traits
+            // SAFETY: `view` is a live UIView and `accessibilityTraits` is a plain getter returning
+            //         a UIAccessibilityTraits bit mask (u64).
             .get_or_insert_with(|| unsafe { msg_send![view, accessibilityTraits] });
         (base, entry.traits_overridden)
     });
     let mut traits = base | role_traits(s.role);
+    // SAFETY: The `UIAccessibilityTrait*` values are immutable UIKit constants; `view` is a live
+    //         UIView and the setters take a BOOL or the UIAccessibilityTraits mask built above.
     unsafe {
         if s.has(Semantics::SELECTED) || s.checked == 2 {
             traits |= UIAccessibilityTraitSelected;
@@ -298,6 +312,8 @@ pub(super) fn apply(registry: &NativeRegistry, engine: &Engine, plan: a11y::Plan
                 .collect();
             NSArray::from_slice(&views)
         });
+        // SAFETY: `view` is a live UIView and `order` an optional array of live accessibility
+        //         elements that lives for the call; `setAccessibilityElements:` copies it.
         unsafe {
             let _: () = msg_send![&**view, setAccessibilityElements: order.as_deref()];
         }

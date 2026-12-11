@@ -28,6 +28,9 @@ impl NativeRegistry {
                 window.setBackgroundColor(Some(&background));
                 if let Some(navigation) = engine.window_navigation() {
                     let mode = navigation.control.focus_revision as isize;
+                    // SAFETY: `window` is the live key UIWindow and `overrideUserInterfaceStyle`
+                    //         and its setter use UIUserInterfaceStyle, an NSInteger (`mode` is 0, 1
+                    //         or 2, validated by the engine).
                     unsafe {
                         let current: isize = msg_send![&window, overrideUserInterfaceStyle];
                         if current != mode {

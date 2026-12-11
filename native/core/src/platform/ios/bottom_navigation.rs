@@ -30,6 +30,9 @@ impl NativeTabBar {
             items: RefCell::default(),
         });
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
         view.setDelegate(Some(ProtocolObject::from_ref(&*view)));
         view

@@ -35,6 +35,8 @@ impl NativeRegistry {
                 // semanticContentAttribute is not inherited; natural text
                 // alignment, sliders and switches read it from each view.
                 let semantic: isize = if node.is_rtl() { 4 } else { 3 };
+                // SAFETY: `view` is a live UIView and `setSemanticContentAttribute:` takes one
+                //         NSInteger enum value (3 or 4); the subviews iterated are live UIViews.
                 unsafe {
                     let _: () = msg_send![&**view, setSemanticContentAttribute: semantic];
                     // Leaf wrappers own their control subviews; container
@@ -128,6 +130,8 @@ fn configure_kind(view: &UIView, old: Option<&Node>, node: &Node) {
             // payload empty rather than aborting the presentation.
             image.setImage(decoded_image(node).ok().as_deref());
             image.setContentMode(UIViewContentMode::ScaleAspectFit);
+            // SAFETY: `image` is the live UIImageView and the colour a live UIColor that lives for
+            //         the call; `setTintColor:` takes one UIColor.
             unsafe {
                 image.setTintColor(Some(&color(
                     node.image_tint.unwrap_or(node.style.foreground),

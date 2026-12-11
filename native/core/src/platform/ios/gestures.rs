@@ -34,10 +34,10 @@ static TARGET_KEY: u8 = 0;
 
 fn retain_target(recognizer: &UIGestureRecognizer, target: &AnyObject) {
     // The recognizer owns its target: removing the recognizer frees it.
+    // SAFETY: `recognizer` and `target` are live references; the runtime retains `target`
+    //         (RETAIN_NONATOMIC) for as long as the recognizer lives, and the address of
+    //         `TARGET_KEY` is the unique association key.
     unsafe {
-        // SAFETY: both pointers come from live references; the runtime retains `target`
-        // (RETAIN_NONATOMIC) for as long as the recognizer lives, and TARGET_KEY is a
-        // static whose address is the unique association key.
         objc2::ffi::objc_setAssociatedObject(
             recognizer as *const UIGestureRecognizer as *mut AnyObject,
             &TARGET_KEY as *const u8 as *const std::ffi::c_void,
@@ -55,12 +55,17 @@ fn recognizer(
 ) -> Option<Retained<UIGestureRecognizer>> {
     let name = std::ffi::CString::new(class).ok()?;
     let class = AnyClass::get(&name)?;
+    // SAFETY: `class` is a gesture-recognizer class that responds to `initWithTarget:action:`;
+    //         `target` is live and `action` a selector it implements.
     let recognizer: Retained<UIGestureRecognizer> = unsafe {
         let allocated: Allocated<UIGestureRecognizer> = msg_send![class, alloc];
         msg_send![allocated, initWithTarget: target, action: action]
     };
     recognizer.setName(Some(&NSString::from_str(NAME)));
     if delegate {
+        // SAFETY: `recognizer` and `target` are live; `setDelegate:` is unretained, and
+        //         `retain_target` below associates the target with the recognizer, so it lives
+        //         exactly as long as the recognizer.
         unsafe {
             let _: () = msg_send![&recognizer, setDelegate: target];
         }
@@ -118,7 +123,11 @@ define_class!(
         #[unsafe(method(pinch:))]
         fn pinch(&self, recognizer: &UIGestureRecognizer) {
             if let Some(phase) = phase(recognizer) {
+                // SAFETY: `recognizer` is the live UIPinchGestureRecognizer UIKit passed to this
+                //         action; `scale` and `velocity` take no arguments and return CGFloat.
                 let scale: CGFloat = unsafe { msg_send![recognizer, scale] };
+                // SAFETY: `recognizer` is the live UIPinchGestureRecognizer UIKit passed to this
+                //         action; `scale` and `velocity` take no arguments and return CGFloat.
                 let velocity: CGFloat = unsafe { msg_send![recognizer, velocity] };
                 let p = location(recognizer);
                 g::emit(self.ivars().id.get(), g::EVENT_PINCH, phase, &[scale, velocity, p.x, p.y]);
@@ -127,7 +136,11 @@ define_class!(
         #[unsafe(method(rotate:))]
         fn rotate(&self, recognizer: &UIGestureRecognizer) {
             if let Some(phase) = phase(recognizer) {
+                // SAFETY: `recognizer` is the live UIRotationGestureRecognizer UIKit passed to this
+                //         action; `rotation` and `velocity` take no arguments and return CGFloat.
                 let rotation: CGFloat = unsafe { msg_send![recognizer, rotation] };
+                // SAFETY: `recognizer` is the live UIRotationGestureRecognizer UIKit passed to this
+                //         action; `rotation` and `velocity` take no arguments and return CGFloat.
                 let velocity: CGFloat = unsafe { msg_send![recognizer, velocity] };
                 let p = location(recognizer);
                 g::emit(self.ivars().id.get(), g::EVENT_ROTATION, phase, &[rotation, velocity, p.x, p.y]);
@@ -136,6 +149,8 @@ define_class!(
         #[unsafe(method(swipe:))]
         fn swipe(&self, recognizer: &UIGestureRecognizer) {
             if recognizer.state() == UIGestureRecognizerState::Ended {
+                // SAFETY: `recognizer` is the live UISwipeGestureRecognizer UIKit passed to this
+                //         action; `direction` takes no arguments and returns NSUInteger.
                 let direction: NSUInteger = unsafe { msg_send![recognizer, direction] };
                 let p = location(recognizer);
                 g::emit(self.ivars().id.get(), g::EVENT_SWIPE, direction as f32, &[p.x, p.y]);
@@ -171,6 +186,8 @@ fn install(id: u32, view: &UIView, gestures: Gestures, mtm: MainThreadMarker) {
     }
     // Labels and images ignore touches by default.
     view.setUserInteractionEnabled(true);
+    // SAFETY: `alloc` runs on the main thread (`mtm`) with all ivars set, and `init` is NSObject's
+    //         designated initialiser; it returns the initialised target.
     let target: Retained<GestureTarget> = unsafe {
         msg_send![
             super(GestureTarget::alloc(mtm).set_ivars(TargetIvars {
@@ -193,12 +210,16 @@ fn install(id: u32, view: &UIView, gestures: Gestures, mtm: MainThreadMarker) {
         .then(|| add("UILongPressGestureRecognizer", sel!(longPress:)))
         .flatten();
     if let Some(r) = &long_press {
+        // SAFETY: `r` is the live UILongPressGestureRecognizer just created;
+        //         `setMinimumPressDuration:` takes an NSTimeInterval (f64).
         unsafe {
             let _: () = msg_send![r, setMinimumPressDuration: gestures.long_press as f64];
         }
     }
     if gestures.has(g::TAP) {
         if let Some(r) = add("UITapGestureRecognizer", sel!(tap:)) {
+            // SAFETY: `r` is the live UITapGestureRecognizer just created;
+            //         `setNumberOfTapsRequired:` takes an NSUInteger.
             unsafe {
                 let _: () =
                     msg_send![&r, setNumberOfTapsRequired: gestures.tap_count as NSUInteger];
@@ -218,6 +239,9 @@ fn install(id: u32, view: &UIView, gestures: Gestures, mtm: MainThreadMarker) {
         if gestures.swipe & bit != 0 {
             if let Some(r) = add("UISwipeGestureRecognizer", sel!(swipe:)) {
                 // UISwipeGestureRecognizerDirection uses the protocol's bits.
+                // SAFETY: `r` is the live UISwipeGestureRecognizer just created; `setDirection:`
+                //         takes an NSUInteger bit mask, and `bit` is one of the protocol's
+                //         direction bits.
                 unsafe {
                     let _: () = msg_send![&r, setDirection: bit as NSUInteger];
                 }

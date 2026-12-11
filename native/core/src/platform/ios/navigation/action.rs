@@ -38,6 +38,11 @@ impl NativeAction {
         mtm: MainThreadMarker,
     ) -> Retained<UIBarButtonItem> {
         let allocated = Self::alloc(mtm).set_ivars(ActionIvars { page, index });
+        // SAFETY: `allocated` comes from `alloc` with ivars initialised on the main thread;
+        //         `initWithTitle:style:target:action:` is UIBarButtonItem's designated initialiser
+        //         and takes a live NSString, an NSInteger style, a nullable target and a selector.
+        //         The target set afterwards is the item itself (unretained, so it cannot outlive
+        //         its target) and `dotnativeInvoke:` is implemented by this class.
         unsafe {
             let item: Retained<Self> = msg_send![super(allocated), initWithTitle: &*NSString::from_str(title), style: 0isize, target: std::ptr::null::<objc2::runtime::AnyObject>(), action: None::<objc2::runtime::Sel>];
             let _: () = msg_send![&item, setTarget: &*item];
@@ -52,6 +57,9 @@ impl NativeAction {
             page: navigation,
             index: BACK_ACTION,
         });
+        // SAFETY: `systemImageNamed:` is a UIImage class method taking one live NSString and
+        //         returning an optional retained UIImage; the item constructors below take that
+        //         image or fall back to a title, each with a live target that is the item itself.
         unsafe {
             let image: Option<Retained<objc2_ui_kit::UIImage>> = msg_send![
                 objc2::class!(UIImage),

@@ -83,6 +83,7 @@ pub(super) fn smoke(host: HWND) {
     let deadline = Instant::now() + Duration::from_millis(750);
     let mut frames = 0;
     while Instant::now() < deadline && frames < 2 {
+        // SAFETY: `message` is a valid out-pointer and `host` is the live window of this thread.
         if unsafe { PeekMessageW(&mut message, host, FRAME_MESSAGE, FRAME_MESSAGE, PM_REMOVE) } != 0
         {
             frames += 1;
@@ -92,11 +93,13 @@ pub(super) fn smoke(host: HWND) {
         }
     }
     drop(clock);
+    // SAFETY: `message` is a valid out-pointer and `host` is the live window of this thread.
     while unsafe { PeekMessageW(&mut message, host, FRAME_MESSAGE, FRAME_MESSAGE, PM_REMOVE) } != 0
     {
     }
     std::thread::sleep(Duration::from_millis(120));
     assert_eq!(
+        // SAFETY: `message` is a valid out-pointer and `host` is the live window of this thread.
         unsafe { PeekMessageW(&mut message, host, FRAME_MESSAGE, FRAME_MESSAGE, PM_REMOVE) },
         0,
         "compositor callback survived shutdown"

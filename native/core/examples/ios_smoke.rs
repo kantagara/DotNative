@@ -97,6 +97,8 @@ mod ios {
             let pressed = button.backgroundColor().unwrap();
             let (mut nr, mut ng, mut nb, mut na) = (0., 0., 0., 0.);
             let (mut pr, mut pg, mut pb, mut pa) = (0., 0., 0., 0.);
+            // SAFETY: `normal` and `pressed` are live UIColors and the four out-pointers are valid
+            //         locals; `getRed:green:blue:alpha:` writes through them.
             unsafe {
                 assert!(normal.getRed_green_blue_alpha(&mut nr, &mut ng, &mut nb, &mut na));
                 assert!(pressed.getRed_green_blue_alpha(&mut pr, &mut pg, &mut pb, &mut pa));
@@ -224,11 +226,15 @@ mod ios {
                 .children(1, &[2])
                 .root(1)
                 .finish(1);
+            // SAFETY: `b` is a live, complete command batch and `b.len()` its length; the smoke
+            //         runs on the main thread that owns the engine.
             unsafe {
                 core::flush_commands(b.as_ptr(), b.len());
             }
             assert_eq!(host.subviews().count(), 1);
             let b = Batch::default().root(0).delete(2).delete(1).finish(1);
+            // SAFETY: `b` is a live, complete command batch and `b.len()` its length; the smoke
+            //         runs on the main thread that owns the engine.
             unsafe {
                 core::flush_commands(b.as_ptr(), b.len());
             }

@@ -19,6 +19,9 @@ impl NavigationView {
     /// the background changed (page headers then need a new appearance).
     fn sync_chrome(&self, node: &Node) -> bool {
         let ivars = self.ivars();
+        // SAFETY: `ivars.controller` is the live UINavigationController owned by this view;
+        //         `overrideUserInterfaceStyle` and its setter use UIUserInterfaceStyle, an
+        //         NSInteger (`mode` is 0, 1 or 2, validated by the engine).
         unsafe {
             let mode = node.control.focus_revision as isize;
             let current: isize = msg_send![&ivars.controller, overrideUserInterfaceStyle];
@@ -29,6 +32,8 @@ impl NavigationView {
         // Stock UIKit push/pop animations, the interactive pop gesture and the
         // bar layout mirror with the semantic attribute (3 forceLTR, 4 forceRTL).
         let semantic: isize = if node.is_rtl() { 4 } else { 3 };
+        // SAFETY: `controller_view` is the live view of the owned UINavigationController;
+        //         `semanticContentAttribute` and its setter use an NSInteger enum (3 or 4).
         unsafe {
             let controller_view = ivars.controller.view().unwrap();
             let current: isize = msg_send![&controller_view, semanticContentAttribute];
@@ -77,6 +82,8 @@ impl NavigationView {
                 node.back_intercept && position > 0 && position + 1 == node.control.value as usize;
             let page = pages.entry(*id).or_insert_with(|| {
                 let controller = ScreenController::new(&views[id], self.mtm());
+                // SAFETY: `controller` is the live ScreenController just created;
+                //         `setEdgesForExtendedLayout:` takes one NSUInteger UIRectEdge mask.
                 unsafe {
                     let _: () = msg_send![&controller, setEdgesForExtendedLayout: 0usize];
                 }
@@ -125,6 +132,8 @@ impl NavigationView {
                 let extended =
                     root_scroll.is_some() || model.header.large_title || model.header.opacity < 1.;
                 page.setExtendedLayoutIncludesOpaqueBars(extended);
+                // SAFETY: `page` is a live UIViewController; `setEdgesForExtendedLayout:` takes one
+                //         NSUInteger UIRectEdge mask (15 all edges, 14 all but the top).
                 unsafe {
                     let _: () = msg_send![&**page, setEdgesForExtendedLayout: if extended { 15usize } else { 14usize }];
                 }
@@ -218,6 +227,8 @@ impl NavigationView {
         // optional methods only when switching between stock/custom transitions.
         let custom = node.navigation_transition != 0;
         if ivars.custom_animation.replace(custom) != custom {
+            // SAFETY: `ivars.controller` is the live UINavigationController owned by this view; its
+            //         delegate property is weak and `self` implements the delegate protocol.
             unsafe {
                 ivars.controller.setDelegate(None);
                 ivars

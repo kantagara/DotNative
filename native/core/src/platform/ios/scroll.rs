@@ -27,6 +27,9 @@ define_class!(
             if view.isKindOfClass(UIButton::class()) {
                 true
             } else {
+                // SAFETY: `self` is the live receiver of this overridden method and
+                //         `touchesShouldCancelInContentView:` is declared by the superclass with
+                //         exactly these argument and return types.
                 unsafe { msg_send![super(self), touchesShouldCancelInContentView: view] }
             }
         }
@@ -62,10 +65,20 @@ impl NativeScroll {
             last: Cell::new(None),
         });
         let scroll: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        // SAFETY: `scroll` is the live UIScrollView subclass just initialised and is its own
+        //         delegate (it implements the protocol), so the unretained delegate cannot outlive
+        //         it.
         unsafe {
             let _: () = msg_send![&scroll, setDelegate: &*scroll];
         }
+        // SAFETY: `alloc(mtm)` allocates on the main thread and `initWithTarget:action:` is the
+        //         recognizer's designated initialiser. The target `scroll` is unretained, but the
+        //         recognizer is added to that same view, so it cannot outlive its target; `tapped:`
+        //         is implemented by this class.
         let tap: Retained<UITapGestureRecognizer> = unsafe {
             msg_send![UITapGestureRecognizer::alloc(mtm), initWithTarget: &*scroll, action: sel!(tapped:)]
         };

@@ -41,6 +41,9 @@ impl PickerHost {
             button: RefCell::new(None),
             wheel: RefCell::new(None),
         });
+        // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+        //         designated initialiser `initWithFrame:` is the required next step; it returns the
+        //         initialised instance.
         unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] }
     }
 }
@@ -73,6 +76,8 @@ pub(super) fn style_button(button: &UIButton, node: &Node, title: &str, placehol
     let alpha = if placeholder { a / 2 } else { a };
     button.setTitleColor_forState(Some(&color([r, g, b, alpha])), UIControlState::Normal);
     if let Some(label) = button.titleLabel() {
+        // SAFETY: `label` is the live UILabel of `button` and the font is a live UIFont that lives
+        //         for the call; `setFont:` takes one UIFont.
         unsafe {
             label.setFont(Some(&UIFont::systemFontOfSize(
                 node.style.font_size as CGFloat,
@@ -97,6 +102,9 @@ pub(super) fn configure_picker(host: &PickerHost, node: &Node) {
         }
         let child: Retained<UIView> = if wheel {
             let picker = UIPickerView::initWithFrame(UIPickerView::alloc(mtm), host.bounds());
+            // SAFETY: `picker` is the live UIPickerView just created and `host` the live view
+            //         implementing both protocols; the data source and delegate are weak, and
+            //         `host` owns the picker, so neither can dangle.
             unsafe {
                 let _: () = msg_send![&picker, setDataSource: host];
                 let _: () = msg_send![&picker, setDelegate: host];
@@ -190,7 +198,13 @@ impl NativeDatePicker {
             spec: Cell::new(nc::DateSpec::default()),
         });
         let picker: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        // SAFETY: `picker` is the live UIDatePicker just initialised; the target is the picker
+        //         itself (unretained, so it cannot outlive its target) and `dotnativeDate:` is
+        //         implemented by this class.
         unsafe {
             picker.addTarget_action_forControlEvents(
                 Some(&picker),

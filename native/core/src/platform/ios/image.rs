@@ -46,14 +46,17 @@ pub(in crate::platform) fn decoded_image(node: &Node) -> Result<Retained<UIImage
     let image = image.ok_or(Error::Measurement("UIKit could not decode image"))?;
     // CALayer consumes raw CGImage pixels, unlike UIImageView which honors EXIF orientation.
     let image = if !node.background_image.is_empty()
+        // SAFETY: `image` is the live decoded UIImage; `imageOrientation` is a plain getter.
         && unsafe { image.imageOrientation() != objc2_ui_kit::UIImageOrientation::Up }
     {
         use objc2::AnyThread;
         use objc2_ui_kit::{
             UIGraphicsImageRenderer, UIGraphicsImageRendererContext, UIGraphicsImageRendererFormat,
         };
+        // SAFETY: `image` is the live decoded UIImage; `size` is a plain getter.
         let size = unsafe { image.size() };
         let format = UIGraphicsImageRendererFormat::preferredFormat();
+        // SAFETY: `image` is the live decoded UIImage; `scale` is a plain getter.
         format.setScale(unsafe { image.scale() });
         format.setOpaque(false);
         let renderer = UIGraphicsImageRenderer::initWithSize_format(
@@ -72,6 +75,8 @@ pub(in crate::platform) fn decoded_image(node: &Node) -> Result<Retained<UIImage
     } else {
         image
     };
+    // SAFETY: `image` is the live decoded UIImage; `CGImage` is a plain getter returning an
+    //         optional retained CGImage.
     if !node.background_image.is_empty() && unsafe { image.CGImage().is_none() } {
         return Err(Error::Measurement(
             "UIKit could not rasterize background image",

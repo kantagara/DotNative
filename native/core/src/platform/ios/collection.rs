@@ -35,6 +35,8 @@ define_class!(
         }
         #[unsafe(method_id(layoutAttributesForItemAtIndexPath:))]
         fn item(&self, path: &NSIndexPath) -> Option<Retained<UICollectionViewLayoutAttributes>> {
+            // SAFETY: `path` is the live NSIndexPath UIKit passed to this layout callback; `item`
+            //         takes no arguments and returns NSInteger.
             let index: NSInteger = unsafe { msg_send![path, item] };
             self.ivars().geometry.borrow().frames.get(index as usize).map(|f| attribute(index as usize, *f, self.mtm()))
         }
@@ -47,6 +49,8 @@ fn attribute(
     frame: CGRect,
     mtm: MainThreadMarker,
 ) -> Retained<UICollectionViewLayoutAttributes> {
+    // SAFETY: `NSIndexPath::class()` is the NSIndexPath class; `indexPathForItem:inSection:` takes
+    //         two NSIntegers and returns a retained, non-null index path.
     let path: Retained<NSIndexPath> = unsafe {
         msg_send![NSIndexPath::class(), indexPathForItem: index as NSInteger, inSection: 0isize]
     };
@@ -82,6 +86,9 @@ define_class!(
             if view.isKindOfClass(UIButton::class()) {
                 true
             } else {
+                // SAFETY: `self` is the live receiver of this overridden method and
+                //         `touchesShouldCancelInContentView:` is declared by the superclass with
+                //         exactly these argument and return types.
                 unsafe { msg_send![super(self), touchesShouldCancelInContentView: view] }
             }
         }
@@ -92,12 +99,18 @@ define_class!(
         #[unsafe(method_id(collectionView:cellForItemAtIndexPath:))]
         fn cell(&self, collection: &UICollectionView, path: &NSIndexPath) -> Retained<UICollectionViewCell> {
             let cell = collection.dequeueReusableCellWithReuseIdentifier_forIndexPath(NSString::from_str("DotNativeRow").as_ref(), path);
+            // SAFETY: `path` is the live NSIndexPath UIKit passed to this data-source callback;
+            //         `item` takes no arguments and returns NSInteger.
             let index: NSInteger = unsafe { msg_send![path, item] };
+            // SAFETY: `cell` is the live cell just dequeued; `accessibilityIdentifier` is a plain
+            //         getter returning an optional NSString.
             let identifier: Option<Retained<NSString>> = unsafe { msg_send![&cell, accessibilityIdentifier] };
             if identifier.is_none() {
                 let count = self.ivars().cell_count.get() + 1;
                 self.ivars().cell_count.set(count);
                 let identifier = NSString::from_str(&format!("dotnative-virtual-cell-{}-{count}", self.ivars().id));
+                // SAFETY: `cell` is the live cell just dequeued and `identifier` a live NSString;
+                //         `setAccessibilityIdentifier:` takes one NSString and copies it.
                 unsafe { let _: () = msg_send![&cell, setAccessibilityIdentifier: &*identifier]; }
             }
             if let Some(row) = self.ivars().rows.borrow().get(index as usize) { attach(&cell, &row.view); }
@@ -132,6 +145,8 @@ impl NativeCollection {
         let layout = CollectionLayout::alloc(mtm).set_ivars(LayoutIvars {
             geometry: geometry.clone(),
         });
+        // SAFETY: `layout` comes from `alloc` with its ivars set on the main thread, so `init` is
+        //         the valid next step and returns the initialised layout.
         let layout: Retained<CollectionLayout> = unsafe { msg_send![super(layout), init] };
         let allocated = Self::alloc(mtm).set_ivars(CollectionIvars {
             id,
@@ -143,9 +158,16 @@ impl NativeCollection {
             last: Cell::new(None),
             cell_count: Cell::new(0),
         });
+        // SAFETY: `allocated` comes from `alloc` with ivars initialised;
+        //         `initWithFrame:collectionViewLayout:` is UICollectionView's designated
+        //         initialiser and takes a CGRect and the live layout.
         let view: Retained<Self> = unsafe {
             msg_send![super(allocated), initWithFrame: CGRect::ZERO, collectionViewLayout: &*layout]
         };
+        // SAFETY: `view` is the live UICollectionView just initialised. Its data source and
+        //         delegate are the view itself (unretained, so they cannot outlive it);
+        //         `registerClass:forCellWithReuseIdentifier:` takes a Class and a live NSString,
+        //         and `setPrefetchingEnabled:` a BOOL.
         unsafe {
             let _: () = msg_send![&view, registerClass: UICollectionViewCell::class(), forCellWithReuseIdentifier: &*NSString::from_str("DotNativeRow")];
             let _: () = msg_send![&view, setDataSource: &*view];
@@ -233,6 +255,8 @@ impl NativeCollection {
         self.layoutIfNeeded();
         // A row may change size without receiving a new cell or data-source callback.
         for path in self.indexPathsForVisibleItems() {
+            // SAFETY: `path` is a live NSIndexPath returned by `indexPathsForVisibleItems`; `item`
+            //         takes no arguments and returns NSInteger.
             let index: NSInteger = unsafe { msg_send![&*path, item] };
             if let (Some(cell), Some(row)) = (
                 self.cellForItemAtIndexPath(&path),

@@ -45,6 +45,8 @@ define_class!(
         }
         #[unsafe(method(viewWillAppear:))]
         fn appearing(&self, animated: bool) {
+            // SAFETY: `self` is the live receiver of this overridden method and `viewWillAppear:`
+            //         is declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), viewWillAppear: animated]; }
             self.configure_scroll();
         }
@@ -60,6 +62,8 @@ impl ScreenController {
             large: Cell::new(false),
             transition: Cell::new(animator::Spec::default()),
         });
+        // SAFETY: `allocated` comes from `alloc` with ivars initialised on the main thread, so
+        //         `init` is the valid next step and returns the initialised controller.
         unsafe { msg_send![super(allocated), init] }
     }
 
@@ -103,6 +107,9 @@ define_class!(
             if selector == sel!(navigationController:animationControllerForOperation:fromViewController:toViewController:)
                 || selector == sel!(navigationController:interactionControllerForAnimationController:) {
                 self.ivars().custom_animation.get()
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `respondsToSelector:` is declared by the superclass with exactly these
+            //         argument and return types.
             } else { unsafe { msg_send![super(self), respondsToSelector: selector] } }
         }
     }
@@ -158,12 +165,16 @@ define_class!(
         }
         #[unsafe(method(layoutSubviews))]
         fn layout_subviews(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and `layoutSubviews` is
+            //         declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), layoutSubviews]; }
             let view = self.ivars().controller.view().expect("navigation controller view");
             view.setFrame(self.bounds());
         }
         #[unsafe(method(didMoveToWindow))]
         fn moved(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and `didMoveToWindow`
+            //         is declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), didMoveToWindow]; }
             let nav = &self.ivars().controller;
             if self.window().is_none() {
@@ -208,7 +219,13 @@ impl NavigationView {
             intercept: Cell::new(false),
         });
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        // SAFETY: `controller` is the live UINavigationController owned by the view just
+        //         initialised; its delegate property is weak and the delegate is the view itself,
+        //         which implements the protocol.
         unsafe {
             view.ivars()
                 .controller

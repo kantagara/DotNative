@@ -113,6 +113,9 @@ pub(super) fn show_dialog(dialog: Dialog, host: &UIView, anchor: Option<Retained
                 CGSize::ZERO,
             )
         };
+        // SAFETY: `popover` is the live UIPopoverPresentationController of the alert and `source` a
+        //         live UIView that lives for the call; the setters take a UIView, a CGRect and an
+        //         NSUInteger arrow-direction mask.
         unsafe {
             let _: () = msg_send![&popover, setSourceView: &*source];
             let _: () = msg_send![&popover, setSourceRect: rect];
@@ -123,11 +126,16 @@ pub(super) fn show_dialog(dialog: Dialog, host: &UIView, anchor: Option<Retained
     }
     let delegate = {
         let allocated = DialogDelegate::alloc(mtm).set_ivars(DialogIvars { request });
+        // SAFETY: `allocated` comes from `alloc` with the ivar set on the main thread, so `init` is
+        //         the valid next step and returns the initialised delegate.
         let delegate: Retained<DialogDelegate> = unsafe { msg_send![super(allocated), init] };
         delegate
     };
     if sheet {
         if let Some(controller) = alert.presentationController() {
+            // SAFETY: `controller` is the live presentation controller of `alert` and `delegate` a
+            //         live object that `DIALOGS` retains next to the alert, so the weak delegate
+            //         outlives the presentation; `setDelegate:` takes one object.
             unsafe {
                 let _: () = msg_send![&controller, setDelegate: &*delegate];
             }

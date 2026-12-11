@@ -83,6 +83,8 @@ pub fn run_virtual_list_smoke() {
             offset,
         );
         for id in rows {
+            // SAFETY: The receiver is a live NSButton from `registry.entries`; `performClick:`
+            //         takes one nullable sender and runs on the main thread.
             unsafe {
                 let _: () = msg_send![registry.entries[&(id + 1)].button.as_ref().unwrap(), performClick: std::ptr::null::<objc2::runtime::AnyObject>()];
             }
@@ -96,6 +98,8 @@ pub fn run_virtual_list_smoke() {
             .map(|id| {
                 let cell = registry.entries[&2].cells.get(*id);
                 let row = &registry.entries[id].view;
+                // SAFETY: `row` is a live row view held by the registry and `superview` is a plain
+                //         getter; main thread only.
                 assert_eq!(unsafe { row.superview() }.as_deref(), Some(&**cell));
                 assert_eq!(row.frame().origin, CGPoint::ZERO);
                 assert_eq!(

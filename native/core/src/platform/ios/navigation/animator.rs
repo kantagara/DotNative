@@ -102,6 +102,8 @@ impl Animator {
             interactive,
             animation: RefCell::new(None),
         });
+        // SAFETY: `allocated` comes from `alloc` with ivars initialised on the main thread, so
+        //         `init` is the valid next step and returns the initialised animator.
         unsafe { msg_send![super(allocated), init] }
     }
 
@@ -110,7 +112,13 @@ impl Animator {
             return;
         }
         let from =
+            // SAFETY: `context` is the live transitioning context UIKit passed to this animator;
+            //         `viewControllerForKey:` takes one of the process-lifetime UITransitionContext
+            //         key constants and returns an optional controller.
             unsafe { context.viewControllerForKey(UITransitionContextFromViewControllerKey) };
+        // SAFETY: `context` is the live transitioning context UIKit passed to this animator;
+        //         `viewControllerForKey:` takes one of the process-lifetime UITransitionContext key
+        //         constants and returns an optional controller.
         let to = unsafe { context.viewControllerForKey(UITransitionContextToViewControllerKey) };
         let (Some(from), Some(to)) = (from, to) else {
             context.completeTransition(false);

@@ -9,6 +9,11 @@ use objc2_ui_kit::{
 
 pub(super) fn traits(field: &AnyObject, node: &Node) {
     let input = node.text_input;
+    // SAFETY: Each `transmute` turns `objc_msgSend` into a function type that is exactly the C ABI
+    //         of the Objective-C method it is called for (BOOL, NSInteger or object arguments, BOOL
+    //         return), and every call passes a live UITextField or UITextView on the main thread;
+    //         the enum values were validated at decode, so they index the tables in range. The
+    //         call-by-call reasoning is below.
     unsafe {
         // UIKit forwards optional UITextInputTraits accessors. objc2's debug
         // verifier requires a concrete Method and rejects legitimate forwarded
@@ -104,6 +109,8 @@ define_class!(
         fn blurred(&self, _sender: &UITextView) { crate::events::emit(self.ivars().id, 4, 0., String::new()); }
         #[unsafe(method(textView:shouldChangeTextInRange:replacementText:))]
         fn should_change(&self, _sender: &UITextView, _range: NSRange, text: &NSString) -> bool {
+            // SAFETY: `self` is the UITextView subclass this delegate callback runs on;
+            //         `markedTextRange` is a plain getter returning an optional UITextRange.
             let marked: Option<Retained<AnyObject>> = unsafe { msg_send![self, markedTextRange] };
             if self.ivars().action.get() != 0 && text.to_string() == "\n" && marked.is_none() {
                 crate::events::emit(self.ivars().id, 9, 0., self.text().to_string());
@@ -112,6 +119,8 @@ define_class!(
         }
         #[unsafe(method(layoutSubviews))]
         fn layout_subviews(&self) {
+            // SAFETY: `self` is the live receiver of this overridden method and `layoutSubviews` is
+            //         declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), layoutSubviews]; }
             let inset = self.textContainerInset();
             let label = &self.ivars().placeholder;
@@ -126,6 +135,8 @@ impl NativeTextView {
         let label = UILabel::initWithFrame(UILabel::alloc(mtm), CGRect::ZERO);
         label.setNumberOfLines(0);
         label.setUserInteractionEnabled(false);
+        // SAFETY: `label` is the live UILabel created above; `setIsAccessibilityElement:` takes one
+        //         BOOL.
         unsafe {
             let _: () = msg_send![&label, setIsAccessibilityElement: false];
         }
@@ -135,7 +146,12 @@ impl NativeTextView {
             placeholder: label,
         });
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        // SAFETY: `view` is the live UITextView just initialised and is its own delegate (it
+        //         implements the protocol), so the unretained delegate cannot outlive it.
         unsafe {
             let _: () = msg_send![&view, setDelegate: &*view];
         }
@@ -155,9 +171,13 @@ impl NativeTextView {
         });
         let label = &self.ivars().placeholder;
         label.setText(Some(&NSString::from_str(&node.control.placeholder)));
+        // SAFETY: `label` is the live UILabel owned by this view and the font is a live UIFont that
+        //         lives for the call.
         unsafe {
             label.setFont(Some(&styled_font(node)));
         }
+        // SAFETY: `label` is the live UILabel owned by this view and the colour is a live UIColor
+        //         that lives for the call.
         unsafe {
             label.setTextColor(Some(&color(node.text_input.placeholder_color.unwrap_or([
                 node.style.foreground[0],
@@ -174,6 +194,8 @@ impl NativeTextView {
 #[allow(deprecated)] // selectedRange is available on every supported iOS version.
 pub(super) fn configure(view: &UITextView, node: &Node, echo_id: Option<u32>) {
     traits(view, node);
+    // SAFETY: `view` is a live UITextInput and `markedTextRange` is a plain getter returning an
+    //         optional UITextRange.
     let marked: Option<Retained<AnyObject>> = unsafe { msg_send![view, markedTextRange] };
     let current = view.text().to_string();
     let apply = marked.is_none()
@@ -197,6 +219,8 @@ pub(super) fn configure(view: &UITextView, node: &Node, echo_id: Option<u32>) {
         bottom: 0.,
         right: 0.,
     });
+    // SAFETY: `view` is a live UITextView; `textContainer` is a plain getter returning a retained
+    //         NSTextContainer whose `setLineFragmentPadding:` takes one CGFloat.
     unsafe {
         let container: Retained<AnyObject> = msg_send![view, textContainer];
         let _: () = msg_send![&container, setLineFragmentPadding: 0.0 as CGFloat];

@@ -29,12 +29,24 @@ define_class!(
                     .unwrap_or(true)
             });
             let preferences_ptr = preferences as *const AnyObject as *mut AnyObject;
+            // SAFETY: `preferences` is the live WKWebpagePreferences WebKit passed to this
+            //         callback; `setAllowsContentJavaScript:` takes one BOOL.
             unsafe {
                 let _: () = msg_send![preferences, setAllowsContentJavaScript: javascript];
             }
+            // SAFETY: `action` is the live WKNavigationAction WebKit passed to this callback;
+            //         `targetFrame` is a plain getter that may return nil, which the next line
+            //         checks.
             let target: *mut AnyObject = unsafe { msg_send![action, targetFrame] };
+            // SAFETY: `target` was checked non-null just above (short-circuit) and is a live
+            //         WKFrameInfo; `isMainFrame` returns BOOL.
             let main = target.is_null() || unsafe { msg_send![target, isMainFrame] };
+            // SAFETY: `action` is the live WKNavigationAction WebKit passed to this callback;
+            //         `request` is a plain getter returning a live NSURLRequest.
             let request: *mut AnyObject = unsafe { msg_send![action, request] };
+            // SAFETY: `request` is the NSURLRequest owned by `action`; `URL` is a plain getter
+            //         returning an optional NSURL (messaging nil is defined), and `url_string`
+            //         accepts null.
             let url = unsafe { url_string(msg_send![request, URL]) };
             if !main {
                 handler.call((1, preferences_ptr));
@@ -47,6 +59,9 @@ define_class!(
             if target.is_null() {
                 // target=_blank: keep the navigation inside this view.
                 nc::approve_once(id, &url);
+                // SAFETY: `web` is the live WKWebView WebKit passed to this callback and `request`
+                //         the live request owned by `action`; `loadRequest:` takes one NSURLRequest
+                //         and the returned navigation is ignored.
                 unsafe {
                     let _: *mut AnyObject = msg_send![web, loadRequest: request];
                 }
@@ -86,19 +101,30 @@ define_class!(
         #[unsafe(method(userContentController:didReceiveScriptMessage:))]
         fn message(&self, _controller: &AnyObject, message: &AnyObject) {
             let id = self.ivars().id;
+            // SAFETY: `message` is the live WKScriptMessage WebKit passed to this callback;
+            //         `frameInfo` is a plain getter that may return nil, which the next line
+            //         checks.
             let frame: *mut AnyObject = unsafe { msg_send![message, frameInfo] };
+            // SAFETY: `frame` was checked non-null just above (short-circuit) and is a live
+            //         WKFrameInfo; `isMainFrame` returns BOOL.
             if frame.is_null() || !unsafe { msg_send![frame, isMainFrame] } {
                 return;
             }
+            // SAFETY: `message` is the live WKScriptMessage WebKit passed to this callback;
+            //         `webView` is a plain getter that may return nil, which is handled below.
             let web: *mut AnyObject = unsafe { msg_send![message, webView] };
             // SAFETY: WebKit passes nil or a live WKWebView that outlives this callback.
             let Some(web) = (unsafe { web.as_ref() }) else { return };
             if !nc::bridge_allows(id, &web_url(web)) {
                 return;
             }
+            // SAFETY: `message` is the live WKScriptMessage WebKit passed to this callback; `body`
+            //         is a plain getter that may return nil, which is handled below.
             let body: *mut AnyObject = unsafe { msg_send![message, body] };
             // SAFETY: WKScriptMessage.body is nil or a live object for this callback.
             let Some(body) = (unsafe { body.as_ref() }) else { return };
+            // SAFETY: `body` is a live object (checked non-null above) and `isKindOfClass:` takes
+            //         one Class and returns BOOL.
             let is_string: bool = unsafe { msg_send![body, isKindOfClass: NSString::class()] };
             if is_string {
                 // SAFETY: isKindOfClass: NSString was checked just above, so the cast is valid.
@@ -111,6 +137,8 @@ define_class!(
 impl WebDelegate {
     fn new(id: u32, mtm: MainThreadMarker) -> Retained<Self> {
         let allocated = Self::alloc(mtm).set_ivars(WebIvars { id });
+        // SAFETY: `allocated` comes from `alloc` with the ivars set on the main thread (`mtm`), so
+        //         `init` is the valid next step and returns the initialised delegate.
         let delegate: Retained<Self> = unsafe { msg_send![super(allocated), init] };
         declare_protocols();
         delegate
@@ -165,13 +193,19 @@ unsafe fn url_string(url: *mut AnyObject) -> String {
     let Some(url) = (unsafe { url.as_ref() }) else {
         return String::new();
     };
+    // SAFETY: `url` is a live NSURL (null is handled above) and `absoluteString` takes no arguments
+    //         and returns an optional NSString.
     let text: Option<Retained<NSString>> = unsafe { msg_send![url, absoluteString] };
     text.map(|t| t.to_string()).unwrap_or_default()
 }
 pub(super) fn web_url(web: &AnyObject) -> String {
+    // SAFETY: `web` is a live WKWebView and `URL` is a plain getter returning an optional NSURL;
+    //         `url_string` accepts null.
     unsafe { url_string(msg_send![web, URL]) }
 }
 pub(super) fn ns_url(value: &str) -> Option<Retained<AnyObject>> {
+    // SAFETY: `URLWithString:` is an NSURL class method taking one live NSString and returning an
+    //         optional retained NSURL.
     unsafe { msg_send![AnyClass::get(c"NSURL")?, URLWithString: &*ns(value)] }
 }
 
@@ -198,6 +232,10 @@ pub(super) fn create_web(id: u32, mtm: MainThreadMarker) -> Retained<UIView> {
         return UIView::initWithFrame(UIView::alloc(mtm), CGRect::ZERO);
     };
     let delegate = WebDelegate::new(id, mtm);
+    // SAFETY: `config_class` and `web_class` are WKWebViewConfiguration and WKWebView, looked up by
+    //         name and checked above; `new` and `initWithFrame:configuration:` are their designated
+    //         initialisers. The delegate is retained in `WebState`, which outlives the unretained
+    //         navigation delegate and the key-value observer (both removed in `detach`).
     let web: Retained<UIView> = unsafe {
         let config: Retained<AnyObject> = msg_send![config_class, new];
         let allocated: Allocated<UIView> = msg_send![web_class, alloc];
@@ -223,6 +261,8 @@ pub(super) fn create_web(id: u32, mtm: MainThreadMarker) -> Retained<UIView> {
 }
 
 pub(super) fn content_controller(web: &UIView) -> Retained<AnyObject> {
+    // SAFETY: `web` is a live WKWebView; `configuration` and `userContentController` are plain
+    //         getters returning retained objects.
     unsafe {
         let config: Retained<AnyObject> = msg_send![web, configuration];
         msg_send![&config, userContentController]
@@ -252,6 +292,9 @@ pub(super) fn load_url(id: u32, web: &UIView, url: &str) {
     let (Some(url), Some(request_class)) = (ns_url(url), class(c"NSURLRequest")) else {
         return;
     };
+    // SAFETY: `web` is a live WKWebView and `request` a retained NSURLRequest built from a
+    //         validated NSURL; `loadRequest:` takes one NSURLRequest and the navigation result is
+    //         ignored.
     unsafe {
         let request: Retained<AnyObject> = msg_send![request_class, requestWithURL: &*url];
         let _: *mut AnyObject = msg_send![web, loadRequest: &*request];
@@ -259,6 +302,8 @@ pub(super) fn load_url(id: u32, web: &UIView, url: &str) {
 }
 
 pub(super) fn evaluate_now(web: &UIView, script: &str) {
+    // SAFETY: `web` is a live WKWebView; `evaluateJavaScript:completionHandler:` takes a live
+    //         NSString and a nullable block, and null is passed.
     unsafe {
         let _: () = msg_send![web, evaluateJavaScript: &*ns(script), completionHandler: std::ptr::null::<block2::DynBlock<dyn Fn(*mut AnyObject, *mut NSError)>>()];
     }
@@ -275,6 +320,9 @@ pub(super) fn configure_web(id: u32, node: &Node) {
         state.javascript = spec.javascript;
         if state.bridge != spec.bridge.as_ref() {
             let controller = content_controller(&state.view);
+            // SAFETY: `controller` is the live WKUserContentController; the handler is the delegate
+            //         retained by `state` (the controller retains it too and `detach` removes it),
+            //         and every NSString argument lives for its call.
             unsafe {
                 if !state.bridge.is_empty() {
                     let _: () = msg_send![&controller, removeScriptMessageHandlerForName: &*ns(&state.bridge)];
@@ -309,10 +357,14 @@ pub(super) fn configure_web(id: u32, node: &Node) {
                         ns_url(&spec.base_url)
                     })
                     .flatten();
+                // SAFETY: `web` is a live WKWebView; `loadHTMLString:baseURL:` takes a live
+                //         NSString and a nullable NSURL that lives for the call.
                 unsafe {
                     let _: *mut AnyObject = msg_send![web, loadHTMLString: &*ns(&spec.content), baseURL: base.as_deref().map_or(std::ptr::null(), |b| b as *const AnyObject)];
                 }
             }
+            // SAFETY: `web` is a live WKWebView; `loadHTMLString:baseURL:` takes a live NSString
+            //         and a null base URL.
             _ if !first => unsafe {
                 let _: *mut AnyObject = msg_send![web, loadHTMLString: &*ns(""), baseURL: std::ptr::null::<AnyObject>()];
             },
@@ -327,6 +379,9 @@ pub(in crate::platform::ios) fn remove(id: u32) {
         return;
     };
     nc::unregister_web(id);
+    // SAFETY: `state.view` and `state.delegate` are the live objects registered in `make_web`; the
+    //         observer is removed with the key path it was added with, and the navigation delegate
+    //         is cleared with nil, before either object can be released.
     unsafe {
         let _: () =
             msg_send![&state.view, removeObserver: &*state.delegate, forKeyPath: &*ns("URL")];
@@ -368,6 +423,8 @@ pub(super) fn evaluate(id: u32, request: u32, script: &str) {
             .unwrap_or_else(|| "null".into());
         nc::emit_script(id, request, true, &text);
     });
+    // SAFETY: `web` is a live WKWebView and `completion` a live block retained by WebKit until it
+    //         fires; `evaluateJavaScript:completionHandler:` takes a live NSString and that block.
     unsafe {
         let _: () = msg_send![&web, evaluateJavaScript: &*ns(&nc::json_script(script)), completionHandler: &*completion];
     }
@@ -376,6 +433,8 @@ pub(super) fn evaluate(id: u32, request: u32, script: &str) {
 pub(super) fn web_command(id: u32, command: u8, argument: &str) {
     let web = WEBS.with(|w| w.borrow().get(&id).map(|state| state.view.clone()));
     let Some(web) = web else { return };
+    // SAFETY: `web` is a live WKWebView and every selector used here takes no arguments (`goBack`,
+    //         `goForward`, `reload`, `stopLoading`) or one NSURLRequest that lives for the call.
     unsafe {
         match command {
             nc::WEB_BACK => {

@@ -81,6 +81,11 @@ impl SwipeTarget {
                 );
                 button.setBackgroundColor(Some(&color(action.background)));
                 button.setTag((base + index as u32) as isize);
+                // SAFETY: `button` is a live UIButton. Its target (`self`) is unretained, but the
+                //         target is kept alive by the recognizers installed on the same view and
+                //         the panel holding the button is removed whenever those recognizers are
+                //         replaced, so the button does not outlive its target. `invoke:` is
+                //         implemented by this class.
                 unsafe {
                     button.addTarget_action_forControlEvents(
                         Some(self),
@@ -126,6 +131,8 @@ pub(super) fn install_swipe_actions(
     if actions.is_empty() {
         return;
     }
+    // SAFETY: `alloc` runs on the main thread (`mtm`) with all ivars set, and `init` is NSObject's
+    //         designated initialiser; it returns the initialised target.
     let target: Retained<SwipeTarget> = unsafe {
         msg_send![
             super(SwipeTarget::alloc(mtm).set_ivars(SwipeIvars::new(id, actions))),

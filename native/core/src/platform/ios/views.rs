@@ -36,7 +36,13 @@ impl NativeTextField {
             padding: Cell::new([0.; 4]),
         });
         let field: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated),initWithFrame:CGRect::ZERO] };
+        // SAFETY: `field` is the live UITextField just initialised; the target is the field itself
+        //         (unretained, so it cannot outlive its target) and `dotnativeText:` is implemented
+        //         by this class.
         unsafe {
             field.addTarget_action_forControlEvents(
                 Some(&field),
@@ -74,12 +80,18 @@ define_class!(
         fn hover(&self, recognizer: &objc2_ui_kit::UIHoverGestureRecognizer) { let state=recognizer.state(); if state==objc2_ui_kit::UIGestureRecognizerState::Began || state==objc2_ui_kit::UIGestureRecognizerState::Ended || state==objc2_ui_kit::UIGestureRecognizerState::Cancelled {crate::events::emit(*self.ivars(),8,if state==objc2_ui_kit::UIGestureRecognizerState::Began {1.}else{0.},String::new());} }
         #[unsafe(method(becomeFirstResponder))]
         fn become_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `becomeFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if accepted { crate::events::emit(*self.ivars(), 4, 1., String::new()); }
             accepted
         }
         #[unsafe(method(resignFirstResponder))]
         fn resign_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `resignFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), resignFirstResponder] };
             if accepted { crate::events::emit(*self.ivars(), 4, 0., String::new()); }
             accepted
@@ -92,7 +104,13 @@ impl NativeSwitch {
     pub(super) fn new(id: u32, mtm: MainThreadMarker) -> Retained<Self> {
         let allocated = Self::alloc(mtm).set_ivars(id);
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated),initWithFrame:CGRect::ZERO] };
+        // SAFETY: `view` is the live UIControl just initialised; the target is the view itself
+        //         (unretained, so it cannot outlive its target) and `dotnativeValue:` is
+        //         implemented by this class.
         unsafe {
             view.addTarget_action_forControlEvents(
                 Some(&view),
@@ -115,12 +133,18 @@ define_class!(
         fn hover(&self, recognizer: &objc2_ui_kit::UIHoverGestureRecognizer) { let state=recognizer.state(); if state==objc2_ui_kit::UIGestureRecognizerState::Began || state==objc2_ui_kit::UIGestureRecognizerState::Ended || state==objc2_ui_kit::UIGestureRecognizerState::Cancelled {crate::events::emit(*self.ivars(),8,if state==objc2_ui_kit::UIGestureRecognizerState::Began {1.}else{0.},String::new());} }
         #[unsafe(method(becomeFirstResponder))]
         fn become_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `becomeFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if accepted { crate::events::emit(*self.ivars(), 4, 1., String::new()); }
             accepted
         }
         #[unsafe(method(resignFirstResponder))]
         fn resign_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `resignFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), resignFirstResponder] };
             if accepted { crate::events::emit(*self.ivars(), 4, 0., String::new()); }
             accepted
@@ -133,7 +157,13 @@ impl NativeSlider {
     pub(super) fn new(id: u32, mtm: MainThreadMarker) -> Retained<Self> {
         let allocated = Self::alloc(mtm).set_ivars(id);
         let view: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated),initWithFrame:CGRect::ZERO] };
+        // SAFETY: `view` is the live UIControl just initialised; the target is the view itself
+        //         (unretained, so it cannot outlive its target) and `dotnativeValue:` is
+        //         implemented by this class.
         unsafe {
             view.addTarget_action_forControlEvents(
                 Some(&view),
@@ -153,6 +183,8 @@ pub(super) fn configure_field(field: &UITextField, node: &Node, echo_id: Option<
     // secure field UIKit would also clear everything on the next keystroke.
     let current = field.text().map(|s| s.to_string()).unwrap_or_default();
     let marked: Option<Retained<objc2::runtime::AnyObject>> =
+        // SAFETY: `field` is a live UITextInput and `markedTextRange` is a plain getter returning
+        //         an optional UITextRange.
         unsafe { msg_send![field, markedTextRange] };
     let apply = marked.is_none()
         && match echo_id {
@@ -172,6 +204,8 @@ pub(super) fn configure_field(field: &UITextField, node: &Node, echo_id: Option<
         let hint =
             NSMutableAttributedString::initWithString(NSMutableAttributedString::alloc(), &text);
         let range = NSRange::new(0, text.length());
+        // SAFETY: `hint` is a live NSMutableAttributedString and `range` covers exactly its UTF-16
+        //         length; the colour value has the class its attribute key requires.
         unsafe {
             hint.addAttribute_value_range(
                 NSForegroundColorAttributeName,
@@ -188,6 +222,9 @@ pub(super) fn configure_field(field: &UITextField, node: &Node, echo_id: Option<
 }
 
 pub(super) fn attach_hover(view: &UIView) {
+    // SAFETY: `view` is a live UIView on the main thread and the new recognizer is added to that
+    //         same view, so the unretained target cannot outlive it; `dotnativeHover:` is
+    //         implemented by this class.
     unsafe {
         let hover = objc2_ui_kit::UIHoverGestureRecognizer::initWithTarget_action(
             objc2_ui_kit::UIHoverGestureRecognizer::alloc(view.mtm()),
@@ -214,8 +251,12 @@ define_class!(
         #[unsafe(method(dotnativeClick:))]
         fn clicked(&self, _sender: &UIButton) { crate::events::enqueue(self.ivars().id); }
         #[unsafe(method(becomeFirstResponder))]
+        // SAFETY: `self` is the live receiver of this overridden method and `becomeFirstResponder`
+        //         is declared by the superclass with exactly these argument and return types.
         fn become_first_responder(&self) -> bool { let ok:bool=unsafe{msg_send![super(self),becomeFirstResponder]}; if ok {crate::events::emit(self.ivars().id,4,1.,String::new());} ok }
         #[unsafe(method(resignFirstResponder))]
+        // SAFETY: `self` is the live receiver of this overridden method and `resignFirstResponder`
+        //         is declared by the superclass with exactly these argument and return types.
         fn resign_first_responder(&self) -> bool { let ok:bool=unsafe{msg_send![super(self),resignFirstResponder]}; if ok {crate::events::emit(self.ivars().id,4,0.,String::new());} ok }
         #[unsafe(method(dotnativeHover:))]
         fn hover(&self, recognizer: &objc2_ui_kit::UIHoverGestureRecognizer) { let state=recognizer.state(); if state==objc2_ui_kit::UIGestureRecognizerState::Began || state==objc2_ui_kit::UIGestureRecognizerState::Ended || state==objc2_ui_kit::UIGestureRecognizerState::Cancelled {crate::events::emit(self.ivars().id,8,if state==objc2_ui_kit::UIGestureRecognizerState::Began {1.}else{0.},String::new());} }
@@ -225,6 +266,8 @@ define_class!(
             // repeats setHighlighted: during touch moves. Report transitions only
             // so press/release events stay balanced.
             let changed = self.isHighlighted() != highlighted;
+            // SAFETY: `self` is the live receiver of this overridden method and `setHighlighted:`
+            //         is declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), setHighlighted: highlighted]; }
             if changed { crate::events::emit(self.ivars().id,7,if highlighted {1.} else {0.},String::new()); }
         }
@@ -237,6 +280,9 @@ impl NativeButton {
         // receiver remains alive for as long as UIKit can deliver its action.
         let button: Retained<Self> =
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        // SAFETY: `button` is the live UIButton just initialised; the target is the button itself
+        //         (unretained, so it cannot outlive its target) and `dotnativeClick:` is
+        //         implemented by this class.
         unsafe {
             button.addTarget_action_forControlEvents(
                 Some(&button),
@@ -307,12 +353,18 @@ define_class!(
         fn hover(&self, recognizer: &objc2_ui_kit::UIHoverGestureRecognizer) { let state=recognizer.state(); if state==objc2_ui_kit::UIGestureRecognizerState::Began || state==objc2_ui_kit::UIGestureRecognizerState::Ended || state==objc2_ui_kit::UIGestureRecognizerState::Cancelled {crate::events::emit(*self.ivars(),8,if state==objc2_ui_kit::UIGestureRecognizerState::Began {1.}else{0.},String::new());} }
         #[unsafe(method(becomeFirstResponder))]
         fn become_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `becomeFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             if accepted { crate::events::emit(*self.ivars(), 4, 1., String::new()); }
             accepted
         }
         #[unsafe(method(resignFirstResponder))]
         fn resign_first_responder(&self) -> bool {
+            // SAFETY: `self` is the live receiver of this overridden method and
+            //         `resignFirstResponder` is declared by the superclass with exactly these
+            //         argument and return types.
             let accepted: bool = unsafe { msg_send![super(self), resignFirstResponder] };
             if accepted { crate::events::emit(*self.ivars(), 4, 0., String::new()); }
             accepted
@@ -324,6 +376,8 @@ define_class!(
         #[unsafe(method(setHighlighted:))]
         fn highlighted(&self, value: bool) {
             let changed = self.isHighlighted() != value;
+            // SAFETY: `self` is the live receiver of this overridden method and `setHighlighted:`
+            //         is declared by the superclass with exactly these argument and return types.
             unsafe { let _: () = msg_send![super(self), setHighlighted: value]; }
             if changed { crate::events::emit(*self.ivars(), 7, if value {1.} else {0.}, String::new()); }
         }
@@ -333,7 +387,13 @@ impl NativeRadio {
     pub(super) fn new(id: u32, mtm: MainThreadMarker) -> Retained<Self> {
         let allocated = Self::alloc(mtm).set_ivars(id);
         let control: Retained<Self> =
+            // SAFETY: `allocated` comes from `alloc` with every ivar initialised, so the superclass
+            //         designated initialiser `initWithFrame:` is the required next step; it returns
+            //         the initialised instance.
             unsafe { msg_send![super(allocated), initWithFrame: CGRect::ZERO] };
+        // SAFETY: `control` is the live UIControl just initialised; the target is the control
+        //         itself (unretained, so it cannot outlive its target) and `dotnativeSelect:` is
+        //         implemented by this class.
         unsafe {
             control.addTarget_action_forControlEvents(
                 Some(&control),

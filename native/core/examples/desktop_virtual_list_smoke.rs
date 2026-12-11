@@ -9,6 +9,8 @@
 fn main() {
     use objc2::{class, msg_send};
     // AppKit controls require an application object even in a headless fixture.
+    // SAFETY: `sharedApplication` is a no-argument NSApplication class method returning the shared
+    //         instance; the smoke runs on the process main thread.
     unsafe {
         let _: *mut objc2::runtime::AnyObject = msg_send![class!(NSApplication), sharedApplication];
     }

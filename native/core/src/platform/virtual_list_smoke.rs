@@ -104,6 +104,7 @@ pub(crate) fn expect_scroll(revision: u32, offset: f32) {
     let mut found = false;
     loop {
         let size =
+            // SAFETY: `buffer` is a live 4096-byte array, the capacity passed.
             unsafe { crate::events::dotnative_poll_event(buffer.as_mut_ptr(), buffer.len()) };
         if size == 0 {
             break;

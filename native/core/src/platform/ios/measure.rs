@@ -114,6 +114,8 @@ impl Measure for NativeMeasurer {
                         bottom_navigation::NativeTabBar::new(0, self.label.mtm())
                     })
                     .sizeThatFits(constraint),
+                // SAFETY: `decoded_image(node)?` is the live decoded UIImage and `size` is a plain
+                //         getter.
                 Kind::Image | Kind::Icon => unsafe { decoded_image(node)?.size() },
                 Kind::PlatformView | Kind::WebView => CGSize::ZERO,
                 Kind::Picker | Kind::DatePicker => {

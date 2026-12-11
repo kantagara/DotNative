@@ -122,6 +122,9 @@ unsafe extern "system" fn host_proc(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
         // SAFETY (all arms): `host_proc` runs on the UI thread as the window procedure;
         // the module and procedure names are NUL-terminated and WM_DPICHANGED's
         // `l` points to the suggested RECT per the Win32 contract.
+        // SAFETY: `host_proc` is the window procedure and runs on the UI thread; both names are
+        //         NUL-terminated (`wide` appends the terminator and the other is a C string
+        //         literal), and the module handle is checked for null before use.
         message if message == WM_APP + 3 => unsafe {
             let module = GetModuleHandleW(wide("Microsoft.UI.Input.dll").as_ptr());
             (!module.is_null()
@@ -131,16 +134,23 @@ unsafe extern "system" fn host_proc(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
                 )
                 .is_some()) as LRESULT
         },
+        // SAFETY: `PostQuitMessage` takes no pointers and runs on the UI thread that owns the
+        //         message loop.
         WM_CLOSE => unsafe {
             // Let the runner dispose the registry before destroying its parent.
             PostQuitMessage(0);
             0
         },
+        // SAFETY: `PostQuitMessage` takes no pointers and runs on the UI thread that owns the
+        //         message loop; `UI_HOST` is an atomic.
         WM_DESTROY => unsafe {
             UI_HOST.store(0, std::sync::atomic::Ordering::Release);
             PostQuitMessage(0);
             0
         },
+        // SAFETY: For WM_DPICHANGED the Win32 contract is that `l` points to the suggested RECT for
+        //         the duration of this call, and `hwnd` is the live window this procedure was
+        //         invoked for.
         WM_DPICHANGED => unsafe {
             let rect = &*(l as *const RECT);
             SetWindowPos(
@@ -154,6 +164,8 @@ unsafe extern "system" fn host_proc(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
             );
             0
         },
+        // SAFETY: The arguments are exactly those Windows passed to this window procedure,
+        //         forwarded unchanged to the default procedure.
         _ => unsafe { DefWindowProcW(hwnd, message, w, l) },
     }
 }

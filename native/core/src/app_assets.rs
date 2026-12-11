@@ -114,6 +114,8 @@ mod imp {
     }
     // SAFETY: AAssetManager is documented thread-safe and the GlobalRef pins its owner.
     unsafe impl Send for Store {}
+    // SAFETY: Same reasoning as for `Send` above: AAssetManager is documented thread-safe and the
+    //         GlobalRef pins its owner.
     unsafe impl Sync for Store {}
     static STORE: OnceLock<Store> = OnceLock::new();
 
