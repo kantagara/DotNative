@@ -18,7 +18,7 @@ use objc2::{
     runtime::{AnyClass, AnyObject, NSObject, Sel},
     sel, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message,
 };
-use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
+use objc2_core_foundation::{CGFloat, CGPoint, CGRect};
 use objc2_foundation::{NSObjectProtocol, NSString, NSUInteger};
 use objc2_ui_kit::{
     UIButton, UIButtonType, UIControlEvents, UIControlState, UIGestureRecognizer,

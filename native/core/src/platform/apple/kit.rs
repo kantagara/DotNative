@@ -14,6 +14,7 @@ pub(crate) use objc2_ui_kit::{
     UIFontDescriptorFamilyAttribute as FontFamilyAttribute,
     UIFontDescriptorSymbolicTraits as PlatformSymbolicTraits,
     UIFontDescriptorTraitsAttribute as FontTraitsAttribute, UIFontWeightTrait as FontWeightTrait,
+    UIView as PlatformView,
 };
 
 #[cfg(target_os = "macos")]
@@ -25,6 +26,7 @@ pub(crate) use objc2_app_kit::{
     NSFontWeightTrait as FontWeightTrait, NSForegroundColorAttributeName, NSKernAttributeName,
     NSLineBreakMode, NSMutableParagraphStyle, NSParagraphStyleAttributeName,
     NSStrikethroughStyleAttributeName, NSTextAlignment, NSUnderlineStyleAttributeName,
+    NSView as PlatformView,
 };
 
 /// The protocol's RGBA bytes as a native color. UIKit takes the extended sRGB

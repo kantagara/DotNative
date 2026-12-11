@@ -16,7 +16,7 @@ use objc2_app_kit::{
     NSBezelStyle, NSButton, NSGestureRecognizer, NSGestureRecognizerState, NSPanGestureRecognizer,
     NSScrollView, NSView,
 };
-use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
+use objc2_core_foundation::{CGFloat, CGPoint, CGRect};
 use objc2_foundation::{NSObjectProtocol, NSString};
 use std::{
     cell::{Cell, RefCell},

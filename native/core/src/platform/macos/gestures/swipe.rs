@@ -1,4 +1,5 @@
 use super::*;
+use crate::platform::apple::swipe;
 
 pub(super) static SWIPE_KEY: u8 = 1;
 pub(super) static PANEL_KEY: u8 = 2;
@@ -112,13 +113,7 @@ define_class!(
 );
 impl SwipeTarget {
     pub(super) fn extents(&self) -> (f64, f64) {
-        let actions = self.ivars().actions.borrow();
-        let extent = |list: &[g::SwipeAction]| {
-            list.iter()
-                .map(|a| g::action_width(a.title.chars().count()))
-                .sum::<f64>()
-        };
-        (extent(&actions.leading), extent(&actions.trailing))
+        swipe::extents(&self.ivars().actions.borrow())
     }
 
     pub(super) fn apply(&self, view: &NSView, offset: CGFloat) {
@@ -128,46 +123,11 @@ impl SwipeTarget {
         view.setBounds(bounds);
         let panel = self.ivars().panel.borrow();
         let Some(panel) = panel.as_ref() else { return };
-        let height = bounds.size.height;
-        let width = bounds.size.width;
-        let (x, strip) = if offset < 0. {
-            (width, -offset)
-        } else {
-            (-offset, offset)
-        };
-        panel.setHidden(offset == 0.);
-        panel.setFrame(CGRect::new(CGPoint::new(x, 0.), CGSize::new(strip, height)));
         let actions = self.ivars().actions.borrow();
-        let (list, base) = if offset < 0. {
-            (&actions.trailing, g::TRAILING)
-        } else {
-            (&actions.leading, 0)
-        };
-        let natural: f64 = list
-            .iter()
-            .map(|a| g::action_width(a.title.chars().count()))
-            .sum::<f64>()
-            .max(1.);
-        let mut cursor = 0.;
-        for subview in panel.subviews().iter() {
-            let Some(button) = subview.downcast_ref::<NSButton>() else {
-                subview.setHidden(true);
-                continue;
-            };
-            let tag = button.tag() as u32;
-            let index = tag.wrapping_sub(base) as usize;
-            let Some(action) = list.get(index).filter(|_| tag >= base && tag < base + 16) else {
-                subview.setHidden(true);
-                continue;
-            };
-            let share = g::action_width(action.title.chars().count()) / natural * strip;
-            subview.setHidden(false);
-            subview.setFrame(CGRect::new(
-                CGPoint::new(cursor, 0.),
-                CGSize::new(share, height),
-            ));
-            cursor += share;
-        }
+        let size = (bounds.size.width, bounds.size.height);
+        swipe::place_panel(&actions, panel, offset, size, |v| {
+            v.downcast_ref::<NSButton>().map(|button| button.tag())
+        });
         if offset != 0. {
             view.addSubview(panel);
         }
