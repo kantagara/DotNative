@@ -96,7 +96,7 @@ pub(crate) fn styled_font(node: &Node) -> Retained<PlatformFont> {
             // SAFETY: `base` is a live font; `fontDescriptor` is a plain getter.
             let mut descriptor = unsafe { base.fontDescriptor() };
             if !node.typography.family.is_empty() {
-                descriptor = family_descriptor(&node.typography.family, weight);
+                descriptor = family_descriptor(&node.typography.family, weight, descriptor);
             }
             descriptor
         };
@@ -104,18 +104,19 @@ pub(crate) fn styled_font(node: &Node) -> Retained<PlatformFont> {
         descriptor = with_italic(descriptor);
     }
     if !node.font_axes.is_empty() {
-        // SAFETY: `descriptor` is a live font descriptor and the attributes dictionary is built by
-        //         `variation_attributes` with the variation-axis key and a dictionary value.
-        descriptor = unsafe {
-            descriptor.fontDescriptorByAddingAttributes(&super::fonts::variation_attributes(node))
-        };
+        descriptor = with_attributes(descriptor, &super::fonts::variation_attributes(node));
     }
     from_descriptor(&descriptor, size, base)
 }
 
 /// A system descriptor retains a concrete font name; changing only its family can
-/// still resolve to the system font. Start with family + traits instead.
-fn family_descriptor(family: &str, weight: f64) -> Retained<PlatformFontDescriptor> {
+/// still resolve to the system font. Start with family + traits instead. If AppKit
+/// cannot build a descriptor from them, `fallback` is kept.
+fn family_descriptor(
+    family: &str,
+    weight: f64,
+    fallback: Retained<PlatformFontDescriptor>,
+) -> Retained<PlatformFontDescriptor> {
     let family = NSString::from_str(family);
     // SAFETY: Every object passed to the dictionary and descriptor constructors is created in this block
     //         and outlives the calls; the key and value slices have equal lengths and the key constants
@@ -130,14 +131,49 @@ fn family_descriptor(family: &str, weight: f64) -> Retained<PlatformFontDescript
         let values: [&objc2::runtime::AnyObject; 2] = [&*family, &*traits];
         let attributes = NSDictionary::from_slices(&keys, &values);
         #[cfg(target_os = "ios")]
-        return PlatformFontDescriptor::fontDescriptorWithFontAttributes(&attributes);
+        {
+            let _ = fallback;
+            return PlatformFontDescriptor::fontDescriptorWithFontAttributes(&attributes);
+        }
         #[cfg(target_os = "macos")]
-        return PlatformFontDescriptor::fontDescriptorWithFontAttributes(Some(&attributes));
+        {
+            // SAFETY: `+fontDescriptorWithFontAttributes:` is `(NSDictionary *) -> NSFontDescriptor *`; the
+            //         binding declares the result non-null, but AppKit can return nil for attributes it
+            //         cannot resolve, so the result is received as an `Option`.
+            let descriptor: Option<Retained<PlatformFontDescriptor>> = objc2::msg_send![
+                objc2::class!(NSFontDescriptor),
+                fontDescriptorWithFontAttributes: &*attributes
+            ];
+            return descriptor.unwrap_or(fallback);
+        }
     }
 }
 
-/// UIKit keeps the descriptor when the face has no italic variant; AppKit's
-/// binding returns a non-optional descriptor and panics on a null result.
+/// Add attributes (variation axes) to a descriptor, keeping `descriptor` itself if
+/// AppKit returns nil for them.
+#[allow(unused_unsafe)]
+fn with_attributes(
+    descriptor: Retained<PlatformFontDescriptor>,
+    attributes: &NSDictionary<NSString, objc2::runtime::AnyObject>,
+) -> Retained<PlatformFontDescriptor> {
+    #[cfg(target_os = "ios")]
+    // SAFETY: `descriptor` is a live font descriptor and `attributes` is built by `variation_attributes`
+    //         with the variation-axis key and a dictionary value.
+    return unsafe { descriptor.fontDescriptorByAddingAttributes(attributes) };
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: `-fontDescriptorByAddingAttributes:` is `(NSDictionary *) -> NSFontDescriptor *` and
+        //         `attributes` is built by `variation_attributes` with the variation-axis key and a
+        //         dictionary value. The binding declares the result non-null, but AppKit can return nil,
+        //         so the result is received as an `Option`.
+        let changed: Option<Retained<PlatformFontDescriptor>> =
+            unsafe { objc2::msg_send![&*descriptor, fontDescriptorByAddingAttributes: attributes] };
+        changed.unwrap_or(descriptor)
+    }
+}
+
+/// Both toolkits keep the upright descriptor when the face has no italic variant
+/// (UIKit returns an `Option`; AppKit's binding is non-optional, so it is sent raw).
 #[allow(unused_unsafe)]
 fn with_italic(descriptor: Retained<PlatformFontDescriptor>) -> Retained<PlatformFontDescriptor> {
     // SAFETY: `descriptor` is a live font descriptor and `symbolicTraits` is a plain getter.
@@ -147,7 +183,15 @@ fn with_italic(descriptor: Retained<PlatformFontDescriptor>) -> Retained<Platfor
         .fontDescriptorWithSymbolicTraits(traits)
         .unwrap_or(descriptor);
     #[cfg(target_os = "macos")]
-    return descriptor.fontDescriptorWithSymbolicTraits(traits);
+    {
+        // SAFETY: `-fontDescriptorWithSymbolicTraits:` is `(NSFontDescriptorSymbolicTraits) -> NSFontDescriptor *`
+        //         and `traits` is that integer type. The binding declares the result non-null, but AppKit
+        //         returns nil when the face has no variant with these traits, so the result is received as an
+        //         `Option` and the upright descriptor is kept.
+        let changed: Option<Retained<PlatformFontDescriptor>> =
+            unsafe { objc2::msg_send![&*descriptor, fontDescriptorWithSymbolicTraits: traits] };
+        changed.unwrap_or(descriptor)
+    }
 }
 
 /// UIKit always returns a font; AppKit can return none and falls back to `base`.
