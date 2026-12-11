@@ -22,8 +22,8 @@ mod text;
 mod text_input;
 mod views;
 pub(super) use self::image::decoded_image;
+pub use self::measure::NativeMeasurer;
 use self::{
-    measure::NativeMeasurer,
     style::{apply_gradient, apply_style, apply_visual, color, configure_button, configure_label},
     text::{attributed_text, line_break, max_lines, styled_font, text_alignment},
     views::{

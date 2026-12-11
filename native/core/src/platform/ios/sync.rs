@@ -23,6 +23,7 @@ impl NativeRegistry {
         let virtual_parents: HashSet<u32> = engine
             .nodes()
             .filter(|(_, n)| n.virtual_list)
+            // INVARIANT: the engine validated every virtual list to have exactly one child.
             .flat_map(|(id, n)| [id, n.children[0]])
             .collect();
         autoreleasepool(|_| {

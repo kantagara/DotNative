@@ -1,6 +1,10 @@
 //! Sync phase 8, after layer animations are re-enabled: navigation stacks,
 //! modals, the window background and the mounted root.
 //! All calls below require the main thread, proven by `MainThreadMarker`.
+//! INVARIANT (every `unwrap`/`expect` and `views[&id]` in this file): `create_view` builds each
+//! view from `node.kind`, so downcasts to that kind's class cannot fail, every node of the
+//! committed tree has a view after the create phase, and the engine already validated the
+//! tree (virtual lists, scroll frames) before `present` runs.
 use super::super::*;
 
 impl NativeRegistry {
