@@ -5,7 +5,8 @@
     xmlns:ui="using:FniSlice.Uno.Services"
     Loaded="OnLoaded"
     NavigationCacheMode="Required"
-    Unloaded="OnUnloaded">
+    Unloaded="OnUnloaded"
+>
     <Page.Resources>
         <!-- HomeGameCard.Build -->
         <DataTemplate x:Key="GameTemplate">
@@ -13,46 +14,48 @@
                 <Button
                     HorizontalContentAlignment="Stretch"
                     Click="OnOpenGame"
-                    Style="{StaticResource Tap}">
+                    Style="{StaticResource Tap}"
+                >
                     <Border
                         Padding="16"
                         Background="{ThemeResource OuterCardBrush}"
-                        CornerRadius="24">
+                        CornerRadius="24"
+                    >
                         <Grid ColumnSpacing="10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="80" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Spacing="4">
-                                <Image
-                                    Width="12"
-                                    Height="12"
-                                    Source="{Binding ClockInk}" />
+                                <Image Width="12" Height="12" Source="{Binding ClockInk}" />
                                 <TextBlock
                                     HorizontalAlignment="Center"
                                     FontFamily="{StaticResource MediumFont}"
                                     FontSize="14"
                                     Foreground="{ThemeResource TextBrush}"
-                                    Text="{Binding Weekday}" />
+                                    Text="{Binding Weekday}"
+                                />
                                 <TextBlock
                                     HorizontalAlignment="Center"
                                     FontFamily="{StaticResource BoldFont}"
                                     FontSize="24"
                                     Foreground="{ThemeResource TextBrush}"
-                                    Text="{Binding DateText}" />
+                                    Text="{Binding DateText}"
+                                />
                                 <TextBlock
                                     HorizontalAlignment="Center"
                                     FontFamily="{StaticResource BoldFont}"
                                     FontSize="24"
                                     Foreground="{ThemeResource TextBrush}"
-                                    Text="{Binding TimeText}" />
+                                    Text="{Binding TimeText}"
+                                />
                                 <Border Height="16" />
-                                <Border
-                                    Width="72"
-                                    Height="83"
-                                    CornerRadius="8">
+                                <Border Width="72" Height="83" CornerRadius="8">
                                     <Border.Background>
-                                        <ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                        <ImageBrush
+                                            ImageSource="{Binding Thumbnail}"
+                                            Stretch="UniformToFill"
+                                        />
                                     </Border.Background>
                                 </Border>
                             </StackPanel>
@@ -60,7 +63,8 @@
                                 <Border
                                     Padding="16"
                                     Background="{ThemeResource InnerCardBrush}"
-                                    CornerRadius="16">
+                                    CornerRadius="16"
+                                >
                                     <StackPanel Spacing="8">
                                         <Grid ColumnSpacing="4">
                                             <Grid.ColumnDefinitions>
@@ -70,7 +74,8 @@
                                             <Image
                                                 Width="24"
                                                 Height="24"
-                                                Source="{Binding SportIcon}" />
+                                                Source="{Binding SportIcon}"
+                                            />
                                             <TextBlock
                                                 Grid.Column="1"
                                                 VerticalAlignment="Center"
@@ -78,7 +83,8 @@
                                                 FontSize="14"
                                                 Foreground="{ThemeResource TextBrush}"
                                                 Text="{Binding SportName}"
-                                                TextWrapping="Wrap" />
+                                                TextWrapping="Wrap"
+                                            />
                                         </Grid>
                                         <Grid ColumnSpacing="4">
                                             <Grid.ColumnDefinitions>
@@ -88,11 +94,13 @@
                                             <Ellipse
                                                 Width="24"
                                                 Height="24"
-                                                Fill="{ThemeResource IconDiscBrush}" />
+                                                Fill="{ThemeResource IconDiscBrush}"
+                                            />
                                             <Image
                                                 Width="15"
                                                 Height="15"
-                                                Source="{Binding Location}" />
+                                                Source="{Binding Location}"
+                                            />
                                             <TextBlock
                                                 Grid.Column="1"
                                                 VerticalAlignment="Center"
@@ -100,7 +108,8 @@
                                                 FontSize="14"
                                                 Foreground="{ThemeResource TextBrush}"
                                                 Text="{Binding Place}"
-                                                TextWrapping="Wrap" />
+                                                TextWrapping="Wrap"
+                                            />
                                         </Grid>
                                         <Grid ColumnSpacing="4">
                                             <Grid.ColumnDefinitions>
@@ -110,11 +119,13 @@
                                             <Ellipse
                                                 Width="24"
                                                 Height="24"
-                                                Fill="{ThemeResource IconDiscBrush}" />
+                                                Fill="{ThemeResource IconDiscBrush}"
+                                            />
                                             <Image
                                                 Width="15"
                                                 Height="15"
-                                                Source="{Binding Players}" />
+                                                Source="{Binding Players}"
+                                            />
                                             <TextBlock
                                                 Grid.Column="1"
                                                 VerticalAlignment="Center"
@@ -122,7 +133,8 @@
                                                 FontSize="14"
                                                 Foreground="{ThemeResource TextBrush}"
                                                 Text="{Binding PlayersText}"
-                                                TextWrapping="Wrap" />
+                                                TextWrapping="Wrap"
+                                            />
                                         </Grid>
                                         <Grid ColumnSpacing="4">
                                             <Grid.ColumnDefinitions>
@@ -132,11 +144,13 @@
                                             <Ellipse
                                                 Width="24"
                                                 Height="24"
-                                                Fill="{ThemeResource IconDiscBrush}" />
+                                                Fill="{ThemeResource IconDiscBrush}"
+                                            />
                                             <Image
                                                 Width="15"
                                                 Height="15"
-                                                Source="{Binding Clock}" />
+                                                Source="{Binding Clock}"
+                                            />
                                             <TextBlock
                                                 Grid.Column="1"
                                                 VerticalAlignment="Center"
@@ -144,7 +158,8 @@
                                                 FontSize="14"
                                                 Foreground="{ThemeResource TextBrush}"
                                                 Text="{Binding DurationText}"
-                                                TextWrapping="Wrap" />
+                                                TextWrapping="Wrap"
+                                            />
                                         </Grid>
                                         <Grid ColumnSpacing="4">
                                             <Grid.ColumnDefinitions>
@@ -154,11 +169,13 @@
                                             <Ellipse
                                                 Width="24"
                                                 Height="24"
-                                                Fill="{ThemeResource IconDiscBrush}" />
+                                                Fill="{ThemeResource IconDiscBrush}"
+                                            />
                                             <Image
                                                 Width="15"
                                                 Height="15"
-                                                Source="{Binding Field}" />
+                                                Source="{Binding Field}"
+                                            />
                                             <TextBlock
                                                 Grid.Column="1"
                                                 VerticalAlignment="Center"
@@ -166,36 +183,45 @@
                                                 FontSize="14"
                                                 Foreground="{ThemeResource TextBrush}"
                                                 Text="{Binding TerrainText}"
-                                                TextWrapping="Wrap" />
+                                                TextWrapping="Wrap"
+                                            />
                                         </Grid>
                                         <Border
                                             Height="32"
                                             Padding="4,4,4,4"
                                             Background="{StaticResource PricePillBrush}"
-                                            CornerRadius="16">
-                                            <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+                                            CornerRadius="16"
+                                        >
+                                            <StackPanel
+                                                HorizontalAlignment="Center"
+                                                Orientation="Horizontal"
+                                            >
                                                 <Image
                                                     Width="16"
                                                     Height="16"
                                                     Margin="0,0,4,0"
-                                                    Source="{Binding PlayersGreen}" />
+                                                    Source="{Binding PlayersGreen}"
+                                                />
                                                 <TextBlock
                                                     VerticalAlignment="Center"
                                                     FontFamily="{StaticResource MediumFont}"
                                                     FontSize="14"
                                                     Foreground="{StaticResource PriceTextBrush}"
-                                                    Text="{Binding TotalPriceText}" />
+                                                    Text="{Binding TotalPriceText}"
+                                                />
                                                 <Image
                                                     Width="16"
                                                     Height="16"
                                                     Margin="11,0,4,0"
-                                                    Source="{Binding PlayerGreen}" />
+                                                    Source="{Binding PlayerGreen}"
+                                                />
                                                 <TextBlock
                                                     VerticalAlignment="Center"
                                                     FontFamily="{StaticResource MediumFont}"
                                                     FontSize="14"
                                                     Foreground="{StaticResource PriceTextBrush}"
-                                                    Text="{Binding PerPlayerText}" />
+                                                    Text="{Binding PerPlayerText}"
+                                                />
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>
@@ -206,18 +232,17 @@
                                     Background="{ThemeResource JoinBrush}"
                                     Click="OnOpenGame"
                                     CornerRadius="18"
-                                    Style="{StaticResource Tap}">
+                                    Style="{StaticResource Tap}"
+                                >
                                     <StackPanel Orientation="Horizontal" Spacing="20">
                                         <TextBlock
                                             VerticalAlignment="Center"
                                             FontFamily="{StaticResource MediumFont}"
                                             FontSize="16"
                                             Foreground="White"
-                                            Text="{Binding JoinText}" />
-                                        <Image
-                                            Width="24"
-                                            Height="24"
-                                            Source="{Binding Arrow}" />
+                                            Text="{Binding JoinText}"
+                                        />
+                                        <Image Width="24" Height="24" Source="{Binding Arrow}" />
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
@@ -235,27 +260,23 @@
                 Padding="0,12,0,12"
                 HorizontalContentAlignment="Stretch"
                 Click="OnOpenChat"
-                Style="{StaticResource Tap}">
+                Style="{StaticResource Tap}"
+            >
                 <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="40" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Ellipse
-                        Width="40"
-                        Height="40"
-                        Fill="{ThemeResource TextBrush}" />
+                    <Ellipse Width="40" Height="40" Fill="{ThemeResource TextBrush}" />
                     <TextBlock
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         FontFamily="{StaticResource BoldFont}"
                         FontSize="14.4"
                         Foreground="White"
-                        Text="{Binding Initials}" />
-                    <StackPanel
-                        Grid.Column="1"
-                        VerticalAlignment="Center"
-                        Spacing="4">
+                        Text="{Binding Initials}"
+                    />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -266,14 +287,16 @@
                                 FontSize="16"
                                 Foreground="{ThemeResource TextBrush}"
                                 Text="{Binding Name}"
-                                TextTrimming="CharacterEllipsis" />
+                                TextTrimming="CharacterEllipsis"
+                            />
                             <TextBlock
                                 Grid.Column="1"
                                 VerticalAlignment="Center"
                                 FontFamily="{StaticResource RegularFont}"
                                 FontSize="12"
                                 Foreground="{ThemeResource MutedBrush}"
-                                Text="{Binding Time}" />
+                                Text="{Binding Time}"
+                            />
                         </Grid>
                         <TextBlock
                             FontFamily="{StaticResource RegularFont}"
@@ -281,7 +304,8 @@
                             Foreground="{ThemeResource MutedBrush}"
                             MaxLines="1"
                             Text="{Binding Last}"
-                            TextTrimming="CharacterEllipsis" />
+                            TextTrimming="CharacterEllipsis"
+                        />
                     </StackPanel>
                 </Grid>
             </Button>
@@ -306,13 +330,11 @@
                     FontFamily="{StaticResource BoldFont}"
                     FontSize="32"
                     Foreground="{ThemeResource TextBrush}"
-                    TextAlignment="Center" />
+                    TextAlignment="Center"
+                />
                 <Border Height="{ui:V H=32}" />
                 <StackPanel x:Name="Periods">
-                    <Border
-                        Padding="2"
-                        Background="{ThemeResource ToolBrush}"
-                        CornerRadius="100">
+                    <Border Padding="2" Background="{ThemeResource ToolBrush}" CornerRadius="100">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -323,11 +345,13 @@
                                 Height="48"
                                 Click="OnPeriod"
                                 CornerRadius="100"
-                                Style="{StaticResource Tap}">
+                                Style="{StaticResource Tap}"
+                            >
                                 <TextBlock
                                     x:Name="UpcomingText"
                                     FontFamily="{StaticResource MediumFont}"
-                                    FontSize="16" />
+                                    FontSize="16"
+                                />
                             </Button>
                             <Button
                                 x:Name="FinishedButton"
@@ -335,11 +359,13 @@
                                 Height="48"
                                 Click="OnPeriod"
                                 CornerRadius="100"
-                                Style="{StaticResource Tap}">
+                                Style="{StaticResource Tap}"
+                            >
                                 <TextBlock
                                     x:Name="FinishedText"
                                     FontFamily="{StaticResource MediumFont}"
-                                    FontSize="16" />
+                                    FontSize="16"
+                                />
                             </Button>
                         </Grid>
                     </Border>
@@ -360,29 +386,24 @@
                         Click="OnSheet"
                         CornerRadius="14"
                         Style="{StaticResource Tap}"
-                        Tag="sports">
+                        Tag="sports"
+                    >
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="20" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="16" />
                             </Grid.ColumnDefinitions>
-                            <Ellipse
-                                x:Name="SportIcon"
-                                Width="20"
-                                Height="20" />
+                            <Ellipse x:Name="SportIcon" Width="20" Height="20" />
                             <TextBlock
                                 x:Name="SportText"
                                 Grid.Column="1"
                                 VerticalAlignment="Center"
                                 FontFamily="{StaticResource RegularFont}"
                                 FontSize="16"
-                                Foreground="{ThemeResource TextBrush}" />
-                            <Image
-                                x:Name="SportArrow"
-                                Grid.Column="2"
-                                Width="16"
-                                Height="16" />
+                                Foreground="{ThemeResource TextBrush}"
+                            />
+                            <Image x:Name="SportArrow" Grid.Column="2" Width="16" Height="16" />
                         </Grid>
                     </Button>
                     <Button
@@ -392,11 +413,9 @@
                         Click="OnSheet"
                         CornerRadius="14"
                         Style="{StaticResource Tap}"
-                        Tag="sort">
-                        <Image
-                            x:Name="SortIcon"
-                            Width="23.52"
-                            Height="23.52" />
+                        Tag="sort"
+                    >
+                        <Image x:Name="SortIcon" Width="23.52" Height="23.52" />
                     </Button>
                     <Button
                         Grid.Column="2"
@@ -405,11 +424,9 @@
                         Click="OnSheet"
                         CornerRadius="14"
                         Style="{StaticResource Tap}"
-                        Tag="filter">
-                        <Image
-                            x:Name="FilterIcon"
-                            Width="23.52"
-                            Height="23.52" />
+                        Tag="filter"
+                    >
+                        <Image x:Name="FilterIcon" Width="23.52" Height="23.52" />
                     </Button>
                 </Grid>
 
@@ -418,7 +435,8 @@
                     x:Name="SportSheet"
                     Height="260"
                     Background="{ThemeResource ToolBrush}"
-                    CornerRadius="14">
+                    CornerRadius="14"
+                >
                     <ScrollViewer VerticalScrollBarVisibility="Hidden">
                         <StackPanel x:Name="SportRows" />
                     </ScrollViewer>
@@ -427,7 +445,8 @@
                     x:Name="SortSheet"
                     Padding="14,12,14,12"
                     Background="{ThemeResource ToolBrush}"
-                    CornerRadius="14">
+                    CornerRadius="14"
+                >
                     <StackPanel x:Name="SortRows" />
                 </Border>
                 <TextBlock
@@ -435,91 +454,107 @@
                     FontFamily="{StaticResource RegularFont}"
                     FontSize="14"
                     Foreground="{ThemeResource TextBrush}"
-                    TextWrapping="Wrap" />
+                    TextWrapping="Wrap"
+                />
                 <Border
                     x:Name="FilterSheet"
                     Height="340"
                     Background="{ThemeResource ToolBrush}"
-                    CornerRadius="14">
+                    CornerRadius="14"
+                >
                     <ScrollViewer VerticalScrollBarVisibility="Hidden">
                         <StackPanel Margin="14,12,14,12" Spacing="8">
                             <TextBlock
                                 x:Name="FilterTitle"
                                 FontFamily="{StaticResource BoldFont}"
                                 FontSize="16"
-                                Foreground="{ThemeResource TextBrush}" />
+                                Foreground="{ThemeResource TextBrush}"
+                            />
                             <StackPanel Spacing="4">
                                 <TextBlock
                                     x:Name="MinLabel"
                                     FontFamily="{StaticResource RegularFont}"
                                     FontSize="14"
-                                    Foreground="{ThemeResource TextBrush}" />
+                                    Foreground="{ThemeResource TextBrush}"
+                                />
                                 <TextBox
                                     x:Name="MinBox"
                                     Height="44"
                                     InputScope="Number"
-                                    Style="{StaticResource Field}" />
+                                    Style="{StaticResource Field}"
+                                />
                             </StackPanel>
                             <StackPanel Spacing="4">
                                 <TextBlock
                                     x:Name="MaxLabel"
                                     FontFamily="{StaticResource RegularFont}"
                                     FontSize="14"
-                                    Foreground="{ThemeResource TextBrush}" />
+                                    Foreground="{ThemeResource TextBrush}"
+                                />
                                 <TextBox
                                     x:Name="MaxBox"
                                     Height="44"
                                     InputScope="Number"
-                                    Style="{StaticResource Field}" />
+                                    Style="{StaticResource Field}"
+                                />
                             </StackPanel>
                             <StackPanel Spacing="4">
                                 <TextBlock
                                     x:Name="DistanceLabel"
                                     FontFamily="{StaticResource RegularFont}"
                                     FontSize="14"
-                                    Foreground="{ThemeResource TextBrush}" />
+                                    Foreground="{ThemeResource TextBrush}"
+                                />
                                 <TextBox
                                     x:Name="DistanceBox"
                                     Height="44"
                                     InputScope="Number"
-                                    Style="{StaticResource Field}" />
+                                    Style="{StaticResource Field}"
+                                />
                             </StackPanel>
                             <TextBlock
                                 x:Name="FilterNote"
                                 FontFamily="{StaticResource RegularFont}"
                                 FontSize="14"
                                 Foreground="{ThemeResource TextBrush}"
-                                TextWrapping="Wrap" />
+                                TextWrapping="Wrap"
+                            />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button
                                     Height="36"
                                     Click="OnFilterApply"
-                                    Style="{StaticResource Tap}">
+                                    Style="{StaticResource Tap}"
+                                >
                                     <TextBlock
                                         x:Name="ApplyText"
                                         FontFamily="{StaticResource RegularFont}"
                                         FontSize="17"
-                                        Foreground="{ThemeResource TextBrush}" />
+                                        Foreground="{ThemeResource TextBrush}"
+                                    />
                                 </Button>
                                 <Button
                                     Height="36"
                                     Click="OnFilterReset"
-                                    Style="{StaticResource Tap}">
+                                    Style="{StaticResource Tap}"
+                                >
                                     <TextBlock
                                         x:Name="ResetText"
                                         FontFamily="{StaticResource RegularFont}"
                                         FontSize="17"
-                                        Foreground="{ThemeResource TextBrush}" />
+                                        Foreground="{ThemeResource TextBrush}"
+                                    />
                                 </Button>
                                 <Button
                                     Height="36"
                                     Click="OnFilterCancel"
-                                    Style="{StaticResource Tap}">
+                                    Style="{StaticResource Tap}"
+                                >
                                     <TextBlock
                                         x:Name="CancelText"
                                         FontFamily="{StaticResource RegularFont}"
                                         FontSize="17"
-                                        Foreground="{ThemeResource TextBrush}" />
+                                        Foreground="{ThemeResource TextBrush}"
+                                    />
                                 </Button>
                             </StackPanel>
                         </StackPanel>
@@ -535,15 +570,18 @@
                 ItemContainerStyle="{StaticResource PlainRow}"
                 ItemTemplate="{StaticResource GameTemplate}"
                 ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                SelectionMode="None" />
+                SelectionMode="None"
+            />
             <TextBlock
                 x:Name="EmptyText"
                 Grid.Row="1"
+                IsHitTestVisible="False"
                 FontFamily="{StaticResource RegularFont}"
                 FontSize="16"
                 Foreground="{ThemeResource TextBrush}"
                 TextAlignment="Center"
-                TextWrapping="Wrap" />
+                TextWrapping="Wrap"
+            />
         </Grid>
 
         <!-- HomeChats -->
@@ -559,25 +597,25 @@
                         VerticalAlignment="Center"
                         FontFamily="{StaticResource BoldFont}"
                         FontSize="32"
-                        Foreground="{ThemeResource TextBrush}" />
+                        Foreground="{ThemeResource TextBrush}"
+                    />
                     <Button
                         Width="48"
                         Height="48"
                         HorizontalAlignment="Right"
                         Click="OnNotPart"
-                        Style="{StaticResource Tap}">
+                        Style="{StaticResource Tap}"
+                    >
                         <TextBlock
                             FontFamily="{StaticResource IconFont}"
                             FontSize="24"
                             Foreground="{ThemeResource TextBrush}"
-                            Text="&#xE047;" />
+                            Text="&#xE047;"
+                        />
                     </Button>
                 </Grid>
                 <Border Height="{ui:V H=36}" />
-                <Border
-                    Padding="2"
-                    Background="{ThemeResource SearchBrush}"
-                    CornerRadius="16">
+                <Border Padding="2" Background="{ThemeResource SearchBrush}" CornerRadius="16">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -588,19 +626,22 @@
                             Height="{ui:V H=48}"
                             Padding="16,0,16,0"
                             Style="{StaticResource Field}"
-                            TextChanged="OnSearchChanged" />
+                            TextChanged="OnSearchChanged"
+                        />
                         <Border
                             Grid.Column="1"
                             Height="{ui:V H=48}"
                             Background="{StaticResource SearchButtonBrush}"
-                            CornerRadius="14">
+                            CornerRadius="14"
+                        >
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
                                 FontFamily="{StaticResource IconFont}"
                                 FontSize="24"
                                 Foreground="White"
-                                Text="&#xE567;" />
+                                Text="&#xE567;"
+                            />
                         </Border>
                     </Grid>
                 </Border>
@@ -613,7 +654,8 @@
                 ItemContainerStyle="{StaticResource PlainRow}"
                 ItemTemplate="{StaticResource ChatTemplate}"
                 ScrollViewer.VerticalScrollBarVisibility="Hidden"
-                SelectionMode="None" />
+                SelectionMode="None"
+            />
         </Grid>
 
         <!-- HomeProfile.Overview -->
@@ -628,7 +670,8 @@
                             VerticalAlignment="Center"
                             FontFamily="{StaticResource BoldFont}"
                             FontSize="24"
-                            Foreground="White" />
+                            Foreground="White"
+                        />
                         <Button
                             Width="40"
                             Height="40"
@@ -637,11 +680,9 @@
                             Background="{ThemeResource EditBadgeBrush}"
                             Click="OnNotPart"
                             CornerRadius="7"
-                            Style="{StaticResource Tap}">
-                            <Image
-                                x:Name="EditIcon"
-                                Width="14"
-                                Height="14" />
+                            Style="{StaticResource Tap}"
+                        >
+                            <Image x:Name="EditIcon" Width="14" Height="14" />
                         </Button>
                     </Grid>
                     <StackPanel VerticalAlignment="Center">
@@ -649,17 +690,20 @@
                             x:Name="HelloText"
                             FontFamily="{StaticResource BoldFont}"
                             FontSize="24"
-                            Foreground="{ThemeResource TextBrush}" />
+                            Foreground="{ThemeResource TextBrush}"
+                        />
                         <TextBlock
                             x:Name="NicknameText"
                             FontFamily="{StaticResource MediumFont}"
                             FontSize="12"
-                            Foreground="{ThemeResource TextBrush}" />
+                            Foreground="{ThemeResource TextBrush}"
+                        />
                         <TextBlock
                             x:Name="PhoneText"
                             FontFamily="{StaticResource MediumFont}"
                             FontSize="12"
-                            Foreground="{ThemeResource TextBrush}" />
+                            Foreground="{ThemeResource TextBrush}"
+                        />
                     </StackPanel>
                 </StackPanel>
                 <Border Height="24" />
@@ -667,7 +711,8 @@
                     x:Name="ChooseText"
                     FontFamily="{StaticResource BoldFont}"
                     FontSize="20"
-                    Foreground="{ThemeResource TextBrush}" />
+                    Foreground="{ThemeResource TextBrush}"
+                />
                 <Border Height="{ui:V H=16}" />
                 <StackPanel x:Name="ProfileRows" />
             </StackPanel>
@@ -676,10 +721,7 @@
         <!-- HomeTabBar -->
         <Grid x:Name="TabBar" Grid.Row="1">
             <Image x:Name="BarImage" Stretch="Fill" />
-            <Grid
-                Height="64"
-                Margin="8,17,8,0"
-                VerticalAlignment="Top">
+            <Grid Height="64" Margin="8,17,8,0" VerticalAlignment="Top">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
@@ -687,41 +729,34 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Button
-                    x:Name="Tab0"
-                    Click="OnTab"
-                    Style="{StaticResource Tap}"
-                    Tag="0">
-                    <Image
-                        x:Name="Tab0Icon"
-                        Height="24" />
+                <Button x:Name="Tab0" Click="OnTab" Style="{StaticResource Tap}" Tag="0">
+                    <Image x:Name="Tab0Icon" Height="24" />
                 </Button>
                 <Button
                     x:Name="Tab1"
                     Grid.Column="1"
                     Click="OnTab"
                     Style="{StaticResource Tap}"
-                    Tag="1">
-                    <Image
-                        x:Name="Tab1Icon"
-                        Height="24" />
+                    Tag="1"
+                >
+                    <Image x:Name="Tab1Icon" Height="24" />
                 </Button>
                 <Button
                     x:Name="Tab2"
                     Grid.Column="3"
                     Click="OnTab"
                     Style="{StaticResource Tap}"
-                    Tag="2">
-                    <Image
-                        x:Name="Tab2Icon"
-                        Height="24" />
+                    Tag="2"
+                >
+                    <Image x:Name="Tab2Icon" Height="24" />
                 </Button>
                 <Button
                     x:Name="Tab3"
                     Grid.Column="4"
                     Click="OnTab"
                     Style="{StaticResource Tap}"
-                    Tag="3">
+                    Tag="3"
+                >
                     <Grid Width="28" Height="28">
                         <Ellipse Fill="{ThemeResource TextBrush}" />
                         <TextBlock
@@ -730,7 +765,8 @@
                             FontFamily="{StaticResource BoldFont}"
                             FontSize="10.08"
                             Foreground="White"
-                            Text="D" />
+                            Text="D"
+                        />
                     </Grid>
                 </Button>
             </Grid>
@@ -744,12 +780,14 @@
                 Background="{StaticResource PrimaryBrush}"
                 Click="OnCreate"
                 CornerRadius="28"
-                Style="{StaticResource Tap}">
+                Style="{StaticResource Tap}"
+            >
                 <TextBlock
                     FontFamily="{StaticResource BoldFont}"
                     FontSize="32"
                     Foreground="White"
-                    Text="+" />
+                    Text="+"
+                />
             </Button>
         </Grid>
     </Grid>

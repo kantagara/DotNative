@@ -1,7 +1,8 @@
 <Application
     x:Class="FniSlice.Uno.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
     <Application.Resources>
         <ResourceDictionary>
             <!-- Colours from Samples/FaliNamIgrac/Core/Ui/FniTheme.cs and the screens' own dark/light pairs. -->
@@ -63,11 +64,21 @@
             <SolidColorBrush x:Key="RowLineBrush" Color="#898989" />
             <SolidColorBrush x:Key="TransparentBrush" Color="Transparent" />
 
-            <FontFamily x:Key="RegularFont">ms-appx:///Assets/fonts/MPLUSRounded1c-Regular.ttf#M PLUS Rounded 1c</FontFamily>
-            <FontFamily x:Key="MediumFont">ms-appx:///Assets/fonts/MPLUSRounded1c-Medium.ttf#M PLUS Rounded 1c</FontFamily>
-            <FontFamily x:Key="BoldFont">ms-appx:///Assets/fonts/MPLUSRounded1c-Bold.ttf#M PLUS Rounded 1c</FontFamily>
-            <FontFamily x:Key="ExtraBoldFont">ms-appx:///Assets/fonts/MPLUSRounded1c-ExtraBold.ttf#M PLUS Rounded 1c</FontFamily>
-            <FontFamily x:Key="IconFont">ms-appx:///Assets/fonts/MaterialIcons-Regular.otf#Material Icons</FontFamily>
+            <FontFamily x:Key="RegularFont">
+                ms-appx:///Assets/fonts/MPLUSRounded1c-Regular.ttf#M PLUS Rounded 1c
+            </FontFamily>
+            <FontFamily x:Key="MediumFont">
+                ms-appx:///Assets/fonts/MPLUSRounded1c-Medium.ttf#M PLUS Rounded 1c
+            </FontFamily>
+            <FontFamily x:Key="BoldFont">
+                ms-appx:///Assets/fonts/MPLUSRounded1c-Bold.ttf#M PLUS Rounded 1c
+            </FontFamily>
+            <FontFamily x:Key="ExtraBoldFont">
+                ms-appx:///Assets/fonts/MPLUSRounded1c-ExtraBold.ttf#M PLUS Rounded 1c
+            </FontFamily>
+            <FontFamily x:Key="IconFont">
+                ms-appx:///Assets/fonts/MaterialIcons-Regular.otf#Material Icons
+            </FontFamily>
 
             <!-- A button that is only its content: the real screens draw their own shapes under a clear hit area. -->
             <Style x:Key="Tap" TargetType="Button">
@@ -86,11 +97,13 @@
                             <Border
                                 Padding="{TemplateBinding Padding}"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="{TemplateBinding CornerRadius}">
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                            >
                                 <ContentPresenter
                                     HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                     VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                    Content="{TemplateBinding Content}" />
+                                    Content="{TemplateBinding Content}"
+                                />
                             </Border>
                         </ControlTemplate>
                     </Setter.Value>
@@ -118,14 +131,16 @@
                                     Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"
-                                    CornerRadius="{TemplateBinding CornerRadius}" />
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                />
                                 <TextBlock
                                     x:Name="PlaceholderTextContentPresenter"
                                     Margin="{TemplateBinding Padding}"
                                     VerticalAlignment="Center"
                                     Foreground="{TemplateBinding PlaceholderForeground}"
                                     IsHitTestVisible="False"
-                                    Text="{TemplateBinding PlaceholderText}" />
+                                    Text="{TemplateBinding PlaceholderText}"
+                                />
                                 <ScrollViewer
                                     x:Name="ContentElement"
                                     Margin="{TemplateBinding Padding}"
@@ -135,7 +150,8 @@
                                     IsTabStop="False"
                                     VerticalScrollBarVisibility="Hidden"
                                     VerticalScrollMode="Disabled"
-                                    ZoomMode="Disabled" />
+                                    ZoomMode="Disabled"
+                                />
                             </Grid>
                         </ControlTemplate>
                     </Setter.Value>
@@ -161,14 +177,16 @@
                                     Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"
-                                    CornerRadius="{TemplateBinding CornerRadius}" />
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                />
                                 <TextBlock
                                     x:Name="PlaceholderTextContentPresenter"
                                     Margin="{TemplateBinding Padding}"
                                     VerticalAlignment="Center"
                                     Foreground="{ThemeResource HintBrush}"
                                     IsHitTestVisible="False"
-                                    Text="{TemplateBinding PlaceholderText}" />
+                                    Text="{TemplateBinding PlaceholderText}"
+                                />
                                 <ScrollViewer
                                     x:Name="ContentElement"
                                     Margin="{TemplateBinding Padding}"
@@ -178,7 +196,8 @@
                                     IsTabStop="False"
                                     VerticalScrollBarVisibility="Hidden"
                                     VerticalScrollMode="Disabled"
-                                    ZoomMode="Disabled" />
+                                    ZoomMode="Disabled"
+                                />
                             </Grid>
                         </ControlTemplate>
                     </Setter.Value>
@@ -199,7 +218,8 @@
                                 HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 Background="Transparent"
                                 Content="{TemplateBinding Content}"
-                                ContentTemplate="{TemplateBinding ContentTemplate}" />
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                            />
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>

@@ -60,8 +60,19 @@ public sealed partial class LoginPage : Page
     private void ApplyInsets()
     {
         Safe.Padding = new Thickness(0, App.Top, 0, Math.Max(App.Bottom, App.Keyboard));
-        if (App.Keyboard > 0 && FocusManager.GetFocusedElement(XamlRoot) is UIElement focused)
-            DispatcherQueue.TryEnqueue(() => focused.StartBringIntoView());
+        // With the keyboard up, scroll the form so the fields and the Sign in button all stay in view.
+        if (App.Keyboard > 0)
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                Scroll.UpdateLayout();
+                var offset = SubmitButton
+                    .TransformToVisual(Scroll)
+                    .TransformPoint(new Windows.Foundation.Point(0, SubmitButton.ActualHeight + 16))
+                    .Y;
+                var overflow = offset - Scroll.ViewportHeight;
+                if (overflow > 0)
+                    Scroll.ChangeView(null, Scroll.VerticalOffset + overflow, null, true);
+            });
     }
 
     // LoginMotion.Header over LoginPlayer's two seconds; afterwards only the spinner turns.

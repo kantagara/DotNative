@@ -5,7 +5,8 @@
     xmlns:ui="using:FniSlice.Uno.Services"
     Background="{ThemeResource PageBrush}"
     Loaded="OnLoaded"
-    Unloaded="OnUnloaded">
+    Unloaded="OnUnloaded"
+>
     <Page.Resources>
         <!-- HomeChats: incoming on the left with the sender's avatar, mine on the right. -->
         <DataTemplate x:Key="MessageTemplate">
@@ -16,11 +17,9 @@
                         HorizontalAlignment="Left"
                         Orientation="Horizontal"
                         Spacing="8"
-                        Visibility="{Binding IncomingVisibility}">
-                        <Grid
-                            Width="32"
-                            Height="32"
-                            VerticalAlignment="Center">
+                        Visibility="{Binding IncomingVisibility}"
+                    >
+                        <Grid Width="32" Height="32" VerticalAlignment="Center">
                             <Ellipse Fill="{ThemeResource TextBrush}" />
                             <TextBlock
                                 HorizontalAlignment="Center"
@@ -28,13 +27,15 @@
                                 FontFamily="{StaticResource BoldFont}"
                                 FontSize="11.52"
                                 Foreground="White"
-                                Text="{Binding Initials}" />
+                                Text="{Binding Initials}"
+                            />
                         </Grid>
                         <Border
                             MaxWidth="264"
                             Padding="18,0,24,0"
                             Background="{ThemeResource SurfaceBrush}"
-                            CornerRadius="24">
+                            CornerRadius="24"
+                        >
                             <StackPanel>
                                 <Border Height="{ui:V H=12}" />
                                 <TextBlock
@@ -42,7 +43,8 @@
                                     FontSize="16"
                                     Foreground="{ThemeResource TextBrush}"
                                     Text="{Binding Text}"
-                                    TextWrapping="Wrap" />
+                                    TextWrapping="Wrap"
+                                />
                                 <Border Height="{ui:V H=12}" />
                             </StackPanel>
                         </Border>
@@ -53,7 +55,8 @@
                         HorizontalAlignment="Right"
                         Background="{StaticResource PrimaryBrush}"
                         CornerRadius="24"
-                        Visibility="{Binding MineVisibility}">
+                        Visibility="{Binding MineVisibility}"
+                    >
                         <StackPanel>
                             <Border Height="{ui:V H=12}" />
                             <TextBlock
@@ -61,7 +64,8 @@
                                 FontSize="16"
                                 Foreground="White"
                                 Text="{Binding Text}"
-                                TextWrapping="Wrap" />
+                                TextWrapping="Wrap"
+                            />
                             <Border Height="{ui:V H=12}" />
                         </StackPanel>
                     </Border>
@@ -79,21 +83,15 @@
         </Grid.RowDefinitions>
 
         <StackPanel Height="{ui:V H=56}" Orientation="Horizontal" Spacing="12" x:Name="Header">
-            <Button
-                Width="48"
-                Height="48"
-                Click="OnBack"
-                Style="{StaticResource Tap}">
+            <Button Width="48" Height="48" Click="OnBack" Style="{StaticResource Tap}">
                 <TextBlock
                     FontFamily="{StaticResource IconFont}"
                     FontSize="24"
                     Foreground="{ThemeResource TextBrush}"
-                    Text="&#xE092;" />
+                    Text="&#xE092;"
+                />
             </Button>
-            <Grid
-                x:Name="HeaderAvatar"
-                Width="40"
-                Height="40">
+            <Grid x:Name="HeaderAvatar" Width="40" Height="40">
                 <Ellipse Fill="{ThemeResource TextBrush}" />
                 <TextBlock
                     x:Name="HeaderInitials"
@@ -101,7 +99,8 @@
                     VerticalAlignment="Center"
                     FontFamily="{StaticResource BoldFont}"
                     FontSize="14.4"
-                    Foreground="White" />
+                    Foreground="White"
+                />
             </Grid>
             <TextBlock
                 x:Name="HeaderName"
@@ -109,7 +108,8 @@
                 FontFamily="{StaticResource MediumFont}"
                 FontSize="22"
                 Foreground="{ThemeResource TextBrush}"
-                TextTrimming="CharacterEllipsis" />
+                TextTrimming="CharacterEllipsis"
+            />
         </StackPanel>
         <Button
             x:Name="GroupButton"
@@ -118,12 +118,14 @@
             HorizontalAlignment="Right"
             VerticalAlignment="Center"
             Click="OnGroup"
-            Style="{StaticResource Tap}">
+            Style="{StaticResource Tap}"
+        >
             <TextBlock
                 FontFamily="{StaticResource IconFont}"
                 FontSize="24"
                 Foreground="{ThemeResource TextBrush}"
-                Text="&#xF00D;" />
+                Text="&#xF00D;"
+            />
         </Button>
 
         <ListView
@@ -133,13 +135,15 @@
             ItemContainerStyle="{StaticResource PlainRow}"
             ItemTemplate="{StaticResource MessageTemplate}"
             ScrollViewer.VerticalScrollBarVisibility="Hidden"
-            SelectionMode="None" />
+            SelectionMode="None"
+        />
 
         <Border
             Grid.Row="2"
             Padding="12,0,12,0"
             Background="{ThemeResource ToolBrush}"
-            CornerRadius="24">
+            CornerRadius="24"
+        >
             <StackPanel>
                 <Border Height="{ui:V H=8}" />
                 <Grid ColumnSpacing="8">
@@ -155,7 +159,8 @@
                         CornerRadius="16"
                         Style="{StaticResource Field}"
                         TextChanged="OnTextChanged"
-                        TextWrapping="Wrap" />
+                        TextWrapping="Wrap"
+                    />
                     <Button
                         x:Name="SendButton"
                         Grid.Column="1"
@@ -163,12 +168,14 @@
                         Click="OnSend"
                         IsEnabled="False"
                         Opacity="0.4"
-                        Style="{StaticResource Tap}">
+                        Style="{StaticResource Tap}"
+                    >
                         <TextBlock
                             FontFamily="{StaticResource IconFont}"
                             FontSize="24"
                             Foreground="{ThemeResource TextBrush}"
-                            Text="&#xE571;" />
+                            Text="&#xE571;"
+                        />
                     </Button>
                 </Grid>
                 <Border Height="{ui:V H=8}" />

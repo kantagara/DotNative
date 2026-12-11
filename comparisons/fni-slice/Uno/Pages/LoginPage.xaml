@@ -5,7 +5,8 @@
     xmlns:ui="using:FniSlice.Uno.Services"
     Background="{ThemeResource PageBrush}"
     Loaded="OnLoaded"
-    Unloaded="OnUnloaded">
+    Unloaded="OnUnloaded"
+>
     <Grid x:Name="Safe">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -18,23 +19,55 @@
             Height="{ui:Px P=56}"
             HorizontalAlignment="Left"
             Click="OnBack"
-            Style="{StaticResource Tap}">
+            Style="{StaticResource Tap}"
+        >
             <TextBlock
                 x:Name="BackIcon"
                 FontFamily="{StaticResource IconFont}"
                 FontSize="{ui:Px P=24}"
-                Foreground="{ThemeResource TextBrush}" />
+                Foreground="{ThemeResource TextBrush}"
+            />
         </Button>
 
         <ScrollViewer x:Name="Scroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden">
             <StackPanel Margin="16,0,16,0">
                 <!-- LoginMotion.Header -->
                 <Grid x:Name="Header" Height="{ui:V H=122}">
-                    <Image x:Name="Circle4" Width="53" Height="{ui:V H=53}" RenderTransformOrigin="0.5,0.5" Source="ms-appx:///Assets/images/landing_circle_4.png" />
-                    <Image x:Name="Circle2" Width="53" Height="{ui:V H=53}" RenderTransformOrigin="0.5,0.5" Source="ms-appx:///Assets/images/landing_circle_2.png" />
-                    <Image x:Name="Circle1" Width="106" Height="{ui:V H=106}" RenderTransformOrigin="0.5,0.5" Source="ms-appx:///Assets/images/landing_circle_1.png" />
-                    <Image x:Name="Circle5" Width="106" Height="{ui:V H=106}" RenderTransformOrigin="0.5,0.5" Source="ms-appx:///Assets/images/landing_circle_5.png" />
-                    <Image x:Name="Logo" Width="122" Height="{ui:V H=122}" RenderTransformOrigin="0.5,0.5" Source="ms-appx:///Assets/images/logo.png" />
+                    <Image
+                        x:Name="Circle4"
+                        Width="53"
+                        Height="{ui:V H=53}"
+                        RenderTransformOrigin="0.5,0.5"
+                        Source="ms-appx:///Assets/images/landing_circle_4.png"
+                    />
+                    <Image
+                        x:Name="Circle2"
+                        Width="53"
+                        Height="{ui:V H=53}"
+                        RenderTransformOrigin="0.5,0.5"
+                        Source="ms-appx:///Assets/images/landing_circle_2.png"
+                    />
+                    <Image
+                        x:Name="Circle1"
+                        Width="106"
+                        Height="{ui:V H=106}"
+                        RenderTransformOrigin="0.5,0.5"
+                        Source="ms-appx:///Assets/images/landing_circle_1.png"
+                    />
+                    <Image
+                        x:Name="Circle5"
+                        Width="106"
+                        Height="{ui:V H=106}"
+                        RenderTransformOrigin="0.5,0.5"
+                        Source="ms-appx:///Assets/images/landing_circle_5.png"
+                    />
+                    <Image
+                        x:Name="Logo"
+                        Width="122"
+                        Height="{ui:V H=122}"
+                        RenderTransformOrigin="0.5,0.5"
+                        Source="ms-appx:///Assets/images/logo.png"
+                    />
                 </Grid>
                 <Border Height="{ui:V H=24}" />
                 <TextBlock
@@ -42,7 +75,8 @@
                     FontFamily="{StaticResource BoldFont}"
                     FontSize="32"
                     Foreground="{ThemeResource TextBrush}"
-                    TextAlignment="Center" />
+                    TextAlignment="Center"
+                />
                 <Border Height="{ui:V H=8}" />
                 <TextBlock
                     x:Name="BodyText"
@@ -50,7 +84,8 @@
                     FontSize="14"
                     Foreground="#808080"
                     TextAlignment="Center"
-                    TextWrapping="Wrap" />
+                    TextWrapping="Wrap"
+                />
                 <Border Height="{ui:V H=24}" />
 
                 <TextBox
@@ -67,13 +102,15 @@
                     KeyDown="OnEmailKeyDown"
                     LostFocus="OnFocusChanged"
                     Style="{StaticResource Field}"
-                    TextChanged="OnEmailChanged" />
+                    TextChanged="OnEmailChanged"
+                />
                 <TextBlock
                     x:Name="EmailError"
                     FontFamily="{StaticResource RegularFont}"
                     FontSize="12"
                     Foreground="{StaticResource WarningBrush}"
-                    Visibility="Collapsed" />
+                    Visibility="Collapsed"
+                />
                 <Border Height="{ui:V H=32}" />
 
                 <Grid Height="{ui:V H=56}">
@@ -87,18 +124,21 @@
                         KeyDown="OnPasswordKeyDown"
                         LostFocus="OnFocusChanged"
                         PasswordChanged="OnPasswordChanged"
-                        Style="{StaticResource PasswordField}" />
+                        Style="{StaticResource PasswordField}"
+                    />
                     <Button
                         Width="48"
                         HorizontalAlignment="Right"
                         Click="OnTogglePassword"
-                        Style="{StaticResource Tap}">
+                        Style="{StaticResource Tap}"
+                    >
                         <TextBlock
                             x:Name="EyeIcon"
                             FontFamily="{StaticResource IconFont}"
                             FontSize="24"
                             Foreground="{ThemeResource TextBrush}"
-                            Text="&#xE6BE;" />
+                            Text="&#xE6BE;"
+                        />
                     </Button>
                 </Grid>
                 <Border Height="{ui:V H=16}" />
@@ -107,12 +147,14 @@
                     Height="{ui:Px P=48}"
                     HorizontalAlignment="Center"
                     Click="OnForgot"
-                    Style="{StaticResource Tap}">
+                    Style="{StaticResource Tap}"
+                >
                     <TextBlock
                         x:Name="ForgotText"
                         FontFamily="{StaticResource RegularFont}"
                         FontSize="16"
-                        Foreground="{StaticResource PrimaryBrush}" />
+                        Foreground="{StaticResource PrimaryBrush}"
+                    />
                 </Button>
                 <Border Height="{ui:V H=16}" />
 
@@ -123,19 +165,22 @@
                     Click="OnSubmit"
                     CornerRadius="16"
                     IsEnabled="False"
-                    Style="{StaticResource Tap}">
+                    Style="{StaticResource Tap}"
+                >
                     <StackPanel Orientation="Horizontal" Spacing="20">
                         <TextBlock
                             x:Name="SubmitText"
                             VerticalAlignment="Center"
                             FontFamily="{StaticResource MediumFont}"
                             FontSize="14"
-                            Foreground="White" />
+                            Foreground="White"
+                        />
                         <Image
                             x:Name="SubmitArrow"
                             Width="24"
                             Height="{ui:V H=24}"
-                            Stretch="Fill" />
+                            Stretch="Fill"
+                        />
                         <!-- FniChrome.Busy: a ring with one quarter open, turning. -->
                         <Ellipse
                             x:Name="Busy"
@@ -145,7 +190,8 @@
                             Stroke="White"
                             StrokeDashArray="20.3,100"
                             StrokeThickness="2.5"
-                            Visibility="Collapsed">
+                            Visibility="Collapsed"
+                        >
                             <Ellipse.RenderTransform>
                                 <RotateTransform x:Name="BusyTurn" />
                             </Ellipse.RenderTransform>
@@ -158,7 +204,8 @@
                     FontFamily="{StaticResource MediumFont}"
                     FontSize="16"
                     Foreground="{ThemeResource TextBrush}"
-                    TextAlignment="Center" />
+                    TextAlignment="Center"
+                />
                 <Border Height="{ui:V H=16}" />
 
                 <!-- FniChrome.SocialButtons -->
@@ -170,12 +217,14 @@
                             Background="{ThemeResource SurfaceBrush}"
                             Click="OnSocial"
                             CornerRadius="16"
-                            Style="{StaticResource Tap}">
+                            Style="{StaticResource Tap}"
+                        >
                             <Image
                                 Width="24"
                                 Height="{ui:V H=24}"
                                 Source="ms-appx:///Assets/icons/google.png"
-                                Stretch="Fill" />
+                                Stretch="Fill"
+                            />
                         </Button>
                     </Border>
                     <Border x:Name="AppleBox">
@@ -185,12 +234,14 @@
                             Background="{ThemeResource SurfaceBrush}"
                             Click="OnSocial"
                             CornerRadius="16"
-                            Style="{StaticResource Tap}">
+                            Style="{StaticResource Tap}"
+                        >
                             <Image
                                 x:Name="AppleIcon"
                                 Width="24"
                                 Height="{ui:V H=20}"
-                                Stretch="Fill" />
+                                Stretch="Fill"
+                            />
                         </Button>
                     </Border>
                 </StackPanel>

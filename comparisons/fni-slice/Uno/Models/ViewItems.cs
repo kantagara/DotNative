@@ -52,7 +52,7 @@ public static class L
 }
 
 /// <summary>One game card. A sign-up changes the missing count, so it raises PropertyChanged.</summary>
-public sealed class GameItem(Game game) : INotifyPropertyChanged
+public sealed class GameItem(Game game, bool mine = false) : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -65,7 +65,6 @@ public sealed class GameItem(Game game) : INotifyPropertyChanged
     {
         SliceStore.SignUp(Game);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PlayersText)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(JoinText)));
     }
 
     public string Weekday => Game.StartsAt.ToString("dddd", L.Culture).ToUpper(L.Culture);
@@ -78,7 +77,7 @@ public sealed class GameItem(Game game) : INotifyPropertyChanged
     public string TerrainText => L.TerrainVenue(Game);
     public string TotalPriceText => $"{SliceData.TotalPrice(Game):0.##} RSD";
     public string PerPlayerText => $"{Game.Price} RSD";
-    public string JoinText => L.Get(SignedUp ? "details" : "signInAppointment");
+    public string JoinText => L.Get(mine ? "details" : "signInAppointment");
 
     public ImageSource SportIcon => L.Image("sports/" + Fixtures.SportOf(Game).Icon);
     public ImageSource Thumbnail => L.Image(SliceData.Thumbnail(Game));

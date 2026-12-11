@@ -210,7 +210,7 @@ public sealed partial class HomePage : Page
                 )
             : finished ? []
             : SliceStore.MyGames(sport);
-        GamesList.ItemsSource = games.Select(game => new GameItem(game)).ToList();
+        GamesList.ItemsSource = games.Select(game => new GameItem(game, tab == 1)).ToList();
         EmptyText.Text =
             games.Count > 0
                 ? ""
@@ -399,8 +399,7 @@ public sealed partial class HomePage : Page
     private void OnOpenGame(object sender, RoutedEventArgs e) =>
         App.RootFrame.Navigate(typeof(GameDetailsPage), ((FrameworkElement)sender).DataContext);
 
-    private void OnCreate(object sender, RoutedEventArgs e) =>
-        App.NotInDemo();
+    private void OnCreate(object sender, RoutedEventArgs e) => App.NotInDemo();
 
     private void OnNotPart(object sender, RoutedEventArgs e) => App.NotInDemo();
 

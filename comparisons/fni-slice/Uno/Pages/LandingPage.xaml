@@ -6,7 +6,8 @@
     xmlns:ui="using:FniSlice.Uno.Services"
     Background="{ThemeResource PageBrush}"
     Loaded="OnLoaded"
-    Unloaded="OnUnloaded">
+    Unloaded="OnUnloaded"
+>
     <Grid>
         <Grid x:Name="Safe">
             <ScrollViewer VerticalScrollBarVisibility="Hidden">
@@ -17,19 +18,22 @@
                             Width="200"
                             Height="{ui:V H=200}"
                             Source="ms-appx:///Assets/splash.png"
-                            Stretch="Uniform" />
+                            Stretch="Uniform"
+                        />
                         <Ellipse
                             Width="254"
                             Height="{ui:V H=254}"
                             Stroke="#663C5EF5"
                             StrokeDashArray="10,10"
-                            StrokeThickness="1" />
+                            StrokeThickness="1"
+                        />
                         <Ellipse
                             Width="382"
                             Height="{ui:V H=382}"
                             Stroke="#663C5EF5"
                             StrokeDashArray="10,10"
-                            StrokeThickness="1" />
+                            StrokeThickness="1"
+                        />
                     </Grid>
 
                     <StackPanel Margin="16,0,16,0">
@@ -40,7 +44,8 @@
                             FontSize="32"
                             Foreground="{ThemeResource TextBrush}"
                             TextAlignment="Center"
-                            TextWrapping="Wrap" />
+                            TextWrapping="Wrap"
+                        />
                         <Border Height="{ui:V H=8}" />
                         <TextBlock
                             x:Name="BodyText"
@@ -48,26 +53,30 @@
                             FontSize="14"
                             Foreground="{ThemeResource MutedBrush}"
                             TextAlignment="Center"
-                            TextWrapping="Wrap" />
+                            TextWrapping="Wrap"
+                        />
                         <Border Height="{ui:V H=32}" />
                         <Button
                             Height="{ui:V H=56}"
                             Background="{StaticResource PrimaryBrush}"
                             Click="OnSignIn"
                             CornerRadius="16"
-                            Style="{StaticResource Tap}">
+                            Style="{StaticResource Tap}"
+                        >
                             <StackPanel Orientation="Horizontal" Spacing="20">
                                 <TextBlock
                                     x:Name="SignInText"
                                     VerticalAlignment="Center"
                                     FontFamily="{StaticResource ExtraBoldFont}"
                                     FontSize="16"
-                                    Foreground="White" />
+                                    Foreground="White"
+                                />
                                 <Image
                                     x:Name="SignInArrow"
                                     Width="24"
                                     Height="{ui:V H=24}"
-                                    Stretch="Fill" />
+                                    Stretch="Fill"
+                                />
                             </StackPanel>
                         </Button>
                         <Border Height="{ui:V H=24}" />
@@ -78,13 +87,15 @@
                                 VerticalAlignment="Center"
                                 FontFamily="{StaticResource RegularFont}"
                                 FontSize="16"
-                                Foreground="{ThemeResource MutedBrush}" />
+                                Foreground="{ThemeResource MutedBrush}"
+                            />
                             <Button Click="OnRegister" Style="{StaticResource Tap}">
                                 <TextBlock
                                     x:Name="RegisterText"
                                     FontFamily="{StaticResource ExtraBoldFont}"
                                     FontSize="16"
-                                    Foreground="{StaticResource PrimaryBrush}" />
+                                    Foreground="{StaticResource PrimaryBrush}"
+                                />
                             </Button>
                         </StackPanel>
                         <Border Height="{ui:V H=24}" />
@@ -98,7 +109,8 @@
                 x:Name="LangCard"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Applied="OnLanguageApplied" />
+                Applied="OnLanguageApplied"
+            />
         </Grid>
     </Grid>
 </Page>

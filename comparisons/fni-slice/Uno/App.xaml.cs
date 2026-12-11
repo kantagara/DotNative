@@ -47,6 +47,7 @@ public sealed partial class App : Application
     public App()
     {
         InitializeComponent();
+        UnhandledException += (_, e) => Console.WriteLine("FNI_UNHANDLED " + e.Exception);
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -66,6 +67,7 @@ public sealed partial class App : Application
             Window.Current
             ?? throw new InvalidOperationException("Uno did not create the main window.");
         RootFrame = new Frame();
+        RootFrame.NavigationFailed += (_, e) => Console.WriteLine("FNI_NAVFAIL " + e.Exception);
         host = new Grid
         {
             HorizontalAlignment = HorizontalAlignment.Left,
