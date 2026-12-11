@@ -1781,7 +1781,17 @@ pub extern "system" fn Java_com_dotnative_runtime_NativeHost_locale(
     tags: jni::objects::JString,
     direction: jint,
 ) -> jint {
-    if !on_main_thread("locale") {
+    // NativeHost.startWhenReady calls syncLocale() before start(), when MAIN_THREAD is
+    // not recorded yet and the first report must still be stored. Only reject a call
+    // from a thread other than the recorded main thread.
+    if MAIN_THREAD
+        .get()
+        .is_some_and(|main| *main != std::thread::current().id())
+    {
+        log(
+            LOG_ERROR,
+            "NativeHost.locale called off the main thread; report dropped",
+        );
         return -1;
     }
     let tags: String = match env.get_string(&tags) {
