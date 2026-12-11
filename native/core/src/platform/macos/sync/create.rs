@@ -1,5 +1,6 @@
 use super::*;
 
+// The `extra` unwraps below follow the node kind: a TextField without a text view holds an NSTextField.
 impl Registry {
     /// Makes sure node `id` has an entry, swapping its text editor or hosted
     /// platform view when the node needs a different one. Returns false when a

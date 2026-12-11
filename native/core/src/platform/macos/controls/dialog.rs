@@ -29,6 +29,7 @@ pub(in crate::platform::macos) fn perform(actions: Vec<Action>, host: &NSView) {
                     continue;
                 };
                 let handler = RcBlock::new(move |result: *mut AnyObject, error: *mut NSError| {
+                    // SAFETY: WebKit passes null or a valid NSError that lives for the duration of the callback.
                     if let Some(error) = unsafe { error.as_ref() } {
                         nc::emit_script(
                             id,
@@ -38,6 +39,7 @@ pub(in crate::platform::macos) fn perform(actions: Vec<Action>, host: &NSView) {
                         );
                         return;
                     }
+                    // SAFETY: as above, `result` is null or a valid object for the duration of the callback.
                     let json = unsafe { result.as_ref() }
                         .and_then(|value| value.downcast_ref::<NSString>())
                         .map(|s| s.to_string())

@@ -9,26 +9,37 @@ impl Registry {
     pub(super) fn attach_row_cells(&mut self, engine: &Engine) -> Result<RowHosts> {
         let mut row_hosts = HashMap::new();
         for (_, list) in engine.nodes().filter(|(_, n)| n.virtual_list) {
-            let document = list.children[0];
-            let rows = &engine.node(document).unwrap().children;
+            let document = *list
+                .children
+                .first()
+                .ok_or(Error::Tree("virtual list without a document"))?;
+            let rows = &engine
+                .node(document)
+                .ok_or(Error::Tree("virtual list document missing"))?
+                .children;
             let views: Vec<_> = rows
                 .iter()
-                .map(|id| (*id, self.entries[id].view.clone()))
-                .collect();
-            let entry = self.entries.get_mut(&document).unwrap();
-            entry
-                .cells
-                .sync(
-                    rows,
-                    || Ok(FlippedView::make(self.mtm)),
-                    |cell| {
-                        for child in cell.subviews() {
-                            child.removeFromSuperview();
-                        }
-                        cell.removeFromSuperview();
-                    },
-                )
-                .expect("AppKit cell creation is infallible");
+                .map(|id| {
+                    self.entries
+                        .get(id)
+                        .map(|entry| (*id, entry.view.clone()))
+                        .ok_or(Error::Tree("virtual list row without a view"))
+                })
+                .collect::<Result<_>>()?;
+            let entry = self
+                .entries
+                .get_mut(&document)
+                .ok_or(Error::Tree("virtual list document without a view"))?;
+            entry.cells.sync(
+                rows,
+                || Ok(FlippedView::make(self.mtm)),
+                |cell| {
+                    for child in cell.subviews() {
+                        child.removeFromSuperview();
+                    }
+                    cell.removeFromSuperview();
+                },
+            )?;
             for (id, view) in views {
                 let cell = entry.cells.get(id);
                 if unsafe { cell.superview() }.as_deref() != Some(&entry.view) {
@@ -37,7 +48,7 @@ impl Registry {
                 if unsafe { view.superview() }.as_deref() != Some(cell) {
                     cell.addSubview(&view);
                 }
-                let f = engine.frame(id).expect("preflighted row frame");
+                let f = engine.frame(id)?;
                 cell.setFrame(CGRect::new(
                     CGPoint::new(f.x as f64, f.y as f64),
                     CGSize::new(f.width as f64, f.height as f64),
@@ -141,7 +152,8 @@ impl Registry {
                     .document
                     .as_deref()
                     .unwrap_or(&self.entries[&id].view);
-                // AppKit invokes the comparator synchronously; the map and retained views live through this call.
+                // SAFETY: AppKit invokes the comparator synchronously; the map and retained views live through this call,
+                // and the context pointer is the `HashMap<usize, usize>` that `compare_paint_order` casts it back to.
                 unsafe {
                     parent.sortSubviewsUsingFunction_context(
                         compare_paint_order,
@@ -165,6 +177,7 @@ unsafe extern "C-unwind" fn compare_paint_order(
     b: std::ptr::NonNull<NSView>,
     context: *mut std::ffi::c_void,
 ) -> objc2_foundation::NSComparisonResult {
+    // SAFETY: `order_children` passes a pointer to a live `HashMap<usize, usize>` as the context.
     let order = unsafe { &*context.cast::<HashMap<usize, usize>>() };
     match order
         .get(&(a.as_ptr() as usize))

@@ -1,5 +1,6 @@
 use super::*;
 
+// The `downcast_ref(..).unwrap()` calls follow the node kind that built `extra` in `Entry::new`.
 impl Registry {
     /// Applies the node's direction, appearance and control state to its views.
     pub(super) fn configure_entry(&self, id: u32, n: &Node) {

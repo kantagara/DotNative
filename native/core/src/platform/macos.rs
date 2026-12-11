@@ -1,5 +1,8 @@
 //! AppKit renderer. Flipped wrapper views give Taffy top-left logical coordinates.
 //! Each leaf contains a real AppKit control; padding belongs to its wrapper.
+//!
+//! All AppKit calls below require the main thread, proven by `MainThreadMarker`; `unsafe`
+//! blocks that are plain objc2 binding calls carry no further invariant, the others say why.
 mod button;
 mod controls;
 mod gestures;
@@ -74,6 +77,7 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
     let Some(mtm) = MainThreadMarker::new() else {
         return -1;
     };
+    // SAFETY: the caller guarantees `host` is a live NSView (see `# Safety`); `retain` returns None for null.
     let Some(host) = (unsafe { Retained::retain(host) }) else {
         return -1;
     };

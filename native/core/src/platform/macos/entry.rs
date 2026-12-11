@@ -55,6 +55,7 @@ impl Entry {
         let document = if let Some(sidebar) = &sidebar {
             Some(sidebar.content.clone())
         } else if kind == Kind::ScrollView {
+            // Invariant: the `extra` view of a ScrollView node is the NativeScroll built above.
             let doc = FlippedView::make(mtm);
             let scroll = extra
                 .as_ref()

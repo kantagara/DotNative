@@ -1,5 +1,8 @@
 use super::*;
 
+// Every `engine.node(id).unwrap()` and `self.entries[&id]` below is on an id taken from `engine.nodes()`
+// (or the frames of those nodes), and `create_entry` gave each of them an entry, so they cannot fail.
+// The `downcast_ref(..).unwrap()` calls follow the node kind that built the view in `Entry::new`.
 impl Registry {
     /// Positions every view from the layout frames and returns the ids whose
     /// geometry changed.

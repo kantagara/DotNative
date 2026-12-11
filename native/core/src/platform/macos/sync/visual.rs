@@ -1,5 +1,7 @@
 use super::*;
 
+// `self.entries[&id]` and `get_mut(&id).unwrap()` use ids from `engine.nodes()`, each of which has an entry
+// after `create_entry`; the `FlippedView` downcast holds because `Entry::new` always builds a `FlippedView`.
 impl Registry {
     /// Enabled state, visibility and alpha of the views whose node changed.
     pub(super) fn sync_enabled_and_visibility(&self, engine: &Engine, moved: &HashSet<u32>) {

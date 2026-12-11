@@ -34,6 +34,8 @@ pub(super) fn apply_gradient(parent: &objc2_quartz_core::CALayer, node: &Node) {
     let colors: Vec<_> = g.stops.iter().map(|(_, c)| color(*c).CGColor()).collect();
     let objects: Vec<&objc2::runtime::AnyObject> = colors
         .iter()
+        // SAFETY: CGColor is a toll-free bridged Core Foundation object, so the reference is also a valid
+        // Objective-C object; `colors` outlives `objects`.
         .map(|c| unsafe { &*((&**c as *const _) as *const objc2::runtime::AnyObject) })
         .collect();
     let locations: Vec<_> = g
