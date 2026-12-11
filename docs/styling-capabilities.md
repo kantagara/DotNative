@@ -339,6 +339,10 @@ using Stream config = AppAssets.Open(typeof(Program).Assembly, "app/config.json"
 NDK `AAssetManager` on Android (mapped when stored, inflated once when compressed; the
 stream is a native-memory view, so dispose it) and the assembly's embedded resource
 elsewhere. `FontSource.FromResource` uses the same lookup and reads the face in place.
+Fonts are the one cost: Gradle deflates them (about half the size), and the first read
+inflates each face once (about 50 ms per 3.5 MB face, measured on the Android emulator). An app that prefers the faster start over the smaller APK stores them by adding
+`android.aaptOptions.noCompress 'ttf', 'otf'` to its `Platform/Android/app/build.gradle`;
+the download size is the same either way because stores compress the APK in transit.
 `StringCatalog.FromEmbeddedResources` and direct `GetManifestResourceStream` calls keep
 reading embedded resources: do not mark those items `DotNativeAsset`.
 
