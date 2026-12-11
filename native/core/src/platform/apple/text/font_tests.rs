@@ -64,6 +64,14 @@ fn asset_family_and_variation_change_native_glyph_metrics() {
         super::styled_font(&node).fontName().to_string(),
         bold.fontName().to_string()
     );
+    // Italic on a custom face without an italic variant keeps the upright face:
+    // AppKit returns nil for the descriptor, which must not panic.
+    node.typography.italic = true;
+    assert_eq!(
+        super::styled_font(&node).fontName().to_string(),
+        "DotNativeTest-Bold"
+    );
+    node.typography.italic = false;
     node.font_asset = regular_asset;
     assert_eq!(
         super::styled_font(&node).fontName().to_string(),
