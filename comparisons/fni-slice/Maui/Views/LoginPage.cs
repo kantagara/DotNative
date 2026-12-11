@@ -181,6 +181,12 @@ public sealed class LoginPage : ContentPage
                     () => _ = scroll.ScrollToAsync(0, scroll.ContentSize.Height, true)
                 );
         }
+        // The keyboard can come up after the field already has focus: the scroll view shrinks then.
+        scroll.SizeChanged += (_, _) =>
+        {
+            if (_email.IsFocused || _password.IsFocused)
+                Reveal();
+        };
         _email.Focused += (_, _) => Reveal();
         _password.Focused += (_, _) => Reveal();
         Ui.Root(this, Theme.Background, page);
