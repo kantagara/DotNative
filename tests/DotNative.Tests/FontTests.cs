@@ -50,8 +50,35 @@ internal static class FontTests
         using var resource = assembly.GetManifestResourceStream("DotNativeTest.ttc")!;
         var expected = new byte[resource.Length];
         resource.ReadExactly(expected);
+        // A resource font is declared without being read: only mounting a node that uses
+        // it, or asking for its bytes, loads it.
         var embedded = FontSource.FromResource(assembly, "Test", "DotNativeTest.ttc");
+        var unused = FontSource.FromResource(assembly, "Unused", "DotNativeTest.otc");
+        Check(!embedded.IsLoaded && !unused.IsLoaded);
+        Check(embedded.CacheKey != unused.CacheKey && !embedded.IsLoaded);
+        Check(embedded.CacheKey == embedded.CacheKey);
+        var lazyState = new State<Text>(new Text("lazy").FontSource(embedded));
+        var lazyNative = new NativeModel();
+        using (
+            var lazyHost = new RenderHost(
+                new Factory(() => lazyState.Value),
+                new Dispatcher(),
+                lazyNative
+            )
+        )
+        {
+            Check(!embedded.IsLoaded);
+            lazyHost.RenderNow();
+        }
+        Check(embedded.IsLoaded && !unused.IsLoaded && lazyNative.Fonts.Count == 1);
         Check(embedded.Data.SequenceEqual(expected));
+        // A missing resource is still reported when declared, without reading anything.
+        try
+        {
+            FontSource.FromResource(assembly, "Test", "missing/font.ttf");
+            Check(false);
+        }
+        catch (FileNotFoundException) { }
         Check(
             ReferenceEquals(
                 embedded,
@@ -68,7 +95,10 @@ internal static class FontTests
             Check(false);
         }
         catch (FileNotFoundException) { }
-        Check(embedded.CacheKey == FontSource.FromBytes("test", expected).CacheKey);
+        Check(
+            FontSource.FromBytes("test", expected).CacheKey
+                == FontSource.FromBytes("TEST", expected).CacheKey
+        );
         Check(embedded.CacheKey != font.CacheKey);
         // A length-misreporting or forward-only stream still yields the whole font.
         var forward = FontSource

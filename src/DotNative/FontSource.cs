@@ -16,8 +16,11 @@ public sealed class FontSource
     public string Family { get; }
 
     /// <summary>
-    /// Loads and caches a font named like an embedded resource; <see cref="AppAssets"/>
-    /// serves it from the APK on Android. Native registration is owned by the render session.
+    /// Declares and caches a font named like an application asset (an embedded resource;
+    /// <see cref="AppAssets"/> serves it from the APK on Android). Only the name is checked
+    /// here: the bytes are read, and on Android inflated, the first time a node that uses the
+    /// font is mounted, so a theme can declare every face while the first screen pays only for
+    /// the ones it draws. Native registration is owned by the render session.
     /// </summary>
     public static FontSource FromResource(Assembly assembly, string family, string resourceName)
     {
@@ -30,22 +33,10 @@ public sealed class FontSource
                 (family, resourceName),
                 key => new Lazy<FontSource>(() =>
                 {
-                    var stream =
-                        AppAssets.TryOpen(assembly, key.Resource)
-                        ?? throw new FileNotFoundException(
-                            $"Missing embedded font: {key.Resource}"
-                        );
-                    // The runtime serves embedded resources (and Android the APK asset)
-                    // straight from native memory. Reading the font in place keeps
-                    // megabytes per face out of the managed heap; the stream is
-                    // retained, never disposed.
-                    if (
-                        stream is UnmanagedMemoryStream { CanSeek: true, Position: 0 } mapped
-                        && mapped.Length <= MaximumBytes
-                    )
-                        return new(Validated(key.Family, (int)mapped.Length), mapped);
-                    using (stream)
-                        return Own(key.Family, ReadResource(stream, nameof(resourceName)));
+                    new TypographyStyle(FontFamily: key.Family).Validate();
+                    if (!AppAssets.Exists(assembly, key.Resource))
+                        throw new FileNotFoundException($"Missing embedded font: {key.Resource}");
+                    return new FontSource(key.Family, assembly, key.Resource);
                 })
             )
             .Value;
@@ -54,17 +45,33 @@ public sealed class FontSource
     /// <summary>Returns a copy for native plugin APIs that accept encoded font data.</summary>
     public byte[] ToArray() => Data.ToArray();
 
-    // Either an owned copy, or an embedded resource read in place (see FromResource).
+    /// <summary>True once the font bytes are in memory (always, except for a resource font not yet used).</summary>
+    internal bool IsLoaded => ready;
+
+    /// <summary>Reads a deferred resource font now; a no-op for any other source.</summary>
+    internal void Load()
+    {
+        if (!ready)
+            ReadResourceFont();
+    }
+
+    // Either an owned copy, or an embedded resource read in place (see ReadResourceFont).
     // The retained stream keeps the resource's assembly, and so the memory, alive.
-    private readonly byte[]? owned;
-    private readonly UnmanagedMemoryStream? mapped;
-    private readonly unsafe byte* mappedBytes;
-    private readonly int mappedLength;
+    // A resource font has neither until first use; `ready` publishes them.
+    private byte[]? owned;
+    private UnmanagedMemoryStream? mapped;
+    private unsafe byte* mappedBytes;
+    private int mappedLength;
+    private volatile bool ready;
+    private readonly Assembly? resourceAssembly;
+    private readonly string? resourceName;
 
     internal unsafe ReadOnlySpan<byte> Data
     {
         get
         {
+            if (!ready)
+                ReadResourceFont();
             if (owned is not null)
                 return owned;
             var bytes = new ReadOnlySpan<byte>(mappedBytes, mappedLength);
@@ -74,9 +81,15 @@ public sealed class FontSource
     }
 
     // Content identity for registration reuse. Hashed on first use: a theme may
-    // declare faces that no mounted node references.
+    // declare faces that no mounted node references. A resource font is identified by
+    // its resource, which spares reading it just to hash it.
     internal (string Family, string Hash) CacheKey =>
-        (cacheFamily, hash ??= Convert.ToHexString(SHA256.HashData(Data)));
+        (
+            cacheFamily,
+            hash ??= resourceAssembly is not null
+                ? $"resource:{resourceAssembly.FullName}/{resourceName}"
+                : Convert.ToHexString(SHA256.HashData(Data))
+        );
 
     private readonly string cacheFamily;
     private string? hash;
@@ -88,15 +101,47 @@ public sealed class FontSource
         Family = family;
         owned = data;
         cacheFamily = family.ToUpperInvariant();
+        ready = true;
     }
 
-    private unsafe FontSource(string family, UnmanagedMemoryStream resource)
+    private FontSource(string family, Assembly assembly, string resource)
     {
         Family = family;
-        mapped = resource;
-        mappedBytes = resource.PositionPointer;
-        mappedLength = checked((int)resource.Length);
+        resourceAssembly = assembly;
+        resourceName = resource;
         cacheFamily = family.ToUpperInvariant();
+    }
+
+    private unsafe void ReadResourceFont()
+    {
+        lock (this)
+        {
+            if (ready)
+                return;
+            var stream =
+                AppAssets.TryOpen(resourceAssembly!, resourceName!)
+                ?? throw new FileNotFoundException($"Missing embedded font: {resourceName}");
+            // The runtime serves embedded resources (and Android the APK asset)
+            // straight from native memory. Reading the font in place keeps
+            // megabytes per face out of the managed heap; the stream is
+            // retained, never disposed.
+            if (
+                stream is UnmanagedMemoryStream { CanSeek: true, Position: 0 } view
+                && view.Length <= MaximumBytes
+            )
+            {
+                Validated(Family, (int)view.Length);
+                mapped = view;
+                mappedBytes = view.PositionPointer;
+                mappedLength = (int)view.Length;
+            }
+            else
+                using (stream)
+                    owned = ReadResource(stream, nameof(resourceName));
+            if (owned is not null)
+                Validated(Family, owned.Length);
+            ready = true;
+        }
     }
 
     public static FontSource FromBytes(string family, ReadOnlySpan<byte> encoded) =>
