@@ -14,6 +14,11 @@ pub(super) struct FrameClock {
 }
 impl FrameClock {
     pub(super) fn start(host: HWND) -> Option<Self> {
+        // SAFETY: `library` is checked non-null before use and freed on every
+        // failure path; the transmuted address is the documented
+        // `DCompositionWaitForCompositorClock(UINT, const HANDLE*, DWORD) -> DWORD`
+        // export, and `Drop` stops the worker before the library is freed, so the
+        // function pointer is never called after unload.
         unsafe {
             // Resolve at runtime: importing this Win11 API would prevent Win10 startup.
             let library = LoadLibraryExW(
@@ -55,7 +60,9 @@ impl FrameClock {
 }
 impl Drop for FrameClock {
     fn drop(&mut self) {
-        self.pump.stop(); // No worker may execute the function pointer after unload.
+        // No worker may execute the function pointer after unload.
+        self.pump.stop();
+        // SAFETY: `library` came from LoadLibraryExW and is freed exactly once, here.
         unsafe {
             FreeLibrary(self.library);
         }
@@ -69,7 +76,10 @@ pub(super) fn smoke(host: HWND) {
         println!("PASS Win32 compositor API unavailable; legacy timer fallback selected");
         return;
     };
+    // SAFETY: MSG is plain data for which all-zero bytes are valid.
     let mut message: MSG = unsafe { std::mem::zeroed() };
+    // SAFETY (each PeekMessageW below): `message` is a valid out-pointer and `host`
+    // is the live window of this thread.
     let deadline = Instant::now() + Duration::from_millis(750);
     let mut frames = 0;
     while Instant::now() < deadline && frames < 2 {

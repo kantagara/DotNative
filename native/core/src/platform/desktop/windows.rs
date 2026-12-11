@@ -2,7 +2,9 @@
 //! DPI notifications and message pump; no Win32 child controls are created.
 #[cfg(feature = "dev-host")]
 mod frame_clock;
+mod packet;
 mod winui;
+use crate::session::Presenter;
 use crate::{AvailableSpace, Engine, Error, Frame, Kind, Measure, Node, Result, Size};
 use std::{
     cell::RefCell,
@@ -24,6 +26,8 @@ static UI_HOST: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize:
 fn system_text_scale() -> f32 {
     let mut percent = 100u32;
     let mut bytes = std::mem::size_of_val(&percent) as u32;
+    // SAFETY: both key names are NUL-terminated wide strings that outlive the
+    // call; `percent` and `bytes` are valid for the 4-byte DWORD read.
     let result = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
@@ -45,6 +49,8 @@ fn system_text_scale() -> f32 {
 fn system_theme() -> i32 {
     let mut light = 1u32;
     let mut bytes = std::mem::size_of_val(&light) as u32;
+    // SAFETY: both key names are NUL-terminated wide strings that outlive the
+    // call; `light` and `bytes` are valid for the 4-byte DWORD read.
     let result = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
@@ -65,6 +71,8 @@ fn system_theme() -> i32 {
 pub(crate) fn wake_ui() {
     let host = UI_HOST.load(std::sync::atomic::Ordering::Acquire);
     if host != 0 {
+        // SAFETY: PostMessageW may be called from any thread; a stale HWND only
+        // makes the post fail, and `UI_HOST` is cleared in WM_DESTROY.
         unsafe {
             PostMessageW(host as HWND, WM_APP + 1, 0, 0);
         }
@@ -74,6 +82,7 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
 fn dpi(hwnd: HWND) -> f32 {
+    // SAFETY: GetDpiForWindow returns 0 for an invalid window; no memory is touched.
     unsafe { GetDpiForWindow(hwnd).max(96) as f32 / 96. }
 }
 struct Registry {
@@ -82,43 +91,37 @@ struct Registry {
     presented: bool,
 }
 thread_local! { static REGISTRY: RefCell<Option<Registry>> = const { RefCell::new(None) }; }
+impl Presenter for Registry {
+    fn present(&mut self, engine: &mut Engine) -> Result<()> {
+        let mut rect = RECT::default();
+        // SAFETY: `self.host` is the live top-level HWND created by `run_preview`
+        // and owned by this thread; `rect` is a valid out-pointer.
+        unsafe {
+            GetClientRect(self.host, &mut rect);
+        }
+        self.renderer.sync(engine, rect.right, rect.bottom)?;
+        crate::native_controls::decline(engine.take_actions());
+        if !self.presented {
+            // SAFETY: as above, `self.host` is a live HWND on its owning thread.
+            unsafe {
+                ShowWindow(self.host, SW_SHOW);
+            }
+            self.presented = true;
+        }
+        Ok(())
+    }
+}
 pub(crate) fn flush(bytes: &[u8]) -> Result<()> {
     crate::bind_thread()?;
-    super::validate(bytes)?;
-    REGISTRY.with(|slot| {
-        let mut slot = slot
-            .try_borrow_mut()
-            .map_err(|_| Error::Tree("reentrant WinUI presentation"))?;
-        let registry = slot
-            .as_mut()
-            .ok_or(Error::Tree("WinUI host not initialized"))?;
-        crate::ENGINE.with(|slot| {
-            let mut slot = slot
-                .try_borrow_mut()
-                .map_err(|_| Error::Tree("reentrant engine"))?;
-            let engine = slot.as_mut().ok_or(Error::Tree("missing engine"))?;
-            engine.flush(bytes)?;
-            engine.report_layouts()?;
-            let mut rect = RECT::default();
-            unsafe {
-                GetClientRect(registry.host, &mut rect);
-            }
-            registry.renderer.sync(engine, rect.right, rect.bottom)?;
-            crate::native_controls::decline(engine.take_actions());
-            if !registry.presented {
-                unsafe {
-                    ShowWindow(registry.host, SW_SHOW);
-                }
-                registry.presented = true;
-            }
-            Ok(())
-        })
-    })
+    crate::session::flush_with(&REGISTRY, bytes)
 }
 #[cfg(feature = "dev-host")]
 unsafe extern "system" fn host_proc(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match message {
         // Regression probe executes in the HWND's activation context, not the caller's.
+        // SAFETY (all arms): `host_proc` runs on the UI thread as the window procedure;
+        // the module and procedure names are NUL-terminated and WM_DPICHANGED's
+        // `l` points to the suggested RECT per the Win32 contract.
         message if message == WM_APP + 3 => unsafe {
             let module = GetModuleHandleW(wide("Microsoft.UI.Input.dll").as_ptr());
             (!module.is_null()
@@ -156,6 +159,8 @@ unsafe extern "system" fn host_proc(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
 }
 #[cfg(feature = "dev-host")]
 pub fn run_preview(smoke: bool) {
+    // SAFETY: Win32 calls on the UI thread that creates and owns `host`; every
+    // wide string passed outlives its call, and `host` is destroyed only at the end.
     unsafe {
         use crate::dev_host;
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

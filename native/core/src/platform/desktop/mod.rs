@@ -8,9 +8,8 @@ use super::text_echo;
 #[cfg(target_os = "windows")]
 mod windows;
 
-use crate::Result;
 #[cfg(target_os = "linux")]
-use crate::{Engine, Frame, Kind};
+use crate::{Engine, Frame, Kind, Result};
 
 #[cfg(target_os = "linux")]
 pub(crate) use linux::flush;
@@ -88,11 +87,6 @@ fn icon(name: &str) -> Option<&'static (&'static str, &'static str, char)> {
     ICONS
         .iter()
         .find(|(known, _, _)| known.eq_ignore_ascii_case(name))
-}
-
-fn validate(bytes: &[u8]) -> Result<()> {
-    crate::protocol::parse(bytes)?;
-    Ok(())
 }
 
 #[cfg(target_os = "linux")]

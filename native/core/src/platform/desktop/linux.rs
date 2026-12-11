@@ -9,6 +9,7 @@ mod scroll;
 mod theme;
 #[cfg(feature = "dev-host")]
 mod virtual_list_smoke;
+use crate::session::Presenter;
 use crate::{AvailableSpace, Engine, Error, Frame, Kind, Measure, Node, Result, Size, Style};
 use gtk::{glib, prelude::*, subclass::prelude::*};
 use std::{
@@ -1512,32 +1513,20 @@ impl Registry {
         Ok(())
     }
 }
+impl Presenter for Registry {
+    fn present(&mut self, engine: &mut Engine) -> Result<()> {
+        let plan = accessibility::plan(self, engine);
+        self.sync(engine)?;
+        accessibility::apply(self, engine, plan);
+        crate::native_controls::decline(engine.take_actions());
+        Ok(())
+    }
+}
 pub(crate) fn flush(bytes: &[u8]) -> Result<()> {
     if !gtk::is_initialized_main_thread() {
         return Err(Error::Tree("GTK requires its main thread"));
     }
-    super::validate(bytes)?;
-    REGISTRY.with(|registry| {
-        let mut registry = registry
-            .try_borrow_mut()
-            .map_err(|_| Error::Tree("reentrant GTK sync"))?;
-        let registry = registry
-            .as_mut()
-            .ok_or(Error::Tree("GTK host not initialized"))?;
-        crate::ENGINE.with(|engine| {
-            let mut engine = engine
-                .try_borrow_mut()
-                .map_err(|_| Error::Tree("reentrant engine"))?;
-            let engine = engine.as_mut().ok_or(Error::Tree("missing engine"))?;
-            engine.flush(bytes)?;
-            engine.report_layouts()?;
-            let plan = accessibility::plan(registry, engine);
-            registry.sync(engine)?;
-            accessibility::apply(registry, engine, plan);
-            crate::native_controls::decline(engine.take_actions());
-            Ok(())
-        })
-    })
+    crate::session::flush_with(&REGISTRY, bytes)
 }
 #[cfg(feature = "dev-host")]
 fn schedule_frames(host: &gtk::Fixed, pump: impl FnMut(bool) + 'static) -> impl FnOnce() {
