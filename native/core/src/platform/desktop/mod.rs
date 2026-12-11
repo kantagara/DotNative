@@ -3,8 +3,6 @@
 //! styling a toolkit cannot express degrades with a one-time warning instead.
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "linux")]
-use super::text_echo;
 #[cfg(target_os = "windows")]
 mod windows;
 
