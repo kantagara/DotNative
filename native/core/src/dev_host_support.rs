@@ -59,6 +59,7 @@ pub fn os_random(buffer: &mut [u8]) -> std::io::Result<()> {
             fn ProcessPrng(data: *mut u8, length: usize) -> i32;
         }
         // ProcessPrng is documented to always succeed (it returns TRUE).
+        // SAFETY: `buffer` is a live mutable slice and ProcessPrng writes at most `buffer.len()` bytes into it.
         if unsafe { ProcessPrng(buffer.as_mut_ptr(), buffer.len()) } == 0 {
             return Err(std::io::Error::other("ProcessPrng failed"));
         }
@@ -242,6 +243,7 @@ mod desktop_log {
                 fn OutputDebugStringW(text: *const u16);
             }
             let wide: Vec<u16> = line.encode_utf16().chain(Some(0)).collect();
+            // SAFETY: `wide` is a live, NUL-terminated UTF-16 buffer that outlives the call.
             unsafe { OutputDebugStringW(wide.as_ptr()) };
         }
     }

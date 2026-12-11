@@ -42,6 +42,9 @@ fn factory(type_name: &str) -> Option<Factory> {
 #[cfg(not(any(target_os = "android", target_os = "windows")))]
 pub(crate) fn create(node_id: u32, type_name: &str) -> Option<NonNull<c_void>> {
     let factory = factory(type_name)?;
+    // SAFETY: `create` was registered through `dotnative_register_platform_view`, whose contract keeps
+    //         it valid until process exit and calls it only on the owning thread (the registry is
+    //         thread-local); `context` is the pointer supplied with that registration.
     NonNull::new(unsafe { (factory.create)(node_id, factory.context) })
 }
 
@@ -52,6 +55,8 @@ pub(crate) fn detach(node_id: u32, type_name: &str, view: *const c_void) {
     }
     if let Some(factory) = factory(type_name) {
         if let Some(detach) = factory.detach {
+            // SAFETY: `detach` was registered with `factory.context`, which is passed back unchanged. `view` is
+            //         non-null (checked above) and is the pointer this factory's `create` returned for the node.
             unsafe { detach(node_id, view.cast_mut(), factory.context) };
         }
     }
@@ -64,6 +69,8 @@ pub(crate) fn rebind(old_id: u32, new_id: u32, type_name: &str, view: *const c_v
     }
     if let Some(factory) = factory(type_name) {
         if let Some(rebind) = factory.rebind {
+            // SAFETY: `rebind` was registered with `factory.context`, which is passed back unchanged. `view` is
+            //         non-null (checked above) and is the pointer this factory's `create` returned for the node.
             unsafe { rebind(old_id, new_id, view.cast_mut(), factory.context) };
         }
     }
@@ -87,6 +94,8 @@ pub unsafe extern "C" fn dotnative_register_platform_view(
     if crate::bind_thread().is_err() {
         return -1;
     }
+    // SAFETY: `dotnative_register_platform_view`'s contract: `name` is readable for `name_len` bytes
+    //         during the call; `borrow_bytes` rejects null and lengths above 64 before reading.
     let Some(bytes) = (unsafe { crate::ffi::borrow_bytes(name, name_len, 64) }) else {
         return -1;
     };
@@ -131,6 +140,8 @@ mod tests {
     #[test]
     fn registration_rejects_bad_names_without_reading_them() {
         let dangling = std::ptr::NonNull::<u8>::dangling().as_ptr();
+        // SAFETY: Null, zero-length and oversized names are rejected before any read; the reading calls
+        //         pass literals with their real lengths. `create` is a valid fn pointer and the context is null.
         let register = |name: *const u8, len: usize| unsafe {
             dotnative_register_platform_view(
                 name,

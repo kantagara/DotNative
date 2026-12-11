@@ -72,6 +72,9 @@ pub(crate) fn send(bytes: &[u8]) -> i32 {
         s.handlers.get(&channel).copied()
     };
     if let Some(callback) = callback {
+        // SAFETY: `callback` was registered through `dotnative_register_channel`, whose contract keeps it
+        //         valid until process exit; `bytes` is a live slice for the whole call and the callback
+        //         may not retain it. The state lock was released above, so a re-entrant call cannot deadlock.
         unsafe { callback(bytes.as_ptr(), bytes.len()) };
     } else if kind == 1 {
         reply(&failure(
@@ -149,6 +152,8 @@ pub extern "C" fn dotnative_plugins_reset() -> i32 {
         let mut bytes = [0u8; 16];
         bytes[8..12].copy_from_slice(&id.to_le_bytes());
         bytes[12..].copy_from_slice(&3u32.to_le_bytes());
+        // SAFETY: `handler` was registered through `dotnative_register_channel` (valid until process
+        //         exit) and `bytes` is a live 16-byte array that outlives the call.
         unsafe { handler(bytes.as_ptr(), bytes.len()) };
     }
     0
@@ -157,6 +162,8 @@ pub extern "C" fn dotnative_plugins_reset() -> i32 {
 /// `bytes` must point to `len` readable bytes for this call. No pointer is retained.
 #[no_mangle]
 pub unsafe extern "C" fn dotnative_send_plugin(bytes: *const u8, len: usize) -> i32 {
+    // SAFETY: `dotnative_send_plugin` is `unsafe extern "C"`: its caller guarantees `bytes` is null or
+    //         readable for `len` bytes, which is `borrow_bytes`' only requirement; the result is not kept.
     match unsafe { crate::ffi::borrow_bytes(bytes, len, LIMIT + 16) } {
         Some(bytes) if bytes.len() >= 16 => send(bytes),
         _ => -1,
@@ -166,6 +173,8 @@ pub unsafe extern "C" fn dotnative_send_plugin(bytes: *const u8, len: usize) -> 
 /// `bytes` must point to `len` readable bytes. May be called off the UI thread.
 #[no_mangle]
 pub unsafe extern "C" fn dotnative_plugin_reply(bytes: *const u8, len: usize) -> i32 {
+    // SAFETY: `dotnative_plugin_reply` is `unsafe extern "C"`: its caller guarantees `bytes` is null or
+    //         readable for `len` bytes, which is `borrow_bytes`' only requirement; the result is not kept.
     match unsafe { crate::ffi::borrow_bytes(bytes, len, LIMIT + 12) } {
         Some(bytes) if bytes.len() >= 13 => reply(bytes),
         _ => -1,
@@ -180,6 +189,8 @@ pub unsafe extern "C" fn dotnative_poll_plugin(buffer: *mut u8, capacity: usize)
     let Some(front) = s.replies.front() else {
         return 0;
     };
+    // SAFETY: `dotnative_poll_plugin`'s contract says a non-null `buffer` is writable for `capacity`
+    //         bytes; `write_out` copies only when `capacity` covers the reply and never for null.
     let size = unsafe { crate::ffi::write_out(buffer, capacity, front) };
     if capacity < size || buffer.is_null() {
         return size;
@@ -201,14 +212,19 @@ mod tests {
     #[test]
     fn exports_reject_bad_pointers_and_lengths_without_reading() {
         let dangling = std::ptr::NonNull::<u8>::dangling().as_ptr();
+        // Lengths that pass the size cap must be backed by real memory: building a slice
+        // over a dangling pointer is undefined behaviour even if it is never read.
+        let short = [0u8; 15];
+        // SAFETY: Every length that reaches a read is backed by a live array (`short`); null, empty
+        //         and oversized inputs are rejected by `borrow_bytes` before any read.
         unsafe {
             assert_eq!(dotnative_send_plugin(std::ptr::null(), 16), -1);
             assert_eq!(dotnative_send_plugin(dangling, 0), -1);
-            assert_eq!(dotnative_send_plugin(dangling, 15), -1);
+            assert_eq!(dotnative_send_plugin(short.as_ptr(), 15), -1);
             assert_eq!(dotnative_send_plugin(dangling, LIMIT + 17), -1);
             assert_eq!(dotnative_plugin_reply(std::ptr::null(), 13), -1);
             assert_eq!(dotnative_plugin_reply(dangling, 0), -1);
-            assert_eq!(dotnative_plugin_reply(dangling, 12), -1);
+            assert_eq!(dotnative_plugin_reply(short.as_ptr(), 12), -1);
             assert_eq!(dotnative_plugin_reply(dangling, LIMIT + 13), -1);
             assert_eq!(dotnative_plugin_reply(dangling, usize::MAX), -1);
         }
@@ -224,7 +240,9 @@ mod tests {
         assert!(state().is_poisoned());
         let mut unknown = 424242u64.to_le_bytes().to_vec();
         unknown.extend_from_slice(&[0; 5]);
+        // SAFETY: `unknown` is a live 13-byte vector, the length passed.
         assert_eq!(unsafe { dotnative_plugin_reply(unknown.as_ptr(), 13) }, 1);
+        // SAFETY: A null buffer with capacity 0 is the documented size probe; nothing is written.
         let _ = unsafe { dotnative_poll_plugin(std::ptr::null_mut(), 0) };
     }
 
@@ -242,22 +260,27 @@ mod tests {
         bytes[12] = 2; // Caller-owned memory is never retained.
         assert_eq!(reply(&bytes), 1); // Exactly one terminal reply.
         assert_eq!(
+            // SAFETY: Size probe (null buffer, capacity 0): nothing is read or written.
             unsafe { dotnative_poll_plugin(std::ptr::null_mut(), 0) },
             13
         );
         let mut small = [0u8; 2];
         assert_eq!(
+            // SAFETY: `small` is a live 2-byte array, the capacity passed; the reply does not fit, so nothing is written.
             unsafe { dotnative_poll_plugin(small.as_mut_ptr(), small.len()) },
             13
         );
         let mut output = [0u8; 13];
         assert_eq!(
+            // SAFETY: `output` is a live 13-byte array, the capacity passed.
             unsafe { dotnative_poll_plugin(output.as_mut_ptr(), output.len()) },
             13
         );
         assert_eq!(output[12], 0);
+        // SAFETY: Size probe (null buffer, capacity 0): nothing is read or written.
         assert_eq!(unsafe { dotnative_poll_plugin(std::ptr::null_mut(), 0) }, 0);
         assert_eq!(reply(&[0; 12]), -1);
+        // SAFETY: A null pointer is rejected by `borrow_bytes` before any read.
         assert_eq!(unsafe { dotnative_send_plugin(std::ptr::null(), 16) }, -1);
         {
             let mut state = lock();

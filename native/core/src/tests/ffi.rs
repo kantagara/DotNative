@@ -28,11 +28,14 @@ fn ffi_valid_container_batch() {
 }
 #[test]
 fn status_flush_reports_rejection_without_aborting() {
+    // SAFETY: A null buffer is rejected before any read.
     let status = unsafe { crate::dotnative_flush(std::ptr::null(), 16) };
     assert_eq!(status, crate::FLUSH_REJECTED);
+    // SAFETY: Size probe: null buffer with capacity 0, nothing is written.
     let length = unsafe { crate::dotnative_last_error(std::ptr::null_mut(), 0) };
     let mut message = vec![0u8; length];
     assert_eq!(
+        // SAFETY: `message` is a live vector of exactly `message.len()` writable bytes.
         unsafe { crate::dotnative_last_error(message.as_mut_ptr(), message.len()) },
         length
     );
@@ -61,6 +64,7 @@ fn status_flush_commits_valid_batch() {
 #[test]
 fn ffi_rejects_invalid_input_in_subprocess() {
     if std::env::var_os("DOTNATIVE_ABORT_TEST").is_some() {
+        // SAFETY: A null buffer is rejected before any read; `flush_commands` aborts the subprocess.
         unsafe {
             flush_commands(std::ptr::null(), 16);
         }

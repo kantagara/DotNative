@@ -39,13 +39,13 @@ pub(in crate::platform::macos) fn perform(actions: Vec<Action>, host: &NSView) {
                         );
                         return;
                     }
-                    // SAFETY: as above, `result` is null or a valid object for the duration of the callback.
                     let json = unsafe { result.as_ref() }
                         .and_then(|value| value.downcast_ref::<NSString>())
                         .map(|s| s.to_string())
                         .unwrap_or_else(|| "null".into());
                     nc::emit_script(id, request, true, &json);
                 });
+                // SAFETY: as above, `result` is null or a valid object for the duration of the callback.
                 unsafe {
                     view.evaluateJavaScript_completionHandler(
                         &NSString::from_str(&nc::json_script(&script)),

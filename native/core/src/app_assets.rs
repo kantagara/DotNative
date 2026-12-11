@@ -12,6 +12,9 @@ const NAME_MAX: usize = 4096;
 /// # Safety
 /// `name` is readable for `name_len` bytes for the duration of the call.
 unsafe fn name_bytes<'a>(name: *const u8, name_len: usize) -> Option<&'a [u8]> {
+    // SAFETY: Callers of `name_bytes` are the `unsafe extern "C"` exports below, whose contract is that
+    //         `name` is null or readable for `name_len` bytes during the call; `borrow_bytes` rejects
+    //         null and lengths above `NAME_MAX` before reading.
     unsafe { crate::ffi::borrow_bytes(name, name_len, NAME_MAX) }
 }
 
@@ -31,11 +34,13 @@ pub unsafe extern "C" fn dotnative_asset_open(
     if data.is_null() || length.is_null() {
         return std::ptr::null_mut();
     }
+    // SAFETY: `dotnative_asset_open`'s contract: `name` is readable for `name_len` bytes during the call.
     let Some(name) = (unsafe { name_bytes(name, name_len) }) else {
         return std::ptr::null_mut();
     };
     match imp::open(name) {
         Some((handle, bytes, len)) => {
+            // SAFETY: `data` and `length` were checked non-null above and are writable per the export's contract.
             unsafe {
                 *data = bytes;
                 *length = len;
@@ -53,6 +58,7 @@ pub unsafe extern "C" fn dotnative_asset_open(
 /// `name` is readable for `name_len` bytes.
 #[no_mangle]
 pub unsafe extern "C" fn dotnative_asset_exists(name: *const u8, name_len: usize) -> i32 {
+    // SAFETY: `dotnative_asset_exists`'s contract: `name` is readable for `name_len` bytes during the call.
     i32::from(unsafe { name_bytes(name, name_len) }.is_some_and(imp::exists))
 }
 
@@ -207,6 +213,8 @@ mod tests {
     #[test]
     fn names_above_the_cap_are_rejected_before_any_read() {
         let dangling = std::ptr::NonNull::<u8>::dangling().as_ptr();
+        // SAFETY: Oversized, null and zero-length inputs are rejected or short-circuited before any read;
+        //         the one length that reads (`NAME_MAX`) is backed by the live `long` vector.
         unsafe {
             assert!(super::name_bytes(dangling, super::NAME_MAX + 1).is_none());
             assert!(super::name_bytes(dangling, usize::MAX).is_none());
@@ -232,10 +240,12 @@ mod tests {
     fn exists_is_false_without_an_asset_store() {
         let name = b"app/missing.ttf";
         assert_eq!(
+            // SAFETY: `name` is a live array and `name.len()` its length.
             unsafe { super::dotnative_asset_exists(name.as_ptr(), name.len()) },
             0
         );
         assert_eq!(
+            // SAFETY: A null pointer is rejected by `borrow_bytes` before any read.
             unsafe { super::dotnative_asset_exists(std::ptr::null(), 0) },
             0
         );

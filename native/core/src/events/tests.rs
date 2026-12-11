@@ -9,6 +9,8 @@
 fn activation_export_retains_launch_and_rejects_invalid_input() {
     super::EVENTS.with(|q| q.borrow_mut().clear());
     let link = "https://example.test/game/1".as_bytes();
+    // SAFETY: `link` is a live slice and `link.len()` its length; the null call has length 1 and the
+    //         oversized call has length 16385, both rejected by `borrow_bytes` before any read.
     unsafe {
         super::dotnative_open_activation(20, link.as_ptr(), link.len());
         super::dotnative_open_activation(1, link.as_ptr(), link.len());
@@ -28,12 +30,15 @@ fn off_thread_activation_is_rejected_and_queues_nothing() {
     let link = b"https://example.test/x";
     {
         let _foreign = crate::ForeignThread::enter();
+        // SAFETY: `link` is a live slice and `link.len()` its length; the call is dropped as off-thread.
         unsafe { super::dotnative_open_activation(20, link.as_ptr(), link.len()) };
     }
     assert!(super::take_for_test().is_none());
     let dangling = std::ptr::NonNull::<u8>::dangling().as_ptr();
+    // SAFETY: 16385 exceeds the 16384-byte cap and is rejected before the dangling pointer is read.
     unsafe { super::dotnative_open_activation(20, dangling, 16385) };
     assert!(super::take_for_test().is_none());
+    // SAFETY: `link` is a live slice and `link.len()` its length.
     unsafe { super::dotnative_open_activation(20, link.as_ptr(), link.len()) };
     assert!(super::take_for_test().is_some());
 }

@@ -120,6 +120,9 @@ pub unsafe extern "C" fn dotnative_report_locale(
     if crate::bind_thread().is_err() || length == 0 || !(0..=2).contains(&direction) {
         return -1;
     }
+    // SAFETY: `dotnative_report_locale`'s contract says `text` is readable for `length` bytes during
+    //         the call; `borrow_bytes` rejects null and lengths above 4096 first, and the slice is only
+    //         read within this call.
     let Some(bytes) = (unsafe { crate::ffi::borrow_bytes(text, length, 4096) }) else {
         return -1;
     };
@@ -158,6 +161,8 @@ pub unsafe extern "C" fn dotnative_current_locale(buffer: *mut u8, capacity: usi
         let mut report = Vec::with_capacity(text.len() + 1);
         report.push(*direction);
         report.extend_from_slice(text.as_bytes());
+        // SAFETY: `dotnative_current_locale`'s contract says a non-null `buffer` is writable for `capacity`
+        //         bytes; `write_out` copies only when `capacity` covers the report and never for null.
         unsafe { crate::ffi::write_out(buffer, capacity, &report) }
     })
 }
@@ -216,11 +221,13 @@ mod tests {
         let foreign = crate::ForeignThread::enter();
         let text = b"de-DE\nde";
         assert_eq!(
+            // SAFETY: `text` is a live array and `text.len()` its length; the call is rejected on a foreign thread.
             unsafe { dotnative_report_locale(text.as_ptr(), text.len(), 0) },
             -1
         );
         let mut buffer = [0u8; 32];
         assert_eq!(
+            // SAFETY: `buffer` is a live 32-byte array, the capacity passed.
             unsafe { dotnative_current_locale(buffer.as_mut_ptr(), buffer.len()) },
             0
         );
@@ -233,7 +240,9 @@ mod tests {
     #[test]
     fn report_locale_rejects_oversized_and_dangling_input() {
         let dangling = std::ptr::NonNull::<u8>::dangling().as_ptr();
+        // SAFETY: Length 0 returns before the pointer is read, so the dangling pointer is never dereferenced.
         assert_eq!(unsafe { dotnative_report_locale(dangling, 0, 0) }, -1);
+        // SAFETY: 4097 exceeds the 4096-byte cap and is rejected before the pointer is read.
         assert_eq!(unsafe { dotnative_report_locale(dangling, 4097, 0) }, -1);
     }
 
@@ -255,6 +264,7 @@ mod tests {
         assert!(!publish("C", ["en"], None));
         let text = b"he-IL\nhe\nen";
         assert_eq!(
+            // SAFETY: `text` is a live array and `text.len()` its length.
             unsafe { dotnative_report_locale(text.as_ptr(), text.len(), 0) },
             0
         );
@@ -264,11 +274,13 @@ mod tests {
         );
         for (bytes, direction) in [(&b"he"[..], 3), (&b"\xff"[..], 0), (&b"bad tag"[..], 0)] {
             assert_eq!(
+                // SAFETY: `bytes` is a live slice and `bytes.len()` its length.
                 unsafe { dotnative_report_locale(bytes.as_ptr(), bytes.len(), direction) },
                 -1
             );
         }
         assert_eq!(
+            // SAFETY: A null pointer is rejected by `borrow_bytes` before any read.
             unsafe { dotnative_report_locale(std::ptr::null(), 2, 0) },
             -1
         );
@@ -284,18 +296,21 @@ mod tests {
         assert!(crate::events::take_for_test().is_none());
         let mut small = [0u8; 4];
         assert_eq!(
+            // SAFETY: `small` is a live 4-byte array, the capacity passed; the report does not fit.
             unsafe { dotnative_current_locale(small.as_mut_ptr(), small.len()) },
             18
         );
         assert_eq!(small, [0; 4]);
         let mut buffer = [0u8; 18];
         assert_eq!(
+            // SAFETY: `buffer` is a live 18-byte array, the capacity passed.
             unsafe { dotnative_current_locale(buffer.as_mut_ptr(), buffer.len()) },
             18
         );
         assert_eq!(&buffer, b"\x01fr-FR\nfr\nde\nfr-FR");
         reset();
         assert_eq!(
+            // SAFETY: `buffer` is a live 18-byte array, the capacity passed.
             unsafe { dotnative_current_locale(buffer.as_mut_ptr(), buffer.len()) },
             0
         );

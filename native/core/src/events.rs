@@ -189,6 +189,9 @@ pub unsafe extern "C" fn dotnative_poll_event(buffer: *mut u8, capacity: usize) 
         if buffer.is_null() {
             std::process::abort();
         }
+        // SAFETY: `dotnative_poll_event`'s contract: a non-null `buffer` is writable for `capacity` bytes. It is
+        //         non-null here (null aborts above) and `capacity >= length`, so `length` bytes are writable;
+        //         nothing else aliases the buffer for this call.
         let out = unsafe { std::slice::from_raw_parts_mut(buffer, length) };
         out[..4].copy_from_slice(&event.id.to_le_bytes());
         out[4..8].copy_from_slice(&event.kind.to_le_bytes());
@@ -238,6 +241,8 @@ pub unsafe extern "C" fn dotnative_open_activation(kind: u32, text: *const u8, l
     if !matches!(kind, EVENT_OPEN_URI | EVENT_OPEN_NOTIFICATION) || crate::bind_thread().is_err() {
         return;
     }
+    // SAFETY: `dotnative_open_activation`'s contract: `text` is readable for `length` bytes during the
+    //         call; `borrow_bytes` rejects null and lengths above 16384, and the text is copied before returning.
     let Some(bytes) = (unsafe { crate::ffi::borrow_bytes(text, length, 16384) }) else {
         return;
     };

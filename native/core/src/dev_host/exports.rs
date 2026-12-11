@@ -146,6 +146,8 @@ pub(crate) fn tick(emit_frame: bool) -> i32 {
             }
             continue;
         }
+        // SAFETY: `bytes` is a live, initialized batch buffer owned by this loop; it is not mutated
+        //         until `flush_commands` returns, and this runs on the UI thread that owns the engine.
         unsafe {
             crate::flush_commands(bytes.as_ptr(), bytes.len());
         }
@@ -161,12 +163,14 @@ pub(crate) fn tick(emit_frame: bool) -> i32 {
         if !room {
             break;
         }
+        // SAFETY: Size probe: a null buffer with capacity 0 writes nothing.
         let required = unsafe { crate::plugins::dotnative_poll_plugin(std::ptr::null_mut(), 0) };
         if required == 0 {
             break;
         }
         let mut reply = vec![0u8; required];
         let size =
+            // SAFETY: `reply` is a live vector of exactly `reply.len()` writable bytes.
             unsafe { crate::plugins::dotnative_poll_plugin(reply.as_mut_ptr(), reply.len()) };
         if size == 0 {
             break;
@@ -181,6 +185,7 @@ pub(crate) fn tick(emit_frame: bool) -> i32 {
         }
         let mut event = vec![0u8; 4096];
         let mut count =
+            // SAFETY: `event` is a live vector of exactly `event.len()` writable bytes.
             unsafe { crate::events::dotnative_poll_event(event.as_mut_ptr(), event.len()) };
         if count == 0 {
             break;
@@ -190,6 +195,7 @@ pub(crate) fn tick(emit_frame: bool) -> i32 {
                 return -1;
             }
             event.resize(count, 0);
+            // SAFETY: `event` was just resized to `event.len()` writable bytes.
             count = unsafe { crate::events::dotnative_poll_event(event.as_mut_ptr(), event.len()) };
         }
         queue(3, &event[..count]);

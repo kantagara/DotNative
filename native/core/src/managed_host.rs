@@ -46,6 +46,9 @@ pub unsafe extern "C" fn dotnative_register_managed_host(
     {
         return -1;
     }
+    // SAFETY: `callbacks` is non-null (checked above) and, per this export's contract, points to a
+    //         readable, properly aligned `Callbacks` of exactly `size_of::<Callbacks>()` bytes (`size` was
+    //         checked); `Callbacks` is `Copy`, so the read copies it out.
     let callbacks = unsafe { *callbacks };
     if callbacks.start.is_none()
         || callbacks.resize.is_none()
@@ -65,16 +68,22 @@ pub unsafe extern "C" fn dotnative_register_managed_host(
 pub extern "C" fn dotnative_app_start(width: f32, height: f32) -> i32 {
     CALLBACKS
         .get()
+        // SAFETY: Registration stores callbacks only when every field is `Some`, so the unwrap holds; the
+        //         target stays alive for the process lifetime per the registration contract.
         .map_or(-1, |c| unsafe { (c.start.unwrap())(width, height) })
 }
 #[no_mangle]
 pub extern "C" fn dotnative_app_resize(width: f32, height: f32) -> i32 {
     CALLBACKS
         .get()
+        // SAFETY: Registration stores callbacks only when every field is `Some`, so the unwrap holds; the
+        //         target stays alive for the process lifetime per the registration contract.
         .map_or(-1, |c| unsafe { (c.resize.unwrap())(width, height) })
 }
 #[no_mangle]
 pub extern "C" fn dotnative_app_insets(top: f32, bottom: f32, keyboard: f32) -> i32 {
+    // SAFETY: Registration stores callbacks only when every field is `Some`, so the unwrap holds; the
+    //         target stays alive for the process lifetime per the registration contract.
     CALLBACKS.get().map_or(-1, |c| unsafe {
         (c.insets.unwrap())(top, bottom, keyboard)
     })
@@ -83,28 +92,38 @@ pub extern "C" fn dotnative_app_insets(top: f32, bottom: f32, keyboard: f32) -> 
 pub extern "C" fn dotnative_app_tick() -> i32 {
     CALLBACKS
         .get()
+        // SAFETY: Registration stores callbacks only when every field is `Some`, so the unwrap holds; the
+        //         target stays alive for the process lifetime per the registration contract.
         .map_or(-1, |c| unsafe { (c.tick.unwrap())() })
 }
 #[no_mangle]
 pub extern "C" fn dotnative_app_stop() -> i32 {
     CALLBACKS
         .get()
+        // SAFETY: Registration stores callbacks only when every field is `Some`, so the unwrap holds; the
+        //         target stays alive for the process lifetime per the registration contract.
         .map_or(-1, |c| unsafe { (c.stop.unwrap())() })
 }
 #[no_mangle]
 pub extern "C" fn dotnative_app_activity(activity: i32) -> i32 {
     CALLBACKS
         .get()
+        // SAFETY: Registration stores callbacks only when every field is `Some`, so the unwrap holds; the
+        //         target stays alive for the process lifetime per the registration contract.
         .map_or(-1, |c| unsafe { (c.activity.unwrap())(activity) })
 }
 #[no_mangle]
 pub extern "C" fn dotnative_app_system_theme(theme: i32) -> i32 {
     CALLBACKS
         .get()
+        // SAFETY: Registration stores callbacks only when every field is `Some`, so the unwrap holds; the
+        //         target stays alive for the process lifetime per the registration contract.
         .map_or(-1, |c| unsafe { (c.theme.unwrap())(theme) })
 }
 #[no_mangle]
 pub extern "C" fn dotnative_app_accessibility(motion: i32, scale: f32, contrast: i32) -> i32 {
+    // SAFETY: Registration stores callbacks only when every field is `Some`, so the unwrap holds; the
+    //         target stays alive for the process lifetime per the registration contract.
     CALLBACKS.get().map_or(-1, |c| unsafe {
         (c.accessibility.unwrap())(motion, scale, contrast)
     })

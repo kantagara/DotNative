@@ -121,6 +121,8 @@ unsafe fn flush_inner(buffer: *const u8, len: usize) -> i32 {
 /// main thread. No pointer or borrowed text escapes this call.
 #[no_mangle]
 pub unsafe extern "C" fn dotnative_flush(buffer: *const u8, len: usize) -> i32 {
+    // SAFETY: `dotnative_flush` is itself `unsafe extern "C"`; its documented contract (readable `len`
+    //         bytes, stable for the call, runner thread) is exactly what `flush_inner` requires.
     unsafe { flush_inner(buffer, len) }
 }
 
@@ -141,6 +143,7 @@ pub unsafe extern "C" fn dotnative_last_error(buffer: *mut u8, capacity: usize) 
 /// Same contract as `dotnative_flush`.
 #[no_mangle]
 pub unsafe extern "C" fn flush_commands(buffer: *const u8, len: usize) {
+    // SAFETY: Same contract as `dotnative_flush`, which this function forwards to unchanged.
     if unsafe { flush_inner(buffer, len) } != FLUSH_OK {
         std::process::abort();
     }
@@ -160,6 +163,8 @@ mod tests {
     fn last_error_probe_reports_length_and_copies_only_when_it_fits() {
         LAST_ERROR.with(|e| *e.borrow_mut() = "boom".into());
         let mut out = [7u8; 4];
+        // SAFETY: `out` is a live 4-byte array, so every capacity passed (at most 4) is writable; the
+        //         null call passes capacity 0 and `write_out` never dereferences a null buffer.
         unsafe {
             assert_eq!(dotnative_last_error(out.as_mut_ptr(), 3), 4);
             assert_eq!(out, [7; 4]);
@@ -172,6 +177,8 @@ mod tests {
     #[test]
     fn borrow_bytes_rejects_null_and_oversized_and_allows_empty_dangling() {
         let data = [1u8, 2, 3];
+        // SAFETY: `data` is a live 3-byte array. Calls that pass null, an oversized length or length 0
+        //         with a dangling pointer are rejected or short-circuited before any read.
         unsafe {
             assert!(borrow_bytes(std::ptr::null(), 3, 16).is_none());
             assert!(borrow_bytes(std::ptr::null(), 0, 16).is_none());
@@ -188,6 +195,8 @@ mod tests {
     #[test]
     fn write_out_reports_required_length_and_writes_only_when_it_fits() {
         let mut out = [9u8; 4];
+        // SAFETY: `out` is a live 4-byte array and no capacity exceeds 4; `write_out` skips the copy for a
+        //         null buffer, a capacity smaller than the data, or empty data.
         unsafe {
             assert_eq!(write_out(out.as_mut_ptr(), 2, b"abc"), 3);
             assert_eq!(out, [9; 4]);
