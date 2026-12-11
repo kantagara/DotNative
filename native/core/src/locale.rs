@@ -119,10 +119,13 @@ pub unsafe extern "C" fn dotnative_report_locale(
     length: usize,
     direction: i32,
 ) -> i32 {
-    if text.is_null() || length == 0 || length > 4096 || !(0..=2).contains(&direction) {
+    if crate::bind_thread().is_err() || length == 0 || !(0..=2).contains(&direction) {
         return -1;
     }
-    let Ok(value) = std::str::from_utf8(unsafe { std::slice::from_raw_parts(text, length) }) else {
+    let Some(bytes) = (unsafe { crate::ffi::borrow_bytes(text, length, 4096) }) else {
+        return -1;
+    };
+    let Ok(value) = std::str::from_utf8(bytes) else {
         return -1;
     };
     let mut lines = value.lines();
@@ -146,18 +149,18 @@ pub unsafe extern "C" fn dotnative_report_locale(
 /// UI thread. buffer points to capacity writable bytes for this call.
 #[no_mangle]
 pub unsafe extern "C" fn dotnative_current_locale(buffer: *mut u8, capacity: usize) -> usize {
+    if crate::bind_thread().is_err() {
+        return 0;
+    }
     LAST.with(|last| {
         let last = last.borrow();
         let Some((text, direction)) = last.as_ref() else {
             return 0;
         };
-        let length = text.len() + 1;
-        if capacity >= length && !buffer.is_null() {
-            let out = unsafe { std::slice::from_raw_parts_mut(buffer, length) };
-            out[0] = *direction;
-            out[1..].copy_from_slice(text.as_bytes());
-        }
-        length
+        let mut report = Vec::with_capacity(text.len() + 1);
+        report.push(*direction);
+        report.extend_from_slice(text.as_bytes());
+        unsafe { crate::ffi::write_out(buffer, capacity, &report) }
     })
 }
 
@@ -198,6 +201,36 @@ mod tests {
         assert!(is_rtl_language("pa-Arab-PK"));
         assert!(!is_rtl_language("sr-Cyrl-RS"));
         assert!(!is_rtl_language("az-Latn"));
+    }
+
+    #[test]
+    fn off_thread_reports_are_rejected_and_queue_nothing() {
+        crate::events::clear_for_test();
+        reset();
+        assert!(publish("fr-FR", ["fr"], None));
+        crate::events::clear_for_test();
+        let foreign = crate::ForeignThread::enter();
+        let text = b"de-DE\nde";
+        assert_eq!(
+            unsafe { dotnative_report_locale(text.as_ptr(), text.len(), 0) },
+            -1
+        );
+        let mut buffer = [0u8; 32];
+        assert_eq!(
+            unsafe { dotnative_current_locale(buffer.as_mut_ptr(), buffer.len()) },
+            0
+        );
+        assert!(crate::events::take_for_test().is_none());
+        LAST.with(|last| assert_eq!(last.borrow().as_ref().unwrap().0, "fr-FR\nfr"));
+        drop(foreign);
+        reset();
+    }
+
+    #[test]
+    fn report_locale_rejects_oversized_and_dangling_input() {
+        let dangling = std::ptr::NonNull::<u8>::dangling().as_ptr();
+        assert_eq!(unsafe { dotnative_report_locale(dangling, 0, 0) }, -1);
+        assert_eq!(unsafe { dotnative_report_locale(dangling, 4097, 0) }, -1);
     }
 
     #[test]

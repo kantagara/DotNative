@@ -240,6 +240,22 @@ mod tests {
     }
 
     #[test]
+    fn off_thread_activation_is_rejected_and_queues_nothing() {
+        super::EVENTS.with(|q| q.borrow_mut().clear());
+        let link = b"https://example.test/x";
+        {
+            let _foreign = crate::ForeignThread::enter();
+            unsafe { super::dotnative_open_activation(20, link.as_ptr(), link.len()) };
+        }
+        assert!(super::take_for_test().is_none());
+        let dangling = std::ptr::NonNull::<u8>::dangling().as_ptr();
+        unsafe { super::dotnative_open_activation(20, dangling, 16385) };
+        assert!(super::take_for_test().is_none());
+        unsafe { super::dotnative_open_activation(20, link.as_ptr(), link.len()) };
+        assert!(super::take_for_test().is_some());
+    }
+
+    #[test]
     fn text_changes_coalesce_only_when_adjacent() {
         super::EVENTS.with(|q| q.borrow_mut().clear());
         super::emit(3, 2, 0., "a".into());
@@ -331,10 +347,13 @@ mod recycling_tests {
 /// Called on the UI thread. text points to length UTF-8 bytes for the duration of this call.
 #[no_mangle]
 pub unsafe extern "C" fn dotnative_open_activation(kind: u32, text: *const u8, length: usize) {
-    if !matches!(kind, 20 | 21) || text.is_null() || length > 16384 {
+    if !matches!(kind, 20 | 21) || crate::bind_thread().is_err() {
         return;
     }
-    if let Ok(value) = std::str::from_utf8(unsafe { std::slice::from_raw_parts(text, length) }) {
+    let Some(bytes) = (unsafe { crate::ffi::borrow_bytes(text, length, 16384) }) else {
+        return;
+    };
+    if let Ok(value) = std::str::from_utf8(bytes) {
         emit(0, kind, 0., value.to_owned());
     }
 }

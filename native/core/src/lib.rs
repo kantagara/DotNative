@@ -13,6 +13,7 @@ mod dev_host;
 pub mod diagnostics;
 mod engine;
 mod events;
+mod ffi;
 mod gestures;
 mod gradients;
 mod image_fit;
@@ -56,7 +57,7 @@ thread_local! { static ENGINE: RefCell<Option<Engine>> = const { RefCell::new(No
 /// On iOS use platform::ios::initialize to install both measurer and registry.
 pub fn initialize(measure: Box<dyn Measure>) -> Result<()> {
     diagnostics::install_panic_hook();
-    bind_thread()?;
+    claim_owner()?;
     ENGINE.with(|slot| {
         let mut slot = slot
             .try_borrow_mut()
@@ -68,21 +69,95 @@ pub fn initialize(measure: Box<dyn Measure>) -> Result<()> {
         Ok(())
     })
 }
+/// Verifies the caller is the engine's owner thread. On Android the owner is the
+/// thread that ran `initialize` (`claim_owner`); a call before that fails instead
+/// of letting an arbitrary thread become the owner. Other targets claim lazily.
 fn bind_thread() -> Result<()> {
+    bind(!cfg!(target_os = "android"))
+}
+/// Records the calling thread as the owner. Called once by `initialize`.
+pub(crate) fn claim_owner() -> Result<()> {
+    bind(true)
+}
+fn bind(claim: bool) -> Result<()> {
+    // Unit tests run on many harness threads, each with its own thread-local
+    // ENGINE; the process-wide owner only guards real hosts.
+    if cfg!(test) {
+        #[cfg(test)]
+        if FOREIGN_THREAD.with(std::cell::Cell::get) {
+            return Err(Error::Tree("engine accessed from another thread"));
+        }
+        return Ok(());
+    }
     #[cfg(any(target_os = "ios", target_os = "macos"))]
     if objc2::MainThreadMarker::new().is_none() {
         return Err(Error::Tree("UIKit requires the OS main thread"));
     }
-    // Unit tests run on many harness threads, each with its own thread-local
-    // ENGINE; the process-wide owner only guards real hosts.
-    if cfg!(test) {
-        return Ok(());
+    check_owner(&OWNER, std::thread::current().id(), claim)
+}
+fn check_owner(owner: &OnceLock<ThreadId>, current: ThreadId, claim: bool) -> Result<()> {
+    let owner = if claim {
+        *owner.get_or_init(|| current)
+    } else {
+        *owner
+            .get()
+            .ok_or(Error::Tree("engine accessed before initialize"))?
+    };
+    if owner == current {
+        Ok(())
+    } else {
+        Err(Error::Tree("engine accessed from another thread"))
     }
-    let current = std::thread::current().id();
-    if *OWNER.get_or_init(|| current) != current {
-        return Err(Error::Tree("engine accessed from another thread"));
+}
+#[cfg(test)]
+thread_local! { static FOREIGN_THREAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// Test hook: makes `bind_thread` fail on this thread, as if another thread owned the engine.
+#[cfg(test)]
+pub(crate) struct ForeignThread;
+#[cfg(test)]
+impl ForeignThread {
+    pub(crate) fn enter() -> Self {
+        FOREIGN_THREAD.with(|f| f.set(true));
+        Self
     }
-    Ok(())
+}
+#[cfg(test)]
+impl Drop for ForeignThread {
+    fn drop(&mut self) {
+        FOREIGN_THREAD.with(|f| f.set(false));
+    }
+}
+#[cfg(test)]
+mod owner_tests {
+    use super::*;
+    #[test]
+    fn last_error_probe_reports_length_and_copies_only_when_it_fits() {
+        LAST_ERROR.with(|e| *e.borrow_mut() = "boom".into());
+        let mut out = [7u8; 4];
+        unsafe {
+            assert_eq!(dotnative_last_error(out.as_mut_ptr(), 3), 4);
+            assert_eq!(out, [7; 4]);
+            assert_eq!(dotnative_last_error(std::ptr::null_mut(), 0), 4);
+            assert_eq!(dotnative_last_error(out.as_mut_ptr(), 4), 4);
+        }
+        assert_eq!(&out, b"boom");
+    }
+
+    #[test]
+    fn owner_is_claimed_only_when_allowed_and_other_threads_are_rejected() {
+        let owner = OnceLock::new();
+        let here = std::thread::current().id();
+        assert!(check_owner(&owner, here, false).is_err()); // no owner yet: no claim
+        assert!(owner.get().is_none());
+        assert!(check_owner(&owner, here, true).is_ok()); // initialize claims
+        assert!(check_owner(&owner, here, false).is_ok());
+        let other = std::thread::spawn(|| std::thread::current().id())
+            .join()
+            .unwrap();
+        assert!(check_owner(&owner, other, false).is_err());
+        assert!(check_owner(&owner, other, true).is_err());
+        assert_eq!(owner.get(), Some(&here));
+    }
 }
 thread_local! {
     static COMMITTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -185,15 +260,8 @@ pub unsafe extern "C" fn dotnative_flush(buffer: *const u8, len: usize) -> i32 {
 /// `buffer` points to `capacity` writable bytes, exclusively borrowed for this call.
 #[no_mangle]
 pub unsafe extern "C" fn dotnative_last_error(buffer: *mut u8, capacity: usize) -> usize {
-    LAST_ERROR.with(|e| {
-        let e = e.borrow();
-        let length = e.len();
-        if !buffer.is_null() && capacity >= length {
-            // SAFETY: caller guarantees `capacity` writable bytes.
-            unsafe { std::ptr::copy_nonoverlapping(e.as_ptr(), buffer, length) };
-        }
-        length
-    })
+    // SAFETY: caller guarantees `capacity` writable bytes.
+    LAST_ERROR.with(|e| unsafe { ffi::write_out(buffer, capacity, e.borrow().as_bytes()) })
 }
 
 /// Original v1 C ABI kept for existing runners: any failure aborts the process.
