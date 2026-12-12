@@ -76,13 +76,23 @@ public partial class App : Application
     protected override Window CreateWindow(IActivationState? activationState)
     {
         var display = DeviceDisplay.Current.MainDisplayInfo;
+#if MACCATALYST
+        // The display is the whole Mac screen; the app lives in a fixed iPhone-sized window.
+        Ui.Measure(430, 932);
+#else
         Ui.Measure(display.Width / display.Density, display.Height / display.Density);
+#endif
         var signedIn =
             ScrollBench.Requested(AppId)
             || !string.IsNullOrEmpty(State.Session.Get(AppState.TokenKey));
         var window = new Window(
             new NavigationPage(signedIn ? new HomePage(State) : new LandingPage(State))
         );
+#if MACCATALYST
+        // Same logical size as the iPhone layout.
+        window.Width = window.MinimumWidth = window.MaximumWidth = 430;
+        window.Height = window.MinimumHeight = window.MaximumHeight = 932;
+#endif
         window.Created += (_, _) => ApplyTheme(State.DarkMode);
         return window;
     }
