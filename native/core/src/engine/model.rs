@@ -60,9 +60,22 @@ pub(super) fn is_special(kind: Kind) -> bool {
 }
 
 impl Model {
+    /// The desktop shell that owns the window's navigation host: the root itself,
+    /// or the first child of a window wrapper (OverlayHost wraps the app in a VStack).
+    pub(super) fn desktop_shell(&self) -> Option<&Node> {
+        let root = self.nodes.get(&self.root)?;
+        if root.kind == Kind::DesktopNavigation {
+            return Some(root);
+        }
+        root.children
+            .first()
+            .and_then(|id| self.nodes.get(id))
+            .filter(|node| node.kind == Kind::DesktopNavigation)
+            .map(|node| &**node)
+    }
+
     /// Navigation may be the window root, the first child of a window shell
-    /// (OverlayHost wraps the app in a VStack), or the sole child of a desktop
-    /// shell, which can itself sit at the root or be the first child of that wrapper.
+    /// (OverlayHost wraps the app in a VStack), or the sole child of a desktop shell.
     pub(super) fn hosts_window_navigation(&self, id: u32) -> bool {
         if id == self.root {
             return true;
@@ -70,19 +83,11 @@ impl Model {
         let Some(root) = self.nodes.get(&self.root) else {
             return false;
         };
-        let shell_hosts = |shell: u32| {
-            self.nodes
-                .get(&shell)
-                .is_some_and(|n| n.kind == Kind::DesktopNavigation && n.children.as_slice() == [id])
-        };
-        if root.kind == Kind::DesktopNavigation {
-            return root.children.as_slice() == [id];
+        if root.kind != Kind::DesktopNavigation && root.children.first() == Some(&id) {
+            return true;
         }
-        root.children.first() == Some(&id)
-            || root
-                .children
-                .first()
-                .is_some_and(|first| shell_hosts(*first))
+        self.desktop_shell()
+            .is_some_and(|shell| shell.children.as_slice() == [id])
     }
 
     pub(super) fn node_mut(&mut self, id: u32) -> Result<&mut Node> {

@@ -122,6 +122,7 @@ fn overlay_host_may_wrap_desktop_shell_navigation() {
             .children(3, &[4])
             .children(2, &[3])
             .children(1, &[2])
+            .padding(2, 20.)
             .op(9, &control)
             .op(33, &sidebar)
             .root(1)
@@ -129,6 +130,8 @@ fn overlay_host_may_wrap_desktop_shell_navigation() {
     )
     .unwrap();
     assert_eq!(e.node(3).unwrap().kind, Kind::Navigation);
+    // The shell's reserved pane is outside the page viewport even when wrapped.
+    assert_eq!(e.frame(4).unwrap().width, 760.);
 }
 #[test]
 fn navigation_pages_overlap_at_the_navigation_origin() {

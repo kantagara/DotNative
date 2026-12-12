@@ -71,9 +71,7 @@ impl Engine {
         // A desktop shell can own a single navigation host. Its reserved pane
         // is outside the page viewport; pages must not be sized to the OS window.
         let navigation_viewport = model
-            .nodes
-            .get(&model.root)
-            .filter(|root| root.kind == Kind::DesktopNavigation)
+            .desktop_shell()
             .map(|root| {
                 let [left, top, right, bottom] = root.padding();
                 [
