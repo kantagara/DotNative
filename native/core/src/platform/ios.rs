@@ -9,6 +9,7 @@ mod accessibility;
 mod bottom_navigation;
 mod collection;
 mod controls;
+mod delta;
 mod gestures;
 mod image;
 mod measure;
@@ -67,6 +68,11 @@ pub struct NativeRegistry {
     applied: imbl::HashMap<u32, std::sync::Arc<Node>>,
     frames: HashMap<u32, crate::engine::Frame>,
     modals: HashMap<u32, Retained<modal::ModalController>>,
+    /// Nodes of the committed tree with accessibility semantics (maintained from the delta).
+    semantic_nodes: usize,
+    /// Navigation nodes to revisit on the next present although unchanged: a
+    /// transition or stack change was still in flight at their last sync.
+    nav_busy: HashSet<u32>,
     host: Retained<UIView>,
     mounted_root: u32,
     mtm: MainThreadMarker,
@@ -80,6 +86,8 @@ impl NativeRegistry {
             applied: imbl::HashMap::new(),
             frames: HashMap::new(),
             modals: HashMap::new(),
+            semantic_nodes: 0,
+            nav_busy: HashSet::new(),
             host,
             mounted_root: 0,
             mtm,
@@ -120,10 +128,14 @@ pub fn initialize(host: Retained<UIView>, mtm: MainThreadMarker) -> Result<()> {
 }
 
 impl Presenter for NativeRegistry {
-    fn present(&mut self, engine: &mut Engine, _delta: &crate::PresentDelta) -> Result<()> {
-        let plan = accessibility::plan(self, engine);
-        self.sync(engine)?;
-        accessibility::apply(self, engine, plan);
+    fn present(&mut self, engine: &mut Engine, delta: &crate::PresentDelta) -> Result<()> {
+        let visit = delta::Visit::new(engine, delta);
+        // One recycling plan serves the accessibility plan and the rebind phase:
+        // both read the same `applied` snapshot and committed tree.
+        let recycled = delta::recycle_plan(&self.applied, engine, delta);
+        let plan = accessibility::plan(self, engine, delta, &visit, &recycled);
+        self.sync(engine, delta, &visit, &recycled)?;
+        accessibility::apply(self, engine, plan, delta.full);
         let actions = engine.take_actions();
         controls::run(actions, &self.host, |id| self.views.get(&id).cloned());
         Ok(())

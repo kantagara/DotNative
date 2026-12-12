@@ -2,8 +2,20 @@
 use super::super::*;
 
 impl NativeRegistry {
-    pub(super) fn configure_contents(&mut self, engine: &Engine) {
-        for (id, node) in engine.nodes() {
+    /// `content` are the scroll views and virtual lists to reconfigure (their
+    /// `begin_update` already ran); created and changed nodes also get their
+    /// focus request applied.
+    pub(super) fn configure_contents(
+        &mut self,
+        engine: &Engine,
+        visit: &delta::Visit,
+        content: &[u32],
+    ) {
+        let mut ids: Vec<u32> = visit.configure.iter().chain(content).copied().collect();
+        ids.sort_unstable();
+        ids.dedup();
+        for id in ids {
+            let node = engine.node(id).expect("content ids are live");
             if node.virtual_list {
                 self.views[&id]
                     .downcast_ref::<collection::NativeCollection>()

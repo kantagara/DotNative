@@ -3,14 +3,20 @@
 use super::super::*;
 
 impl NativeRegistry {
-    pub(super) fn rebind(&mut self, engine: &Engine) {
+    pub(super) fn rebind(
+        &mut self,
+        engine: &Engine,
+        delta: &crate::PresentDelta,
+        recycled: &[(u32, u32)],
+    ) {
         if self.mounted_root != engine.root() {
             if let Some(old) = self.views.get(&self.mounted_root) {
                 old.removeFromSuperview();
             }
         }
-        for (old, new) in crate::platform::row_recycling::plan(&self.applied, engine) {
+        for (old, new) in recycled.iter().copied() {
             if let Some(view) = self.views.remove(&old) {
+                accessibility::rebind(&view, new);
                 self.views.insert(new, view);
                 if let Some(background) = self.backgrounds.remove(&old) {
                     self.backgrounds.insert(new, background);
@@ -22,6 +28,9 @@ impl NativeRegistry {
                 crate::events::rebind(old, new);
             }
         }
-        crate::events::retain_bindings(|id| engine.node(id).is_some());
+        // Bindings (a few per recycled row) only go stale when a node is removed.
+        if delta.full || !delta.removed.is_empty() {
+            crate::events::retain_bindings(|id| engine.node(id).is_some());
+        }
     }
 }

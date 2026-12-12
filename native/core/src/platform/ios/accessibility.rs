@@ -19,7 +19,7 @@ use objc2::{
 use objc2_core_foundation::CGRect;
 use objc2_foundation::{NSArray, NSInteger, NSString};
 use objc2_ui_kit::UIView;
-use std::{cell::RefCell, collections::HashMap};
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 #[link(name = "UIKit", kind = "framework")]
 extern "C" {
@@ -279,22 +279,175 @@ fn announce(text: &str, assertive: bool) {
     }
 }
 
-pub(super) fn plan(registry: &NativeRegistry, engine: &Engine) -> a11y::Plan {
-    let recycled = super::super::row_recycling::plan(&registry.applied, engine);
-    a11y::plan(
-        &registry.applied,
-        engine,
-        &recycled,
-        // Multiline changes replace the UIKit editor class.
-        |_, node, old| {
-            node.kind == Kind::TextField
-                && old.is_some_and(|old| old.text_input.multiline() != node.text_input.multiline())
-        },
-        true,
-    )
+/// Drops the state kept for a view that is released with its node.
+pub(super) fn forget(view: &UIView) {
+    STATE.with(|state| {
+        state.borrow_mut().remove(&key(view));
+    });
 }
 
-pub(super) fn apply(registry: &NativeRegistry, engine: &Engine, plan: a11y::Plan) {
+/// A recycled view now presents the logical node `id`.
+pub(super) fn rebind(view: &UIView, id: u32) {
+    STATE.with(|state| {
+        if let Some(entry) = state.borrow_mut().get_mut(&key(view)) {
+            entry.id = id;
+        }
+    });
+}
+
+/// Delta-aware `accessibility::plan`: a full delta runs the shared plan; otherwise
+/// the same rules loop over the created and changed nodes (`visit.configure`)
+/// and the removed ids instead of every node. `registry.semantic_nodes` tracks how many
+/// nodes carry semantics, replacing the "any node has semantics" scan.
+pub(super) fn plan(
+    registry: &mut NativeRegistry,
+    engine: &Engine,
+    delta: &crate::PresentDelta,
+    visit: &super::delta::Visit,
+    recycled: &[(u32, u32)],
+) -> a11y::Plan {
+    // Multiline changes replace the UIKit editor class.
+    let force = |_: u32, node: &Node, old: Option<&Node>| {
+        node.kind == Kind::TextField
+            && old.is_some_and(|old| old.text_input.multiline() != node.text_input.multiline())
+    };
+    if delta.full {
+        registry.semantic_nodes = engine
+            .nodes()
+            .filter(|(_, node)| a11y::has_semantics(node))
+            .count();
+        return a11y::plan(&registry.applied, engine, recycled, force, true);
+    }
+    let previous = &registry.applied;
+    let moved: HashMap<u32, u32> = recycled.iter().map(|(old, new)| (*new, *old)).collect();
+    let base = |id: u32| previous.get(moved.get(&id).unwrap_or(&id)).map(Arc::as_ref);
+    let semantic = |node: Option<&Node>| usize::from(node.is_some_and(a11y::has_semantics));
+    let mut count = registry.semantic_nodes;
+    let mut changed = Vec::new();
+    let mut old_interesting = false;
+    for id in &visit.configure {
+        let Some(node) = engine.node(*id) else {
+            continue;
+        };
+        let old = base(*id);
+        // The count follows the committed tree: add this node's new state and
+        // subtract the state last applied under this id.
+        count += semantic(Some(node));
+        count = count.saturating_sub(semantic(previous.get(id).map(Arc::as_ref)));
+        if old.is_some_and(|old| std::ptr::eq(old, node)) {
+            continue;
+        }
+        old_interesting |= old.is_some_and(a11y::has_semantics);
+        changed.push(*id);
+    }
+    for id in &delta.removed {
+        count = count.saturating_sub(semantic(previous.get(id).map(Arc::as_ref)));
+    }
+    let interesting = count > 0 || old_interesting;
+    // Deleted nodes can still affect a surviving merged ancestor or order.
+    let is_recycled = |id: &u32| recycled.iter().any(|(old, _)| old == id);
+    let deleted = delta.removed.iter().any(|id| !is_recycled(id));
+    registry.semantic_nodes = count;
+    let previous = &registry.applied;
+    let base = |id: u32| previous.get(moved.get(&id).unwrap_or(&id)).map(Arc::as_ref);
+    let mut plan = a11y::Plan::default();
+    if !interesting || (changed.is_empty() && !deleted) {
+        return plan;
+    }
+    let mut nodes = std::collections::HashSet::new();
+    let mut orders = std::collections::HashSet::new();
+    for id in &changed {
+        let Some(node) = engine.node(*id) else {
+            continue;
+        };
+        let old = base(*id);
+        let semantic_change = match old {
+            Some(old) => {
+                old.semantics != node.semantics
+                    || old.accessibility_actions != node.accessibility_actions
+                    || moved.contains_key(id)
+            }
+            None => a11y::has_semantics(node),
+        };
+        if semantic_change || force(*id, node, old) && a11y::has_semantics(node) {
+            nodes.insert(*id);
+        }
+        if old.is_none_or(|old| old.children != node.children) {
+            orders.insert(*id);
+        }
+    }
+    let get = |id: u32| engine.node(id);
+    let old_get = |id: u32| previous.get(&id).map(Arc::as_ref);
+    let mut live_regions = std::collections::HashSet::new();
+    let mut visit_chain = |start: u32,
+                           nodes: &mut std::collections::HashSet<u32>,
+                           orders: &mut std::collections::HashSet<u32>| {
+        let mut current = Some(start);
+        let mut depth = 0;
+        while let Some(id) = current {
+            let Some(node) = engine.node(id) else { break };
+            if a11y::is_merged_container(node) {
+                nodes.insert(id);
+            }
+            if node.semantics.live != 0 {
+                live_regions.insert(id);
+            }
+            current = engine.parent(id);
+            if depth == 0 {
+                if let Some(parent) = current {
+                    let old_key = base(start).map(|n| (n.semantics.flags, n.semantics.sort_key));
+                    if old_key != Some((node.semantics.flags, node.semantics.sort_key)) {
+                        orders.insert(parent);
+                    }
+                }
+            }
+            depth += 1;
+            if depth > 257 {
+                break;
+            }
+        }
+    };
+    for id in &changed {
+        let Some(node) = engine.node(*id) else {
+            continue;
+        };
+        // Style-only commits cannot change spoken text or traversal order.
+        if base(*id).is_none_or(|old| {
+            old.text != node.text
+                || old.semantics != node.semantics
+                || old.children != node.children
+        }) {
+            visit_chain(*id, &mut nodes, &mut orders);
+        }
+    }
+    // Parents of deleted children changed their child lists, so they are in
+    // `changed` and their merged ancestors were visited above.
+    for parent in orders {
+        if a11y::ordered_children(&get, parent) != a11y::ordered_children(&old_get, parent)
+            || previous.get(&parent).is_none() && a11y::ordered_children(&get, parent).is_some()
+        {
+            plan.orders.push(parent);
+        }
+    }
+    for id in live_regions {
+        let Some(node) = engine.node(id) else {
+            continue;
+        };
+        if previous.get(&id).is_none() || moved.contains_key(&id) {
+            continue;
+        }
+        let text = a11y::live_text(&get, id);
+        if !text.is_empty() && text != a11y::live_text(&old_get, id) {
+            a11y::announce_live(id, node.semantics.live == 2, text);
+        }
+    }
+    plan.nodes = nodes.into_iter().collect();
+    plan.nodes.sort_unstable();
+    plan.orders.sort_unstable();
+    plan
+}
+
+pub(super) fn apply(registry: &NativeRegistry, engine: &Engine, plan: a11y::Plan, full: bool) {
     let get = |id: u32| engine.node(id);
     for id in &plan.nodes {
         if let (Some(node), Some(view)) = (engine.node(*id), registry.views.get(id)) {
@@ -336,9 +489,12 @@ pub(super) fn apply(registry: &NativeRegistry, engine: &Engine, plan: a11y::Plan
             }
         }
     }
-    STATE.with(|state| {
-        state
-            .borrow_mut()
-            .retain(|_, entry| engine.node(entry.id).is_some())
-    });
+    // Incremental presents forget a deleted view's entry when the view is released.
+    if full {
+        STATE.with(|state| {
+            state
+                .borrow_mut()
+                .retain(|_, entry| engine.node(entry.id).is_some())
+        });
+    }
 }

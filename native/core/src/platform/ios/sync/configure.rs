@@ -8,18 +8,32 @@
 use super::super::*;
 
 impl NativeRegistry {
-    pub(super) fn create_and_configure(&mut self, engine: &Engine) {
-        for (id, node) in engine.nodes() {
-            let view = self
-                .views
-                .entry(id)
-                .or_insert_with(|| create_view(id, node, self.mtm));
+    pub(super) fn create_and_configure(
+        &mut self,
+        engine: &Engine,
+        visit: &delta::Visit,
+        content: &[u32],
+    ) {
+        // Every scroll view and collection that `configure_contents` will
+        // reconfigure stops reporting until it has; views created below start
+        // in that state.
+        for id in content {
+            let Some(view) = self.views.get(id) else {
+                continue;
+            };
             if let Some(collection) = view.downcast_ref::<collection::NativeCollection>() {
                 collection.begin_update();
             }
             if let Some(scroll) = view.downcast_ref::<scroll::NativeScroll>() {
                 scroll.begin_update();
             }
+        }
+        for id in visit.configure.iter().copied() {
+            let node = engine.node(id).expect("configure ids are live");
+            let view = self
+                .views
+                .entry(id)
+                .or_insert_with(|| create_view(id, node, self.mtm));
             if node.kind == Kind::BottomNavigationBar
                 && self.applied.get(&id).is_none_or(|old| {
                     !std::ptr::eq(&**old, node) && (old.bottom_navigation != node.bottom_navigation)

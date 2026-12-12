@@ -2,13 +2,23 @@
 use super::super::*;
 
 impl NativeRegistry {
-    pub(super) fn delete(&mut self, engine: &Engine) {
-        let removed: Vec<u32> = self
-            .views
-            .keys()
-            .copied()
-            .filter(|id| engine.node(*id).is_none())
-            .collect();
+    pub(super) fn delete(&mut self, engine: &Engine, delta: &crate::PresentDelta) {
+        // Recycled rows already moved their view to the new id, so a removed id
+        // only has a view to release when it was not recycled.
+        let removed: Vec<u32> = if delta.full {
+            self.views
+                .keys()
+                .copied()
+                .filter(|id| engine.node(*id).is_none())
+                .collect()
+        } else {
+            delta
+                .removed
+                .iter()
+                .copied()
+                .filter(|id| self.views.contains_key(id) && engine.node(*id).is_none())
+                .collect()
+        };
         for id in removed {
             controls::remove(id);
             if let Some((name, child)) = self.hosted.remove(&id) {
@@ -17,10 +27,19 @@ impl NativeRegistry {
             }
             if let Some(view) = self.views.remove(&id) {
                 view.removeFromSuperview();
+                accessibility::forget(&view);
             }
         }
-        self.applied.retain(|id, _| engine.node(*id).is_some());
-        self.backgrounds.retain(|id, _| engine.node(*id).is_some());
-        self.frames.retain(|id, _| engine.node(*id).is_some());
+        if delta.full {
+            self.applied.retain(|id, _| engine.node(*id).is_some());
+            self.backgrounds.retain(|id, _| engine.node(*id).is_some());
+            self.frames.retain(|id, _| engine.node(*id).is_some());
+        } else {
+            for id in &delta.removed {
+                self.applied.remove(id);
+                self.backgrounds.remove(id);
+                self.frames.remove(id);
+            }
+        }
     }
 }
