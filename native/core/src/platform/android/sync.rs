@@ -1,6 +1,6 @@
 //! One synchronisation pass: brings the native views in line with the
 //! committed model. The phases run in a fixed order that the host relies on:
-//! rebind recycled rows, delete, create and configure each node, attach and
+//! rebind recycled rows (reviving parked ones), park and delete, create and configure each node, attach and
 //! order children, frames, then lists, navigation and modals.
 //! Every JNI call below runs on the Activity main thread (the engine owner).
 mod children;
@@ -14,8 +14,8 @@ mod rebind;
 mod widgets;
 
 use super::{context, Registry, VM};
+use crate::platform::row_recycling::Recycling;
 use crate::{engine::Frame, Engine, Error, Node, PresentDelta, Result};
-use std::collections::HashSet;
 
 /// Whether `n` is a virtual list or the document node that holds its rows.
 /// Their children are managed by `NativeHost.virtualList`, not attached directly.
@@ -24,32 +24,6 @@ fn is_virtual_parent(e: &Engine, id: u32, n: &Node) -> bool {
         || e.parent(id)
             .and_then(|parent| e.node(parent))
             .is_some_and(|parent| parent.virtual_list && parent.children.first() == Some(&id))
-}
-
-/// Virtual lists whose own node or document node was created or changed (all
-/// virtual lists on a full present): only those can recycle rows.
-pub(super) fn touched_lists(e: &Engine, delta: &PresentDelta) -> Vec<u32> {
-    if delta.full {
-        return e
-            .nodes()
-            .filter(|(_, n)| n.virtual_list)
-            .map(|(id, _)| id)
-            .collect();
-    }
-    let mut lists = HashSet::new();
-    for id in delta.created.iter().chain(delta.changed.iter()) {
-        let Some(node) = e.node(*id) else { continue };
-        if node.virtual_list {
-            lists.insert(*id);
-        } else if let Some(parent) = e.parent(*id) {
-            if e.node(parent)
-                .is_some_and(|p| p.virtual_list && p.children.first() == Some(id))
-            {
-                lists.insert(parent);
-            }
-        }
-    }
-    lists.into_iter().collect()
 }
 
 impl Registry {
@@ -62,7 +36,7 @@ impl Registry {
         &mut self,
         e: &Engine,
         delta: &PresentDelta,
-        recycled: &[(u32, u32)],
+        recycling: &Recycling,
     ) -> Result<()> {
         // created and changed are disjoint; together they are the nodes whose
         // fields (or whole view) need work.
@@ -89,12 +63,12 @@ impl Registry {
                 .map(|id| e.frame(*id).map(|f| (*id, f)))
                 .collect::<Result<_>>()?
         };
-        let rebound = self.rebind_views(e, delta, recycled);
+        let rebound = self.rebind_views(e, delta, recycling);
         let b = self.bridge.clone();
         let vm = VM.get().ok_or(Error::Tree("Android VM unavailable"))?;
         context("sync", 0);
         let mut env = vm.get_env()?;
-        self.delete_views(&mut env, &b, e, delta)?;
+        self.delete_views(&mut env, &b, e, delta, recycling)?;
         self.check_capacity(e, delta)?;
         for &id in &touched {
             let Some(n) = e.node(id) else { continue };
@@ -152,6 +126,22 @@ impl Registry {
         for id in self.views.keys() {
             if e.node(*id).is_none() {
                 bad.push(format!("view {id} outlived its node"));
+            }
+        }
+        if self.parked.len() != self.pool.len() {
+            bad.push(format!(
+                "{} parked views but the pool holds {}",
+                self.parked.len(),
+                self.pool.len()
+            ));
+        }
+        for id in self.parked.keys() {
+            if !self.pool.holds(*id) {
+                bad.push(format!("parked view {id} is not held by the pool"));
+            }
+            if e.node(*id).is_some() || self.views.contains_key(id) || self.mounted.contains_key(id)
+            {
+                bad.push(format!("parked view {id} is also live"));
             }
         }
         if !bad.is_empty() {

@@ -22,12 +22,12 @@ impl Registry {
                 .filter(|id| !self.views.contains_key(id))
                 .count()
         };
-        if self.views.len() + creating > MAX_ANDROID_VIEWS {
+        if self.views.len() + self.parked.len() + creating > MAX_ANDROID_VIEWS {
             log(
                 LOG_ERROR,
                 &format!(
-                    "refusing to create {creating} native views ({} live): Android limit is {MAX_ANDROID_VIEWS}",
-                    self.views.len()
+                    "refusing to create {creating} native views ({} live or parked): Android limit is {MAX_ANDROID_VIEWS}",
+                    self.views.len() + self.parked.len()
                 ),
             );
             return Err(Error::Tree(

@@ -16,10 +16,11 @@ pub(super) fn plan(
     engine: &Engine,
     delta: &PresentDelta,
     recycled: &[(u32, u32)],
+    previous: &imbl::HashMap<u32, std::sync::Arc<crate::Node>>,
 ) -> a11y::Plan {
     // Android announces live-region changes natively.
     if delta.full {
-        return a11y::plan(&registry.applied, engine, recycled, |_, _, _| false, false);
+        return a11y::plan(previous, engine, recycled, |_, _, _| false, false);
     }
     // A node outside created and changed is pointer-identical to its predecessor.
     let ids: Vec<u32> = delta
@@ -29,7 +30,7 @@ pub(super) fn plan(
         .copied()
         .collect();
     a11y::plan_scoped(
-        &registry.applied,
+        previous,
         engine,
         recycled,
         |_, _, _| false,
