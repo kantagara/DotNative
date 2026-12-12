@@ -17,6 +17,10 @@ DOTNET = str(pathlib.Path.home() / ".dotnet/dotnet")
 ENV = dict(os.environ, DOTNET_ROOT=str(pathlib.Path.home() / ".dotnet"),
            PATH=f"{pathlib.Path.home()}/.dotnet:{pathlib.Path.home()}/Library/Android/sdk/platform-tools:{os.environ['PATH']}",
            DOTNET_CLI_TELEMETRY_OPTOUT="1")
+# One dedicated emulator: every adb call (here and in child processes) goes to it.
+ANDROID = os.environ.get("ANDROID_SERIAL", "emulator-5556")
+ENV["ANDROID_SERIAL"] = ANDROID
+os.environ["ANDROID_SERIAL"] = ANDROID
 CLI = [DOTNET, "run", "--project", str(ROOT / "tools/DotNative.Cli"), "--"]
 # One dedicated simulator for every measurement (others may be booted for development).
 SIM = os.environ.get("FNI_SIM", "48B177A2-ABDF-40C5-A138-27AD48E213F0")
@@ -91,7 +95,14 @@ def frameworks():
 
 
 def run(cmd, timeout=3600, check=True):
-    r = subprocess.run(cmd, cwd=ROOT, env=ENV, capture_output=True, text=True, timeout=timeout)
+    # Output goes to files, not pipes: dotnet leaves build servers (VBCSCompiler, node reuse) running
+    # that inherit a pipe and keep communicate() waiting for EOF long after the build finished.
+    with tempfile.TemporaryFile("w+") as out, tempfile.TemporaryFile("w+") as err:
+        r = subprocess.run(cmd, cwd=ROOT, env=ENV, stdin=subprocess.DEVNULL, stdout=out, stderr=err, text=True,
+                           timeout=timeout)
+        out.seek(0)
+        err.seek(0)
+        r.stdout, r.stderr = out.read(), err.read()
     if check and r.returncode:
         raise RuntimeError(f"{' '.join(map(str, cmd))} failed:\n{r.stdout[-3000:]}\n{r.stderr[-2000:]}")
     return r
@@ -274,7 +285,7 @@ def android_scroll(fw, runs):
             run(["adb", "shell", "input", "swipe", "540", "1800", "540", "500", "150"], check=False)
         info = run(["adb", "shell", "dumpsys", "gfxinfo", fw["id"]], check=False).stdout
         row = {}
-        for key, pat in (("frames", r"Total frames rendered: (\d+)"), ("janky_pct", r"Janky frames: \d+ \(([\d.]+)%\)"),
+        for key, pat in (("frames", r"Total frames rendered: (\d+)"),
                          ("p50_ms", r"50th percentile: (\d+)ms"), ("p95_ms", r"95th percentile: (\d+)ms"),
                          ("p99_ms", r"99th percentile: (\d+)ms")):
             m = re.search(pat, info)
@@ -286,7 +297,15 @@ def android_scroll(fw, runs):
     run(["adb", "shell", "am", "force-stop", fw["id"]])
     if not out:
         return None
-    return {k: round(statistics.median(o[k] for o in out if k in o), 2) for k in out[0]} | {"n": len(out)}
+    res = {k: round(statistics.median(o[k] for o in out if k in o), 2) for k in out[0]} | {"n": len(out)}
+    # A 10 s swipe on a UI-thread/HWUI app renders ~600 frames. Frameworks that draw on their own
+    # GL/Skia surface present few or no HWUI frames, so gfxinfo percentiles describe something else.
+    if res.get("frames", 0) < 300:
+        res["comparable"] = False
+        res["note"] = "gfxinfo sees too few frames: the framework draws on its own surface; p95/p99 not comparable"
+    else:
+        res["comparable"] = True
+    return res
 
 
 def wait_for(probe, seconds):
@@ -306,14 +325,24 @@ def summarize(values):
             "max": round(max(values), 1), "n": len(values)}
 
 
+def write_report(report, path):
+    """Merge into an existing results file so --only reruns replace just their framework."""
+    path = pathlib.Path(path)
+    merged = json.loads(path.read_text()) if path.exists() else {"frameworks": {}}
+    merged.update({k: v for k, v in report.items() if k != "frameworks"})
+    merged["frameworks"].update(report["frameworks"])
+    path.write_text(json.dumps(merged, indent=2))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-build", action="store_true")
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--only", default="")
+    ap.add_argument("--out", default=str(SLICE / "results/2026-12-11-parity.json"))
     args = ap.parse_args()
     (SLICE / "results").mkdir(exist_ok=True)
-    report = {"date": datetime.datetime.now().isoformat(timespec="seconds"),
+    report = {"android_device": ANDROID, "ios_device": SIM, "date": datetime.datetime.now().isoformat(timespec="seconds"),
               "machine": run(["sysctl", "-n", "machdep.cpu.brand_string"]).stdout.strip(),
               "dotnet": run([DOTNET, "--version"]).stdout.strip(),
               "xcode": run(["xcodebuild", "-version"]).stdout.split("\n")[0],
@@ -343,9 +372,8 @@ def main():
         r["ios_scroll"] = ios_scroll(fw, 3)
         r["android_scroll"] = android_scroll(fw, 3)
         print(json.dumps(r, indent=1), flush=True)
-    out = SLICE / f"results/{datetime.date.today()}.json"
-    out.write_text(json.dumps(report, indent=2))
-    print(f"wrote {out}")
+        write_report(report, args.out)
+    print(f"wrote {args.out}")
 
 
 if __name__ == "__main__":

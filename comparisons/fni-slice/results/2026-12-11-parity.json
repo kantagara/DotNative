@@ -1,0 +1,191 @@
+{
+  "frameworks": {
+    "dotnative": {
+      "lines": {
+        "code": 3998,
+        "markup": 0,
+        "platform": 0,
+        "files": 15
+      },
+      "build_ios_s": {
+        "clean": 63.2,
+        "incremental": 25.4
+      },
+      "build_android_s": {
+        "clean": 70.9,
+        "incremental": 37.5
+      },
+      "ios_app_mb": 49.5,
+      "apk_mb": 40.1,
+      "apk_download_mb": 26.0,
+      "ios_start_ms": {
+        "median": 835.8,
+        "min": 834.7,
+        "max": 858.0,
+        "n": 5
+      },
+      "ios_footprint_mb": {
+        "median": 68.0,
+        "min": 65.0,
+        "max": 68.0,
+        "n": 5
+      },
+      "android_start_ms": {
+        "median": 551,
+        "min": 488,
+        "max": 604,
+        "n": 5
+      },
+      "android_pss_mb": {
+        "median": 103.4,
+        "min": 103.3,
+        "max": 103.7,
+        "n": 5
+      },
+      "ios_scroll": {
+        "fps": 58.1,
+        "p50_ms": 16.7,
+        "p95_ms": 33.3,
+        "max_ms": 208.3,
+        "slow_frames": 96,
+        "seconds": 10.1,
+        "n": 3
+      },
+      "android_scroll": {
+        "frames": 359.0,
+        "p50_ms": 57.0,
+        "p95_ms": 85.0,
+        "p99_ms": 101.0,
+        "n": 3,
+        "comparable": true
+      }
+    },
+    "maui": {
+      "lines": {
+        "code": 2348,
+        "markup": 6,
+        "platform": 50,
+        "files": 18
+      },
+      "build_ios_s": {
+        "clean": 132.4,
+        "incremental": 126.1
+      },
+      "build_android_s": {
+        "clean": 71.9,
+        "incremental": 35.4
+      },
+      "ios_app_mb": 118.6,
+      "apk_mb": 29.3,
+      "apk_download_mb": 28.1,
+      "ios_start_ms": {
+        "median": 1003.4,
+        "min": 1000.9,
+        "max": 1012.3,
+        "n": 5
+      },
+      "ios_footprint_mb": {
+        "median": 92.0,
+        "min": 92.0,
+        "max": 92.0,
+        "n": 5
+      },
+      "android_start_ms": {
+        "median": 698,
+        "min": 671,
+        "max": 775,
+        "n": 5
+      },
+      "android_pss_mb": {
+        "median": 107.4,
+        "min": 107.3,
+        "max": 107.5,
+        "n": 5
+      },
+      "ios_scroll": {
+        "fps": 50.3,
+        "p50_ms": 16.7,
+        "p95_ms": 45.0,
+        "max_ms": 125.0,
+        "slow_frames": 59,
+        "seconds": 6.4,
+        "n": 3
+      },
+      "android_scroll": {
+        "frames": 370.0,
+        "p50_ms": 53.0,
+        "p95_ms": 77.0,
+        "p99_ms": 101.0,
+        "n": 3,
+        "comparable": true
+      }
+    },
+    "avalonia": {
+      "lines": {
+        "code": 1525,
+        "markup": 1950,
+        "platform": 51,
+        "files": 36
+      },
+      "build_ios_s": {
+        "clean": 122.4,
+        "incremental": 119.0
+      },
+      "build_android_s": {
+        "clean": 43.0,
+        "incremental": 23.8
+      },
+      "ios_app_mb": 116.4,
+      "apk_mb": 26.5,
+      "apk_download_mb": 26.1,
+      "ios_start_ms": {
+        "median": 1053.1,
+        "min": 1036.0,
+        "max": 1062.0,
+        "n": 5
+      },
+      "ios_footprint_mb": {
+        "median": 126.0,
+        "min": 115.0,
+        "max": 127.0,
+        "n": 5
+      },
+      "android_start_ms": {
+        "median": 1284,
+        "min": 1183,
+        "max": 1731,
+        "n": 5
+      },
+      "android_pss_mb": {
+        "median": 175.7,
+        "min": 172.8,
+        "max": 176.1,
+        "n": 5
+      },
+      "ios_scroll": {
+        "fps": 60.1,
+        "p50_ms": 16.7,
+        "p95_ms": 23.3,
+        "max_ms": 148.3,
+        "slow_frames": 13,
+        "seconds": 10.0,
+        "n": 3
+      },
+      "android_scroll": {
+        "frames": 0.0,
+        "p50_ms": 4950.0,
+        "p95_ms": 4950.0,
+        "p99_ms": 4950.0,
+        "n": 3,
+        "comparable": false,
+        "note": "gfxinfo sees too few frames: the framework draws on its own surface; p95/p99 not comparable"
+      }
+    }
+  },
+  "android_device": "emulator-5556",
+  "ios_device": "48B177A2-ABDF-40C5-A138-27AD48E213F0",
+  "date": "2026-12-12T02:53:34",
+  "machine": "Apple M1 Pro",
+  "dotnet": "10.0.405",
+  "xcode": "Xcode 27.1"
+}
