@@ -7,8 +7,6 @@
 //! arrives. No parked tree survives its list or a full present, and item data
 //! never survives: a revived view is configured from scratch for its new node.
 //! Logical IDs are never reused.
-// Until every adapter plans through `RowPool`.
-#![allow(dead_code)]
 use crate::{Engine, Kind, Node, PresentDelta};
 use std::{
     collections::{HashMap, HashSet},
@@ -81,7 +79,8 @@ impl RowPool {
         self.ids.contains(&id)
     }
 
-    /// Number of parked ids.
+    /// Number of parked ids (the adapters' debug consistency checks).
+    #[cfg(any(test, debug_assertions))]
     pub(crate) fn len(&self) -> usize {
         self.ids.len()
     }
@@ -282,24 +281,11 @@ pub(crate) fn touched_lists(engine: &Engine, delta: &PresentDelta) -> Vec<u32> {
 }
 
 /// Same-commit transfers only, over every virtual list.
+#[cfg(test)]
 pub(crate) fn plan(previous: &imbl::HashMap<u32, Arc<Node>>, engine: &Engine) -> Vec<(u32, u32)> {
     RowPool::default()
         .plan(previous, engine, &PresentDelta::full())
         .transfers
-}
-
-/// [`plan`] restricted to the given virtual lists.
-pub(crate) fn plan_lists(
-    previous: &imbl::HashMap<u32, Arc<Node>>,
-    engine: &Engine,
-    lists: impl IntoIterator<Item = u32>,
-) -> Vec<(u32, u32)> {
-    let mut pool = RowPool::default();
-    let mut out = Recycling::default();
-    for list in lists {
-        pool.plan_list(previous, engine, list, false, &mut out);
-    }
-    out.transfers
 }
 
 #[cfg(test)]
