@@ -122,9 +122,15 @@ pub(super) fn run() {
         2,
         "empty list retains only spacers"
     );
+    // Departed rows may stay pooled for reuse (bounded per shape, as on
+    // macOS); they must be detached from every cell.
+    assert!(registry.parked.len() <= crate::platform::row_recycling::MAX_PARKED_ROWS);
     assert!(
-        registry.parked.is_empty(),
-        "nothing stays parked past the list"
+        registry
+            .parked
+            .values()
+            .all(|e| e.surface.parent().is_none()),
+        "parked rows are detached"
     );
     revival(&mut engine, &mut registry);
     window.close();
