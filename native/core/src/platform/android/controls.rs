@@ -40,6 +40,14 @@ pub(super) fn rebind(old: u32, new: u32) {
     });
 }
 
+/// Called when an evicted parked view is destroyed: its entry survived the
+/// removal of its node so that a revival could re-key it.
+pub(super) fn forget(id: u32) {
+    STATE.with(|s| {
+        s.borrow_mut().java_ids.remove(&id);
+    });
+}
+
 pub(super) fn reset() {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
@@ -117,7 +125,11 @@ impl Registry {
                     // Date pickers are never row-recycled, so their date entry is
                     // keyed by their own id (the physical id equals the logical id).
                     s.dates.remove(id);
-                    s.java_ids.remove(id);
+                    // A parked view keeps its Java id until it is revived
+                    // (`rebind`) or evicted (`forget`).
+                    if !self.pool.holds(*id) {
+                        s.java_ids.remove(id);
+                    }
                 }
             }
         });

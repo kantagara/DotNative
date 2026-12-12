@@ -42,6 +42,13 @@ struct Registry {
     bridge: Rc<Bridge>,
     views: HashMap<u32, GlobalRef>,
     mounted: HashMap<u32, String>,
+    /// Row pool shared with the planner: which departed row views stay parked.
+    pool: super::row_recycling::RowPool,
+    /// Views of rows the pool parked in an earlier (or this) commit, by the id
+    /// they last presented. Detached from the window (the root of each tree
+    /// from its parent; descendants stay attached inside it), never visited by
+    /// a live-node loop, still holding their `GlobalRef`.
+    parked: HashMap<u32, Parked>,
     applied: imbl::HashMap<u32, std::sync::Arc<crate::Node>>,
     window_background: [u8; 4],
     frames: HashMap<u32, crate::engine::Frame>,
@@ -49,6 +56,11 @@ struct Registry {
     /// full present and otherwise maintained from the delta.
     semantic: std::collections::HashSet<u32>,
     root: u32,
+}
+/// What `rebind` moves for a view: the view and the platform view type it mounted.
+struct Parked {
+    view: GlobalRef,
+    mounted: Option<String>,
 }
 thread_local! {static REGISTRY:RefCell<Option<Registry>>=const{RefCell::new(None)};}
 
@@ -98,6 +110,8 @@ fn initialize(env: &mut JNIEnv, host: &JObject) -> Result<()> {
             bridge,
             views: HashMap::new(),
             mounted: HashMap::new(),
+            pool: Default::default(),
+            parked: HashMap::new(),
             applied: imbl::HashMap::new(),
             window_background: [0; 4],
             frames: HashMap::new(),
@@ -110,23 +124,17 @@ fn initialize(env: &mut JNIEnv, host: &JObject) -> Result<()> {
 
 impl Presenter for Registry {
     fn before_commit(&mut self, engine: &Engine, commands: &[Command<'_>]) -> Result<()> {
-        budget::check_view_budget(engine, commands)
+        budget::check_view_budget(engine, self.parked.len(), commands)
     }
     fn present(&mut self, e: &mut Engine, delta: &crate::PresentDelta) -> Result<()> {
         self.update_semantic(e, delta);
-        // Recycling needs a row that disappeared and one that appeared in the same
-        // commit, so without both in the delta the plan is empty by construction.
-        // Only lists whose own node or document node changed can recycle. Computed
-        // once: the accessibility plan and the rebind phase share it.
-        let recycled = if delta.full {
-            super::row_recycling::plan(&self.applied, e)
-        } else if !delta.created.is_empty() && !delta.removed.is_empty() {
-            super::row_recycling::plan_lists(&self.applied, e, sync::touched_lists(e, delta))
-        } else {
-            Vec::new()
-        };
-        let plan = accessibility::plan(self, e, delta, &recycled);
-        self.sync(e, delta, &recycled)?;
+        // Rows that left in this or an earlier commit may be reused by rows that
+        // enter now. Computed once: the accessibility plan and the sync phases
+        // share it.
+        let recycling = self.pool.plan(&self.applied, e, delta);
+        let previous = recycling.previous(&self.applied);
+        let plan = accessibility::plan(self, e, delta, &recycling.transfers, &previous);
+        self.sync(e, delta, &recycling)?;
         accessibility::apply(self, e, plan)?;
         let actions = e.take_actions();
         if actions.is_empty() {

@@ -15,14 +15,15 @@ fn subtree_size(e: &Engine, id: u32) -> usize {
     count
 }
 /// Rejects, before commit, a batch whose created nodes would push live native views
-/// past `MAX_ANDROID_VIEWS`. Only walks the commands when it could possibly matter.
-pub(super) fn check_view_budget(e: &Engine, commands: &[Command<'_>]) -> Result<()> {
+/// past `MAX_ANDROID_VIEWS`. Parked row views hold a `GlobalRef` too. Only walks
+/// the commands when it could possibly matter.
+pub(super) fn check_view_budget(e: &Engine, parked: usize, commands: &[Command<'_>]) -> Result<()> {
     // Every created node is one command.
     let max_creates = commands.len();
-    if e.node_count() + max_creates <= MAX_ANDROID_VIEWS {
+    if e.node_count() + parked + max_creates <= MAX_ANDROID_VIEWS {
         return Ok(());
     }
-    let mut projected = e.node_count();
+    let mut projected = e.node_count() + parked;
     for command in commands {
         match command {
             Command::Create(..) => projected += 1,
