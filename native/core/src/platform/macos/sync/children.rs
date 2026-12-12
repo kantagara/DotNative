@@ -66,7 +66,10 @@ impl Registry {
     /// Unmounts the views of children that left their parent.
     pub(super) fn detach_removed_children(&self, engine: &Engine, row_hosts: &RowHosts) {
         for (id, old) in &self.applied {
-            if let Some(new) = engine.node(*id).filter(|n| n.children != old.children) {
+            if let Some(new) = engine
+                .node(*id)
+                .filter(|n| !std::ptr::eq(&**old, *n) && n.children != old.children)
+            {
                 // Children that stay keep their view mounted: removing a view
                 // from its window resigns a focused text field.
                 let stable = old
