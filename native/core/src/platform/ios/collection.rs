@@ -6,7 +6,7 @@ use objc2_ui_kit::{
     UICollectionView, UICollectionViewCell, UICollectionViewLayout,
     UICollectionViewLayoutAttributes,
 };
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
 #[derive(Default)]
 struct Geometry {
@@ -133,11 +133,50 @@ fn attach(cell: &UICollectionViewCell, view: &UIView) {
     }
     if view.superview().as_deref() != Some(&*content) {
         content.addSubview(view);
+        view.setAutoresizingMask(
+            UIViewAutoresizing::FlexibleWidth | UIViewAutoresizing::FlexibleHeight,
+        );
     }
-    view.setAutoresizingMask(
-        UIViewAutoresizing::FlexibleWidth | UIViewAutoresizing::FlexibleHeight,
-    );
-    view.setFrame(content.bounds());
+    if view.frame() != content.bounds() {
+        view.setFrame(content.bounds());
+    }
+}
+
+/// Deleted indices (in the old list) and inserted indices (in the new list), or `None` when the
+/// change is not a pure removal/insertion (duplicates, reordered survivors) or too large to be
+/// worth a batch update.
+fn row_diff(old: &[u32], new: &[u32]) -> Option<(Vec<usize>, Vec<usize>)> {
+    let new_set: HashSet<u32> = new.iter().copied().collect();
+    let old_set: HashSet<u32> = old.iter().copied().collect();
+    if new_set.len() != new.len() || old_set.len() != old.len() {
+        return None;
+    }
+    let deleted: Vec<usize> = (0..old.len())
+        .filter(|&i| !new_set.contains(&old[i]))
+        .collect();
+    let inserted: Vec<usize> = (0..new.len())
+        .filter(|&i| !old_set.contains(&new[i]))
+        .collect();
+    if deleted.len() + inserted.len() > 64 {
+        return None;
+    }
+    let kept_old = old.iter().filter(|id| new_set.contains(id));
+    let kept_new = new.iter().filter(|id| old_set.contains(id));
+    kept_old.eq(kept_new).then_some((deleted, inserted))
+}
+fn index_paths(items: &[usize]) -> Retained<NSArray<NSIndexPath>> {
+    let paths: Vec<_> = items
+        .iter()
+        .map(|&i| {
+            // SAFETY: `NSIndexPath::class()` is the NSIndexPath class; `indexPathForItem:inSection:`
+            //         takes two NSIntegers and returns a retained, non-null index path.
+            let path: Retained<NSIndexPath> = unsafe {
+                msg_send![NSIndexPath::class(), indexPathForItem: i as NSInteger, inSection: 0isize]
+            };
+            path
+        })
+        .collect();
+    NSArray::from_retained_slice(&paths)
 }
 impl NativeCollection {
     pub(super) fn new(id: u32, mtm: MainThreadMarker) -> Retained<Self> {
@@ -195,13 +234,9 @@ impl NativeCollection {
             .node(document_id)
             .expect("validated virtual document");
         let old_offset = self.contentOffset();
-        let changed = !state
-            .rows
-            .borrow()
-            .iter()
-            .map(|r| r.id)
-            .eq(document.children.iter().copied());
-        let rows = document
+        let old_ids: Vec<u32> = state.rows.borrow().iter().map(|r| r.id).collect();
+        let changed = old_ids != document.children;
+        let rows: Vec<Row> = document
             .children
             .iter()
             .map(|id| Row {
@@ -209,7 +244,6 @@ impl NativeCollection {
                 view: views[id].clone(),
             })
             .collect();
-        *state.rows.borrow_mut() = rows;
         let frame = engine.frame(document_id).expect("committed document");
         let frames: Vec<_> = document
             .children
@@ -226,18 +260,62 @@ impl NativeCollection {
             self.bounds().size.width,
             (frame.height as CGFloat).max(self.bounds().size.height),
         );
-        let geometry_changed = {
+        let (geometry_changed, resized) = {
             let data = state.geometry.borrow();
-            data.frames != frames || data.size != size
+            let by_id: HashMap<u32, CGSize> = old_ids
+                .iter()
+                .copied()
+                .zip(data.frames.iter().map(|f| f.size))
+                .collect();
+            // A row that survives the update but changes size keeps its cell.
+            let resized = document
+                .children
+                .iter()
+                .zip(&frames)
+                .any(|(id, f)| by_id.get(id).is_some_and(|s| *s != f.size));
+            (data.frames != frames || data.size != size, resized)
         };
-        *state.geometry.borrow_mut() = Geometry { frames, size };
-        if changed {
-            self.reloadData();
+        let new_geometry = Geometry { frames, size };
+        let diff = if changed && !old_ids.is_empty() && self.window().is_some() {
+            row_diff(&old_ids, &document.children)
+        } else {
+            None
+        };
+        if let Some((deleted, inserted)) = diff {
+            // Identity-preserving update: surviving rows keep their cell and row view; only the
+            // rows that left or entered the realized window are removed or added. The model
+            // changes inside the updates block so UIKit's before/after counts agree.
+            let pending = Cell::new(Some((rows, new_geometry)));
+            let updates = block2::RcBlock::new(|| {
+                if let Some((rows, geometry)) = pending.take() {
+                    *state.rows.borrow_mut() = rows;
+                    *state.geometry.borrow_mut() = geometry;
+                }
+                if !deleted.is_empty() {
+                    self.deleteItemsAtIndexPaths(&index_paths(&deleted));
+                }
+                if !inserted.is_empty() {
+                    self.insertItemsAtIndexPaths(&index_paths(&inserted));
+                }
+            });
+            let apply = block2::RcBlock::new(|| {
+                self.performBatchUpdates_completion(Some(&updates), None);
+            });
+            UIView::performWithoutAnimation(&apply, self.mtm());
+        } else {
+            *state.rows.borrow_mut() = rows;
+            *state.geometry.borrow_mut() = new_geometry;
+            if changed {
+                self.reloadData();
+            } else if geometry_changed {
+                self.collectionViewLayout().invalidateLayout();
+            }
         }
-        if geometry_changed {
-            self.collectionViewLayout().invalidateLayout();
+        // Offsets alone move nothing here: layout is only needed when rows or geometry changed.
+        let relayout = changed || geometry_changed;
+        if relayout {
+            self.layoutIfNeeded();
         }
-        self.layoutIfNeeded();
         let offset = if new || state.revision.get() != node.scroll_position.0 {
             node.scroll_position.1 as CGFloat
         } else {
@@ -251,18 +329,20 @@ impl NativeCollection {
         );
         if self.contentOffset() != target {
             self.setContentOffset(target);
+            self.layoutIfNeeded();
         }
-        self.layoutIfNeeded();
         // A row may change size without receiving a new cell or data-source callback.
-        for path in self.indexPathsForVisibleItems() {
-            // SAFETY: `path` is a live NSIndexPath returned by `indexPathsForVisibleItems`; `item`
-            //         takes no arguments and returns NSInteger.
-            let index: NSInteger = unsafe { msg_send![&*path, item] };
-            if let (Some(cell), Some(row)) = (
-                self.cellForItemAtIndexPath(&path),
-                state.rows.borrow().get(index as usize),
-            ) {
-                attach(&cell, &row.view);
+        if resized {
+            for path in self.indexPathsForVisibleItems() {
+                // SAFETY: `path` is a live NSIndexPath returned by `indexPathsForVisibleItems`;
+                //         `item` takes no arguments and returns NSInteger.
+                let index: NSInteger = unsafe { msg_send![&*path, item] };
+                if let (Some(cell), Some(row)) = (
+                    self.cellForItemAtIndexPath(&path),
+                    state.rows.borrow().get(index as usize),
+                ) {
+                    attach(&cell, &row.view);
+                }
             }
         }
         state.updating.set(false);
