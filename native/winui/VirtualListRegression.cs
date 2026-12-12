@@ -92,6 +92,12 @@ public static unsafe partial class WinUIBridge
                         throw new InvalidOperationException(
                             "Leaf recycling was not exercised or exceeded its bound"
                         );
+                    // Rows leave and enter in different updates while scrolling, so
+                    // parked row trees must have been revived, within the per-list cap.
+                    if (_renderer.RevivedParkedTrees == 0 || _renderer.MaxParkedRowsPerList > 8)
+                        throw new InvalidOperationException(
+                            $"Parked row trees were not revived or exceeded their bound: revived={_renderer.RevivedParkedTrees}, parked={_renderer.MaxParkedRowsPerList}"
+                        );
                     var button = Descendants(_scroll.Node.Id)
                         .First(e =>
                             e.Recycled && e.Content is Button && e.Node.Text.StartsWith("Item ")
@@ -109,7 +115,7 @@ public static unsafe partial class WinUIBridge
                     )
                     {
                         Console.WriteLine(
-                            $"PASS virtual list fast scroll/reversal: {_frames} covered frames, height={scroll.ViewportHeight:0}, bounded rows; {_renderer.ReusedRowTrees} complete row reuses, {_renderer.ReusedLeafControls} leaf reuses, recycled callback selects correct item"
+                            $"PASS virtual list fast scroll/reversal: {_frames} covered frames, height={scroll.ViewportHeight:0}, bounded rows; {_renderer.ReusedRowTrees} complete row reuses ({_renderer.RevivedParkedTrees} from parked rows), {_renderer.ReusedLeafControls} leaf reuses, recycled callback selects correct item"
                         );
                         Dispose();
                         _complete();

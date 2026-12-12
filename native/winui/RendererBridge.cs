@@ -353,6 +353,21 @@ public static unsafe partial class WinUIBridge
         private int _borderGeneration;
         internal bool Active = true;
         internal bool Recycled;
+
+        // A reused element must behave like a fresh one for its new node. Apply
+        // writes every visual property unconditionally (or compares against the
+        // content it actually holds), so only the per-element bookkeeping that
+        // Apply compares with the incoming node needs a reset here: a fresh
+        // element starts at revision 0 and with no scroll metric reported.
+        internal void Revive()
+        {
+            Recycled = true;
+            Active = true;
+            FocusRevision = 0;
+            ScrollRevision = 0;
+            LastScroll = null;
+            StopTabAnimation();
+        }
         private bool _presented, _pendingTabEntrance, _textApplied;
         internal int TabEntranceCount;
         private Microsoft.UI.Composition.Vector3KeyFrameAnimation? _tabAnimation;
@@ -1215,7 +1230,7 @@ public static unsafe partial class WinUIBridge
                 || element.Node.Kind is not (2 or 3)
                 || element.Node.BackgroundImage.Length != 0 || element.Node.BorderSvg.Length != 0
                 || element.Content is Control { FocusState: not FocusState.Unfocused }
-                || element.Content is Button { IsPressed: true }) return;
+                || element.Content is Button { IsPressed: true } or Button { IsPointerOver: true }) return;
             if (!_leafPool.TryGetValue(element.Node.Kind, out var pool))
                 _leafPool.Add(element.Node.Kind, pool = new());
             if (pool.Count < 32)
@@ -1233,8 +1248,7 @@ public static unsafe partial class WinUIBridge
             if (_leafPool.TryGetValue(node.Kind, out var pool) && pool.TryPop(out var element))
             {
                 ReusedLeafControls++;
-                element.Recycled = true;
-                element.Active = true;
+                element.Revive();
                 return element;
             }
             return new Element(node, this);
@@ -1279,6 +1293,11 @@ public static unsafe partial class WinUIBridge
                 element.NavigationAnimation?.Stop();
                 element.StopTabAnimation();
             }
+            foreach (var rows in _parked.Values)
+                foreach (var row in rows)
+                    foreach (var element in row.Tree)
+                        Retire(element);
+            _parked.Clear();
             Source.Content = null;
             MeasurementRoot.Children.Clear();
             _leafPool.Clear();
@@ -1287,7 +1306,55 @@ public static unsafe partial class WinUIBridge
             Source.Dispose();
         }
 
-        internal int ReusedRowTrees;
+        internal int ReusedRowTrees, RevivedParkedTrees;
+
+        // Row trees that left a virtual list in an earlier update, by scroll
+        // element id, oldest first. The rows of a scrolling list leave and enter
+        // in different updates, so a departed tree is kept until a later row of
+        // the same shape arrives. A parked element is in no visual tree and not
+        // in `Elements` (so no per-update loop, Apply or event reaches it); its
+        // root has a fresh wrapper, its descendants stay in the row's inner panel.
+        private sealed class ParkedRow
+        {
+            internal readonly string Shape;
+            internal readonly List<Element> Tree;
+            internal ParkedRow(string shape, List<Element> tree)
+            {
+                Shape = shape;
+                Tree = tree;
+            }
+        }
+        private const int MaxParkedRows = 8;
+        private readonly Dictionary<uint, List<ParkedRow>> _parked = new();
+        internal int ParkedRowCount => _parked.Values.Sum(rows => rows.Count);
+        internal int MaxParkedRowsPerList => _parked.Values.Select(rows => rows.Count).DefaultIfEmpty(0).Max();
+
+        // The cleanup of a removed element, minus detaching it.
+        private static void Retire(Element element)
+        {
+            element.Active = false;
+            ++element.NavigationGeneration;
+            element.NavigationAnimation?.Stop();
+            element.StopTabAnimation();
+        }
+
+        private void DestroyTree(List<Element> tree)
+        {
+            foreach (var e in tree)
+            {
+                Retire(e);
+                Detach(e.Root);
+                PoolLeaf(e);
+            }
+        }
+
+        private void DestroyParked(uint list)
+        {
+            if (!_parked.Remove(list, out var rows))
+                return;
+            foreach (var row in rows)
+                DestroyTree(row.Tree);
+        }
 
         private void RecycleRows(uint[] removed, PresentationNode[] changed)
         {
@@ -1296,7 +1363,7 @@ public static unsafe partial class WinUIBridge
             bool OldTree(uint id, List<Element> tree, List<string> shape)
             {
                 if (tree.Count >= 256 || !retired.Contains(id) || !Elements.TryGetValue(id, out var e)
-                    || e.Node.Kind is not (1 or 2 or 3) || e.Node.BackgroundImage.Length != 0
+                    || e.Node.Kind is not (1 or 2 or 3 or 8 or 9) || e.Node.BackgroundImage.Length != 0
                     || e.Node.BorderSvg.Length != 0 || !ReferenceEquals(e.Root.Child, e.Content)
                     || e.Content is Control c && c.FocusState != FocusState.Unfocused
                     || e.Content is Button b && (b.IsPressed || b.IsPointerOver)) return false;
@@ -1308,47 +1375,107 @@ public static unsafe partial class WinUIBridge
             bool NewTree(uint id, List<PresentationNode> tree, List<string> shape)
             {
                 if (tree.Count >= 256 || Elements.ContainsKey(id) || !incoming.TryGetValue(id, out var n)
-                    || n.Kind is not (1 or 2 or 3) || n.BackgroundImage.Length != 0 || n.BorderSvg.Length != 0) return false;
+                    || n.Kind is not (1 or 2 or 3 or 8 or 9) || n.BackgroundImage.Length != 0 || n.BorderSvg.Length != 0) return false;
                 tree.Add(n);
                 shape.Add($"{n.Kind}:{n.Children.Length}");
                 foreach (var child in n.Children) if (!NewTree(child, tree, shape)) return false;
                 return true;
             }
+            // Parked rows never outlive their list.
+            foreach (var list in _parked.Keys.ToArray())
+                if (retired.Contains(list) || !Elements.TryGetValue(list, out var listElement)
+                    || !listElement.Node.Virtualized
+                    || incoming.TryGetValue(list, out var listNode) && !listNode.Virtualized)
+                    DestroyParked(list);
             // Match only rows inside a surviving scroll document, never across lists.
             foreach (var scroll in Elements.Values.Where(e => e.Node.Kind == 4 && e.Node.Virtualized).ToArray())
             {
-                if (retired.Contains(scroll.Node.Id) || scroll.Node.Children.Length != 1) continue;
+                uint listId = scroll.Node.Id;
+                if (retired.Contains(listId) || scroll.Node.Children.Length != 1) continue;
+                if (incoming.TryGetValue(listId, out var nextList) && !nextList.Virtualized) continue;
                 uint documentId = scroll.Node.Children[0];
                 if (!Elements.TryGetValue(documentId, out var document) || !incoming.TryGetValue(documentId, out var nextDocument)) continue;
-                var spare = new Dictionary<string, Stack<List<Element>>>();
+                // Complete removed row trees of the previous document, in document order.
+                var departed = new List<ParkedRow?>();
                 foreach (var row in document.Node.Children)
                 {
                     var tree = new List<Element>(); var shape = new List<string>();
-                    if (!OldTree(row, tree, shape)) continue;
-                    var key = string.Join(",", shape);
-                    if (!spare.TryGetValue(key, out var bucket)) spare[key] = bucket = new();
-                    bucket.Push(tree);
+                    if (OldTree(row, tree, shape)) departed.Add(new ParkedRow(string.Join(",", shape), tree));
                 }
+                _parked.TryGetValue(listId, out var pool);
                 foreach (var row in nextDocument.Children)
                 {
                     var tree = new List<PresentationNode>(); var shape = new List<string>();
-                    if (!NewTree(row, tree, shape) || !spare.TryGetValue(string.Join(",", shape), out var bucket) || bucket.Count == 0) continue;
-                    var old = bucket.Pop();
-                    // Keep the inner row Canvas and its controls; WinUI needs a fresh outer wrapper after detachment.
-                    Detach(old[0].Root);
-                    old[0].Root.Child = null;
-                    old[0].Root = new Border { Child = old[0].Content };
+                    if (!NewTree(row, tree, shape)) continue;
+                    var key = string.Join(",", shape);
+                    // A row leaving in this update first, then the most recently parked tree.
+                    List<Element>? old = null;
+                    bool fromPool = false;
+                    for (int i = departed.Count - 1; i >= 0; i--)
+                        if (departed[i] is { } candidate && candidate.Shape == key)
+                        {
+                            old = candidate.Tree;
+                            departed[i] = null;
+                            break;
+                        }
+                    if (old is null && pool is not null)
+                    {
+                        int found = pool.FindLastIndex(p => p.Shape == key);
+                        if (found >= 0)
+                        {
+                            old = pool[found].Tree;
+                            pool.RemoveAt(found);
+                            fromPool = true;
+                        }
+                    }
+                    if (old is null) continue;
+                    if (!fromPool)
+                    {
+                        // Keep the inner row Canvas and its controls; WinUI needs a fresh outer wrapper after detachment.
+                        Detach(old[0].Root);
+                        old[0].Root.Child = null;
+                        old[0].Root = new Border { Child = old[0].Content };
+                    }
                     for (int index = 0; index < old.Count; index++)
                     {
                         var e = old[index];
-                        Elements.Remove(e.Node.Id);
-                        e.StopTabAnimation();
-                        e.Recycled = true;
+                        // A parked element already left `Elements` when it was parked.
+                        if (!fromPool) Elements.Remove(e.Node.Id);
+                        e.Revive();
                         Elements.Add(tree[index].Id, e);
                         if (e.Node.Kind is 2 or 3) ReusedLeafControls++;
                     }
                     ReusedRowTrees++;
+                    if (fromPool) RevivedParkedTrees++;
                 }
+                // Park what nobody took: at most MaxParkedRows per list, the
+                // oldest go first (parked trees, then the earliest of these).
+                var leftover = departed.OfType<ParkedRow>().ToList();
+                if (leftover.Count > MaxParkedRows)
+                    leftover.RemoveRange(0, leftover.Count - MaxParkedRows);
+                if (leftover.Count > 0)
+                {
+                    pool ??= new();
+                    int excess = Math.Max(0, pool.Count + leftover.Count - MaxParkedRows);
+                    for (int i = 0; i < excess; i++)
+                        DestroyTree(pool[i].Tree);
+                    pool.RemoveRange(0, excess);
+                    foreach (var row in leftover)
+                    {
+                        var root = row.Tree[0];
+                        Detach(root.Root);
+                        root.Root.Child = null;
+                        root.Root = new Border { Child = root.Content };
+                        foreach (var e in row.Tree)
+                        {
+                            Elements.Remove(e.Node.Id);
+                            Retire(e);
+                        }
+                        pool.Add(row);
+                    }
+                }
+                if (pool is { Count: > 0 }) _parked[listId] = pool;
+                else _parked.Remove(listId);
             }
         }
 
