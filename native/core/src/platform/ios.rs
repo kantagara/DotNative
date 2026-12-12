@@ -120,7 +120,7 @@ pub fn initialize(host: Retained<UIView>, mtm: MainThreadMarker) -> Result<()> {
 }
 
 impl Presenter for NativeRegistry {
-    fn present(&mut self, engine: &mut Engine) -> Result<()> {
+    fn present(&mut self, engine: &mut Engine, _delta: &crate::PresentDelta) -> Result<()> {
         let plan = accessibility::plan(self, engine);
         self.sync(engine)?;
         accessibility::apply(self, engine, plan);

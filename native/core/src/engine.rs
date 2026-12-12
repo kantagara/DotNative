@@ -19,6 +19,8 @@ mod apply;
 pub(crate) mod blobs;
 mod build;
 mod commit;
+mod delta;
+pub use delta::PresentDelta;
 mod layout;
 mod validate;
 use layout::LayoutContext;
@@ -45,6 +47,8 @@ pub struct Engine {
     /// Nodes changed by presentation-only commits since the active layout.
     dirty_since_layout: HashSet<u32>,
     reported_layouts: HashMap<u32, (u32, f32, f32)>,
+    /// What changed since the last `take_present_delta`.
+    present: delta::PresentState,
     /// Committed imperative requests (dialogs, scripts) awaiting presentation.
     actions: Vec<crate::native_controls::Action>,
     /// Native text sizes by immutable node state and Taffy's exact query. The two
@@ -53,6 +57,10 @@ pub struct Engine {
     text_sizes: HashMap<u32, TextSizes>,
     #[cfg(test)]
     pub(crate) layout_passes: usize,
+    /// Tests: take the present delta whenever it is full so every later commit
+    /// is cross-checked against a full diff (`check_pending`).
+    #[cfg(test)]
+    pub(crate) auto_present: bool,
 }
 type TextQuery = (Size<Option<f32>>, Size<AvailableSpace>);
 struct TextSizes {
@@ -73,10 +81,13 @@ impl Engine {
             spare: None,
             dirty_since_layout: HashSet::new(),
             reported_layouts: HashMap::new(),
+            present: delta::PresentState::new(),
             actions: Vec::new(),
             text_sizes: HashMap::new(),
             #[cfg(test)]
             layout_passes: 0,
+            #[cfg(test)]
+            auto_present: false,
         }
     }
     pub fn node(&self, id: u32) -> Option<&Node> {

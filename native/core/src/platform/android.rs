@@ -108,7 +108,7 @@ impl Presenter for Registry {
     fn before_commit(&mut self, engine: &Engine, commands: &[Command<'_>]) -> Result<()> {
         budget::check_view_budget(engine, commands)
     }
-    fn present(&mut self, e: &mut Engine) -> Result<()> {
+    fn present(&mut self, e: &mut Engine, _delta: &crate::PresentDelta) -> Result<()> {
         let plan = accessibility::plan(self, e);
         self.sync(e)?;
         accessibility::apply(self, e, plan)?;

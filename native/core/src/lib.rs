@@ -49,7 +49,7 @@ pub use ffi::{
 };
 pub mod platform;
 mod protocol;
-pub use engine::{Engine, Frame, Measure, Node, RequireNativeMeasure};
+pub use engine::{Engine, Frame, Measure, Node, PresentDelta, RequireNativeMeasure};
 pub use protocol::{Kind, LayoutStyle, Style};
 pub use session::initialize;
 #[cfg(test)]

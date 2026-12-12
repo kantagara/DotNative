@@ -23,7 +23,10 @@ impl Measure for FixtureMeasure {
     }
 }
 pub(crate) fn engine() -> Engine {
-    Engine::new(Box::new(FixtureMeasure))
+    let mut engine = Engine::new(Box::new(FixtureMeasure));
+    // Every commit of every fixture is cross-checked against a full diff.
+    engine.auto_present = true;
+    engine
 }
 pub(crate) fn initial() -> Vec<u8> {
     BatchBuilder::default()

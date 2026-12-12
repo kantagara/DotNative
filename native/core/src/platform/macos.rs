@@ -124,7 +124,7 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
 /// The registry is the AppKit half of the shared flush: after the engine
 /// commits a batch and reports layouts, the views are brought in line.
 impl crate::session::Presenter for Registry {
-    fn present(&mut self, engine: &mut Engine) -> Result<()> {
+    fn present(&mut self, engine: &mut Engine, _delta: &crate::PresentDelta) -> Result<()> {
         let plan = accessibility::plan(self, engine);
         self.sync(engine)?;
         accessibility::apply(self, engine, plan);

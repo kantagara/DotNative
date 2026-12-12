@@ -20,20 +20,27 @@ impl Engine {
         let changes = model.apply(commands).inspect_err(|_| {
             crate::diagnostics::describe_command(commands);
         })?;
+        let full = changes.full;
         let changed = &changes.ids;
         self.validate_changed(&model, changed)?;
         self.decode_backgrounds(&model, changed)?;
         if !self.needs_layout(commands, &model) {
+            self.note_presentation_commit(&model, &changes.ids, full);
             self.model = model;
             self.dirty_since_layout.extend(changes.ids);
             self.queue_actions(actions);
             crate::mark_committed();
+            #[cfg(test)]
+            self.check_commit();
             return Ok(());
         }
         self.decode_images(&model, changed)?;
         let built = self.build_layout(&model, changed)?;
         self.prune_text_sizes(&model, &built.since_active);
+        self.note_layout_commit(&model, &built, &changes.ids, full);
         self.swap_generation(model, built, actions);
+        #[cfg(test)]
+        self.check_commit();
         Ok(())
     }
 

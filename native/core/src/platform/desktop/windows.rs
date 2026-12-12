@@ -92,7 +92,7 @@ struct Registry {
 }
 thread_local! { static REGISTRY: RefCell<Option<Registry>> = const { RefCell::new(None) }; }
 impl Presenter for Registry {
-    fn present(&mut self, engine: &mut Engine) -> Result<()> {
+    fn present(&mut self, engine: &mut Engine, _delta: &crate::PresentDelta) -> Result<()> {
         let mut rect = RECT::default();
         // SAFETY: `self.host` is the live top-level HWND created by `run_preview`
         // and owned by this thread; `rect` is a valid out-pointer.
