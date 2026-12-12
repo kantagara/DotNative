@@ -776,19 +776,17 @@ private void publishActivation(android.content.Intent intent) {
             }
         }finally{n.updating=false;}
     }
-    private final android.util.LruCache<String,android.graphics.Bitmap> decodedImages = new android.util.LruCache<String,android.graphics.Bitmap>(32*1024*1024){
-        @Override protected int sizeOf(String key,android.graphics.Bitmap bitmap){return bitmap.getAllocationByteCount();}
+    private final android.util.LruCache<Long,android.graphics.Bitmap> decodedImages = new android.util.LruCache<Long,android.graphics.Bitmap>(32*1024*1024){
+        @Override protected int sizeOf(Long key,android.graphics.Bitmap bitmap){return bitmap.getAllocationByteCount();}
     };
     private static int imageOrientation(byte[] data){
         try{return new android.media.ExifInterface(new java.io.ByteArrayInputStream(data)).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,1);}
         catch(java.io.IOException ignored){return 1;}
     }
-    private android.graphics.Bitmap decodeImage(byte[] data){
-        final String key;
-        try{key=android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(data),android.util.Base64.NO_WRAP);}
-        catch(java.security.NoSuchAlgorithmException error){throw new IllegalStateException(error);}
-        android.graphics.Bitmap bitmap=decodedImages.get(key);
-        if(bitmap==null){
+    /** The decoded bitmap for the core's interned payload id; with only the id given and no cache entry it returns null so the core resends the bytes. */
+    private android.graphics.Bitmap decodeImage(long id,byte[] data){
+        android.graphics.Bitmap bitmap=id==0?null:decodedImages.get(id);
+        if(bitmap==null && data!=null){
             // Decompression-bomb guard: read the header first and refuse oversized images before any pixel allocation.
             android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
             android.graphics.BitmapFactory.decodeByteArray(data,0,data.length,bounds);
@@ -811,15 +809,23 @@ private void publishActivation(android.content.Intent intent) {
                 if(upright!=bitmap)bitmap.recycle();
                 bitmap=upright;
             }
-            decodedImages.put(key,bitmap);
+            if(id!=0)decodedImages.put(id,bitmap);
         }
         return bitmap;
     }
-    public void backgroundImage(View view,byte[] data,int fit){
+    public boolean backgroundImage(View view,long id,byte[] data,int fit){
         NodeView node=(NodeView)view;
-        node.backgroundBitmap=data.length==0?null:decodeImage(data);
-        if(data.length!=0 && node.backgroundBitmap==null)throw new IllegalArgumentException("Invalid background image");
+        if(id==0 && (data==null || data.length==0))node.backgroundBitmap=null;
+        else{
+            android.graphics.Bitmap bitmap=decodeImage(id,data);
+            if(bitmap==null){
+                if(data==null)return false;
+                throw new IllegalArgumentException("Invalid background image");
+            }
+            node.backgroundBitmap=bitmap;
+        }
         node.backgroundFit=fit;applyBox(node);
+        return true;
     }
     public void imageTint(View view,boolean enabled,int color){
         ImageView image=(ImageView)((NodeView)view).content;
@@ -829,10 +835,14 @@ private void publishActivation(android.content.Intent intent) {
         ImageView image=(ImageView)((NodeView)view).content;
         image.setScaleType(new ImageView.ScaleType[]{ImageView.ScaleType.FIT_CENTER,ImageView.ScaleType.CENTER_CROP,ImageView.ScaleType.FIT_XY,ImageView.ScaleType.CENTER,ImageView.ScaleType.CENTER_INSIDE}[fit]);
     }
-    public void image(View view,byte[] data){
-        android.graphics.Bitmap image=decodeImage(data);
-        if(image==null)throw new IllegalArgumentException("Invalid encoded image");
+    public boolean image(View view,long id,byte[] data){
+        android.graphics.Bitmap image=decodeImage(id,data);
+        if(image==null){
+            if(data==null)return false;
+            throw new IllegalArgumentException("Invalid encoded image");
+        }
         ((ImageView)((NodeView)view).content).setImageBitmap(image);
+        return true;
     }
     public void frame(View view,float x,float y,float w,float h){
         NodeView n=(NodeView)view;n.x=x*density;n.y=y*density;n.w=w*density;n.h=h*density;

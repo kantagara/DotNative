@@ -16,7 +16,7 @@ mod measure;
 mod style;
 pub use measure::{Frame, Measure, RequireNativeMeasure};
 mod apply;
-mod blobs;
+pub(crate) mod blobs;
 mod build;
 mod commit;
 mod layout;
