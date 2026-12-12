@@ -295,6 +295,7 @@ pub(super) fn rebind(view: &UIView, id: u32) {
     });
 }
 
+/// `previous` is the applied snapshot plus the nodes of revived views.
 /// A full delta runs the shared whole-tree plan; otherwise the shared scoped plan
 /// considers only the created and changed nodes (`visit.configure`). `registry.semantic_nodes` tracks how many
 /// nodes carry semantics, replacing the "any node has semantics" scan.
@@ -304,6 +305,7 @@ pub(super) fn plan(
     delta: &crate::PresentDelta,
     visit: &super::delta::Visit,
     recycled: &[(u32, u32)],
+    previous: &imbl::HashMap<u32, Arc<Node>>,
 ) -> a11y::Plan {
     // Multiline changes replace the UIKit editor class.
     let force = |_: u32, node: &Node, old: Option<&Node>| {
@@ -315,27 +317,27 @@ pub(super) fn plan(
             .nodes()
             .filter(|(_, node)| a11y::has_semantics(node))
             .count();
-        return a11y::plan(&registry.applied, engine, recycled, force, true);
+        return a11y::plan(previous, engine, recycled, force, true);
     }
     // The count follows the committed tree: add each created or changed node's
     // new state and subtract the state last applied under its id; removed ids
     // give theirs up.
-    let previous = &registry.applied;
+    let applied = &registry.applied;
     let semantic = |node: Option<&Node>| usize::from(node.is_some_and(a11y::has_semantics));
     let mut count = registry.semantic_nodes;
     for id in &visit.configure {
         if let Some(node) = engine.node(*id) {
             count += semantic(Some(node));
-            count = count.saturating_sub(semantic(previous.get(id).map(Arc::as_ref)));
+            count = count.saturating_sub(semantic(applied.get(id).map(Arc::as_ref)));
         }
     }
     for id in &delta.removed {
-        count = count.saturating_sub(semantic(previous.get(id).map(Arc::as_ref)));
+        count = count.saturating_sub(semantic(applied.get(id).map(Arc::as_ref)));
     }
     registry.semantic_nodes = count;
     // Every node outside created and changed is pointer-identical to `applied`.
     a11y::plan_scoped(
-        &registry.applied,
+        previous,
         engine,
         recycled,
         force,

@@ -4,7 +4,6 @@
 //! `Arc<Node>` applied last time, and outside created/moved has the same frame).
 use super::*;
 use crate::PresentDelta;
-use std::sync::Arc;
 
 /// The ids each sync phase loops over.
 pub(super) struct Visit {
@@ -139,34 +138,4 @@ pub(super) fn is_virtual_parent(engine: &Engine, id: u32) -> bool {
             .parent(id)
             .and_then(|parent| engine.node(parent))
             .is_some_and(|parent| parent.virtual_list && parent.children.first() == Some(&id))
-}
-
-/// Row transfers for this commit (`platform::row_recycling`). Only lists whose
-/// own node or document changed can recycle: rows are children of the document,
-/// so a created or removed row changes it.
-pub(super) fn recycle_plan(
-    previous: &imbl::HashMap<u32, Arc<Node>>,
-    engine: &Engine,
-    delta: &PresentDelta,
-) -> Vec<(u32, u32)> {
-    if delta.full {
-        return crate::platform::row_recycling::plan(previous, engine);
-    }
-    let mut lists = HashSet::new();
-    for id in delta.created.iter().chain(delta.changed.iter()) {
-        let Some(node) = engine.node(*id) else {
-            continue;
-        };
-        if node.virtual_list {
-            lists.insert(*id);
-        } else if let Some(parent) = engine.parent(*id) {
-            if engine
-                .node(parent)
-                .is_some_and(|p| p.virtual_list && p.children.first() == Some(id))
-            {
-                lists.insert(parent);
-            }
-        }
-    }
-    crate::platform::row_recycling::plan_lists(previous, engine, lists)
 }
