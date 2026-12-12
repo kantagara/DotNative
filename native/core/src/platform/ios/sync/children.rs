@@ -11,20 +11,36 @@ fn stable_order(old: &[u32], new: &[u32]) -> bool {
 }
 
 impl NativeRegistry {
-    pub(super) fn attach_children(&mut self, engine: &Engine, virtual_parents: &HashSet<u32>) {
+    pub(super) fn attach_children(
+        &mut self,
+        engine: &Engine,
+        delta: &crate::PresentDelta,
+        visit: &delta::Visit,
+    ) {
+        let virtual_parent = |id: u32| delta::is_virtual_parent(engine, id);
+        // Nodes whose previous node (if any) can differ: only changed ones have
+        // both an old and a new node to compare, created ones are handled below.
+        let previous: Vec<u32> = if delta.full {
+            self.applied.keys().copied().collect()
+        } else {
+            delta.changed.iter().copied().collect()
+        };
         // Detach dropped children first, so reparenting cannot temporarily create
         // a UIKit ancestor cycle when the new valid tree inverts old ancestry.
         // A child that stays under its parent keeps its view in place: removing
         // a view from the window resigns its first responder, so a text field
         // would lose focus (and dismiss the keyboard) whenever a sibling changed.
-        for (id, old) in &self.applied {
+        for id in &previous {
+            let Some(old) = self.applied.get(id) else {
+                continue;
+            };
             let Some(new) = engine
                 .node(*id)
                 .filter(|new| !std::ptr::eq(*new, &**old) && new.children != old.children)
             else {
                 continue;
             };
-            if old.kind == Kind::Navigation || virtual_parents.contains(id) {
+            if old.kind == Kind::Navigation || virtual_parent(*id) {
                 continue;
             }
             let stable = stable_order(&old.children, &new.children);
@@ -44,13 +60,14 @@ impl NativeRegistry {
                 }
             }
         }
-        for (id, node) in engine.nodes() {
+        for id in visit.configure.iter().copied() {
+            let node = engine.node(id).expect("configure ids are live");
             if self
                 .applied
                 .get(&id)
                 .is_none_or(|old| !std::ptr::eq(&**old, node) && (old.children != node.children))
             {
-                if node.kind == Kind::Navigation || virtual_parents.contains(&id) {
+                if node.kind == Kind::Navigation || virtual_parent(id) {
                     continue;
                 }
                 let parent = &self.views[&id];
@@ -90,9 +107,10 @@ impl NativeRegistry {
                 }
             }
         }
-        for (id, node) in engine.nodes() {
+        for id in visit.configure.iter().copied() {
+            let node = engine.node(id).expect("configure ids are live");
             if node.kind != Kind::Navigation
-                && !virtual_parents.contains(&id)
+                && !virtual_parent(id)
                 && self.applied.get(&id).is_none_or(|old| {
                     !std::ptr::eq(&**old, node)
                         && ({

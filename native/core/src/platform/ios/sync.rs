@@ -15,38 +15,65 @@ use crate::platform::apple::transaction::NoLayerAnimations;
 impl NativeRegistry {
     /// Call only after Engine::flush succeeds. Returns before UIKit draws the
     /// run-loop frame. Objective-C exceptions remain fatal, not rollback events.
-    pub fn sync(&mut self, engine: &Engine) -> Result<()> {
+    /// A full delta visits every node; otherwise each phase visits the ids in
+    /// `visit` (see `delta.rs`). `recycled` are the (old, new) row transfers.
+    pub(super) fn sync(
+        &mut self,
+        engine: &Engine,
+        delta: &crate::PresentDelta,
+        visit: &delta::Visit,
+        recycled: &[(u32, u32)],
+    ) -> Result<()> {
         // Preflight every fallible engine lookup before touching presentation.
-        let frames: Vec<_> = engine
-            .nodes()
-            .map(|(id, _)| engine.frame(id).map(|f| (id, f)))
+        let frames: Vec<_> = visit
+            .touched
+            .iter()
+            .map(|id| engine.frame(*id).map(|f| (*id, f)))
             .collect::<Result<_>>()?;
-        let virtual_parents: HashSet<u32> = engine
-            .nodes()
-            .filter(|(_, n)| n.virtual_list)
-            // INVARIANT: the engine validated every virtual list to have exactly one child.
-            .flat_map(|(id, n)| [id, n.children[0]])
-            .collect();
+        let navigations = visit.navigations(engine, delta.full, &self.nav_busy);
+        let content = visit.content_ids(engine, delta.full, &navigations);
         autoreleasepool(|_| {
             let _transaction = NoLayerAnimations::new();
-            self.rebind(engine);
-            self.delete(engine);
-            self.create_and_configure(engine);
-            self.attach_children(engine, &virtual_parents);
+            self.rebind(engine, delta, recycled);
+            self.delete(engine, delta);
+            self.create_and_configure(engine, visit, &content);
+            self.attach_children(engine, delta, visit);
             self.apply_frames(engine, frames);
-            self.configure_contents(engine);
-            for (id, node) in engine.nodes() {
+            self.configure_contents(engine, visit, &content);
+            for id in &visit.configure {
+                let node = engine.node(*id).expect("configure ids are live");
                 gestures::sync(
-                    id,
-                    &self.views[&id],
-                    self.applied.get(&id).map(|old| &**old),
+                    *id,
+                    &self.views[id],
+                    self.applied.get(id).map(|old| &**old),
                     node,
                     self.mtm,
                 );
             }
             drop(_transaction);
-            self.post_layout(engine);
+            self.post_layout(engine, delta, visit, &navigations);
         });
+        #[cfg(debug_assertions)]
+        self.assert_in_sync(engine);
         Ok(())
+    }
+
+    /// Debug self-check after every sync: the registry mirrors the committed
+    /// tree exactly, which is what an incremental sync must preserve.
+    #[cfg(debug_assertions)]
+    fn assert_in_sync(&self, engine: &Engine) {
+        let mut live = 0;
+        for (id, _) in engine.nodes() {
+            live += 1;
+            assert!(self.views.contains_key(&id), "node {id} has no view");
+            assert_eq!(
+                self.frames.get(&id),
+                engine.frame(id).ok().as_ref(),
+                "stale frame cache for node {id}"
+            );
+        }
+        assert_eq!(self.views.len(), live, "a view outlived its node");
+        assert_eq!(self.frames.len(), live, "a frame entry outlived its node");
+        assert_eq!(self.applied.len(), live, "applied snapshot size");
     }
 }

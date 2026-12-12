@@ -2,8 +2,38 @@
 use super::super::*;
 
 impl NativeRegistry {
-    pub(super) fn configure_contents(&mut self, engine: &Engine) {
-        for (id, node) in engine.nodes() {
+    /// `content` are the scroll views and virtual lists to reconfigure (their
+    /// `begin_update` already ran); created and changed nodes also get their
+    /// focus request applied.
+    pub(super) fn configure_contents(
+        &mut self,
+        engine: &Engine,
+        visit: &delta::Visit,
+        content: &[u32],
+    ) {
+        let mut ids: Vec<u32> = visit.configure.iter().chain(content).copied().collect();
+        // A scroll view whose adjusted inset UIKit changed since it was sized is
+        // reconfigured too (O(scroll views), no children walk). It reports again
+        // only once configured, as for the content ids.
+        for (id, last) in &self.scroll_insets {
+            let Some(scroll) = self
+                .views
+                .get(id)
+                .and_then(|v| v.downcast_ref::<UIScrollView>())
+            else {
+                continue;
+            };
+            if scroll.adjustedContentInset() != *last && !ids.contains(id) {
+                if let Some(native) = scroll.downcast_ref::<scroll::NativeScroll>() {
+                    native.begin_update();
+                    ids.push(*id);
+                }
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        for id in ids {
+            let node = engine.node(id).expect("content ids are live");
             if node.virtual_list {
                 self.views[&id]
                     .downcast_ref::<collection::NativeCollection>()
@@ -24,6 +54,7 @@ impl NativeRegistry {
                 let frame = engine.frame(id).expect("committed scroll frame");
                 let horizontal = node.scroll_axis == 1;
                 let inset = scroll.adjustedContentInset();
+                self.scroll_insets.insert(id, inset);
                 let viewport = CGSize::new(
                     (frame.width as CGFloat - inset.left - inset.right).max(0.),
                     (frame.height as CGFloat - inset.top - inset.bottom).max(0.),

@@ -19,7 +19,7 @@ use objc2::{
 use objc2_core_foundation::CGRect;
 use objc2_foundation::{NSArray, NSInteger, NSString};
 use objc2_ui_kit::UIView;
-use std::{cell::RefCell, collections::HashMap};
+use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 #[link(name = "UIKit", kind = "framework")]
 extern "C" {
@@ -279,22 +279,75 @@ fn announce(text: &str, assertive: bool) {
     }
 }
 
-pub(super) fn plan(registry: &NativeRegistry, engine: &Engine) -> a11y::Plan {
-    let recycled = super::super::row_recycling::plan(&registry.applied, engine);
-    a11y::plan(
+/// Drops the state kept for a view that is released with its node.
+pub(super) fn forget(view: &UIView) {
+    STATE.with(|state| {
+        state.borrow_mut().remove(&key(view));
+    });
+}
+
+/// A recycled view now presents the logical node `id`.
+pub(super) fn rebind(view: &UIView, id: u32) {
+    STATE.with(|state| {
+        if let Some(entry) = state.borrow_mut().get_mut(&key(view)) {
+            entry.id = id;
+        }
+    });
+}
+
+/// A full delta runs the shared whole-tree plan; otherwise the shared scoped plan
+/// considers only the created and changed nodes (`visit.configure`). `registry.semantic_nodes` tracks how many
+/// nodes carry semantics, replacing the "any node has semantics" scan.
+pub(super) fn plan(
+    registry: &mut NativeRegistry,
+    engine: &Engine,
+    delta: &crate::PresentDelta,
+    visit: &super::delta::Visit,
+    recycled: &[(u32, u32)],
+) -> a11y::Plan {
+    // Multiline changes replace the UIKit editor class.
+    let force = |_: u32, node: &Node, old: Option<&Node>| {
+        node.kind == Kind::TextField
+            && old.is_some_and(|old| old.text_input.multiline() != node.text_input.multiline())
+    };
+    if delta.full {
+        registry.semantic_nodes = engine
+            .nodes()
+            .filter(|(_, node)| a11y::has_semantics(node))
+            .count();
+        return a11y::plan(&registry.applied, engine, recycled, force, true);
+    }
+    // The count follows the committed tree: add each created or changed node's
+    // new state and subtract the state last applied under its id; removed ids
+    // give theirs up.
+    let previous = &registry.applied;
+    let semantic = |node: Option<&Node>| usize::from(node.is_some_and(a11y::has_semantics));
+    let mut count = registry.semantic_nodes;
+    for id in &visit.configure {
+        if let Some(node) = engine.node(*id) {
+            count += semantic(Some(node));
+            count = count.saturating_sub(semantic(previous.get(id).map(Arc::as_ref)));
+        }
+    }
+    for id in &delta.removed {
+        count = count.saturating_sub(semantic(previous.get(id).map(Arc::as_ref)));
+    }
+    registry.semantic_nodes = count;
+    // Every node outside created and changed is pointer-identical to `applied`.
+    a11y::plan_scoped(
         &registry.applied,
         engine,
-        &recycled,
-        // Multiline changes replace the UIKit editor class.
-        |_, node, old| {
-            node.kind == Kind::TextField
-                && old.is_some_and(|old| old.text_input.multiline() != node.text_input.multiline())
-        },
+        recycled,
+        force,
         true,
+        Some(a11y::Candidates {
+            ids: &visit.configure,
+            any_semantics: count > 0,
+        }),
     )
 }
 
-pub(super) fn apply(registry: &NativeRegistry, engine: &Engine, plan: a11y::Plan) {
+pub(super) fn apply(registry: &NativeRegistry, engine: &Engine, plan: a11y::Plan, full: bool) {
     let get = |id: u32| engine.node(id);
     for id in &plan.nodes {
         if let (Some(node), Some(view)) = (engine.node(*id), registry.views.get(id)) {
@@ -336,9 +389,12 @@ pub(super) fn apply(registry: &NativeRegistry, engine: &Engine, plan: a11y::Plan
             }
         }
     }
-    STATE.with(|state| {
-        state
-            .borrow_mut()
-            .retain(|_, entry| engine.node(entry.id).is_some())
-    });
+    // Incremental presents forget a deleted view's entry when the view is released.
+    if full {
+        STATE.with(|state| {
+            state
+                .borrow_mut()
+                .retain(|_, entry| engine.node(entry.id).is_some())
+        });
+    }
 }

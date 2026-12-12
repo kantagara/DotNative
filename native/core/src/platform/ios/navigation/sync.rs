@@ -4,15 +4,17 @@ use super::{action::NativeAction, *};
 use crate::platform::ios::color;
 
 impl NavigationView {
+    /// Returns true while a transition or stack change is still in flight, so
+    /// the next present revisits this navigation even if its node is unchanged.
     pub(in crate::platform::ios) fn sync(
         &self,
         engine: &Engine,
         views: &HashMap<u32, Retained<UIView>>,
         node: &Node,
-    ) {
+    ) -> bool {
         let background_changed = self.sync_chrome(node);
         self.sync_pages(engine, views, node, background_changed);
-        self.sync_stack(node);
+        self.sync_stack(node)
     }
 
     /// Interface style, semantic direction and bar background. Returns whether
@@ -196,7 +198,7 @@ impl NavigationView {
     }
 
     /// Applies the page stack to the controller with UIKit's push/pop operations.
-    fn sync_stack(&self, node: &Node) {
+    fn sync_stack(&self, node: &Node) -> bool {
         let ivars = self.ivars();
         if !ivars.transitioning.get() {
             if let Some(current) = ivars.controller.topViewController() {
@@ -210,7 +212,7 @@ impl NavigationView {
         }
         let target = node.children[..node.control.value as usize].to_vec();
         if *ivars.requested.borrow() == target || ivars.transitioning.get() {
-            return;
+            return ivars.transitioning.get();
         }
         // The `pages` borrow ends here: UIKit may call back into the delegate
         // synchronously from setViewControllers and the push/pop calls below.
@@ -239,7 +241,7 @@ impl NavigationView {
         let animated = current.count() != 0 && node.navigation_transition != 3;
         *ivars.requested.borrow_mut() = target;
         if current.isEqualToArray(&desired) {
-            return;
+            return false;
         }
         let container = ivars.controller.view().expect("navigation controller view");
         container.setFrame(self.bounds());
@@ -265,5 +267,7 @@ impl NavigationView {
                 .controller
                 .setViewControllers_animated(&desired, false);
         }
+        // The new top page's bar state settles with the stack; look again next present.
+        true
     }
 }

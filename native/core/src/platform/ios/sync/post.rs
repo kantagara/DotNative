@@ -8,16 +8,54 @@
 use super::super::*;
 
 impl NativeRegistry {
-    pub(super) fn post_layout(&mut self, engine: &Engine) {
-        for (id, node) in engine.nodes() {
-            if node.kind == Kind::Navigation {
-                let view = self.views[&id]
-                    .downcast_ref::<navigation::NavigationView>()
-                    .unwrap();
-                view.sync(engine, &self.views, node);
+    pub(super) fn post_layout(
+        &mut self,
+        engine: &Engine,
+        delta: &crate::PresentDelta,
+        visit: &delta::Visit,
+        navigations: &HashSet<u32>,
+    ) {
+        // `navigations` also holds those still in flight from their last sync (a
+        // transition or stack change), which are revisited although unchanged.
+        if delta.full {
+            self.nav_busy.clear();
+        }
+        for id in navigations.iter().copied() {
+            let Some(node) = engine.node(id).filter(|n| n.kind == Kind::Navigation) else {
+                self.nav_busy.remove(&id);
+                continue;
+            };
+            let view = self.views[&id]
+                .downcast_ref::<navigation::NavigationView>()
+                .unwrap();
+            if view.sync(engine, &self.views, node) {
+                self.nav_busy.insert(id);
+            } else {
+                self.nav_busy.remove(&id);
             }
         }
-        modal::sync(&mut self.modals, engine, &self.views, &self.host, self.mtm);
+        let hosts: Vec<u32> = if delta.full {
+            engine
+                .nodes()
+                .filter(|(_, n)| n.kind == Kind::ModalHost)
+                .map(|(id, _)| id)
+                .collect()
+        } else {
+            visit
+                .touched
+                .iter()
+                .copied()
+                .filter(|id| engine.node(*id).is_some_and(|n| n.kind == Kind::ModalHost))
+                .collect()
+        };
+        modal::sync(
+            &mut self.modals,
+            engine,
+            &self.views,
+            &self.host,
+            self.mtm,
+            &hosts,
+        );
         if engine.node(engine.root()).is_some() {
             let background = color(engine.window_background());
             self.host.setBackgroundColor(Some(&background));

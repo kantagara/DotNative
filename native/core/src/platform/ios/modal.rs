@@ -248,6 +248,7 @@ pub(super) fn sync(
     views: &HashMap<u32, Retained<UIView>>,
     host: &UIView,
     mtm: MainThreadMarker,
+    hosts: &[u32],
 ) {
     // Hosts deleted by managed code: their dismissal was already reported (or the
     // whole stack was replaced), so dismiss silently.
@@ -263,7 +264,21 @@ pub(super) fn sync(
             }
         }
     }
-    for (id, node) in engine.nodes().filter(|(_, n)| n.kind == Kind::ModalHost) {
+    // `hosts` are the touched hosts. A host whose presentation is still pending
+    // (no window yet at the last sync) is retried although unchanged.
+    let mut visit: Vec<u32> = hosts.to_vec();
+    visit.extend(modals.iter().filter_map(|(id, controller)| {
+        let pending = engine
+            .node(*id)
+            .is_some_and(|n| n.modal.presented() && !controller.ivars().requested.get());
+        pending.then_some(*id)
+    }));
+    visit.sort_unstable();
+    visit.dedup();
+    for id in visit {
+        let Some(node) = engine.node(id).filter(|n| n.kind == Kind::ModalHost) else {
+            continue;
+        };
         let Some(root) = views.get(&id) else { continue };
         let controller = modals
             .entry(id)
