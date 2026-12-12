@@ -67,8 +67,34 @@ public static class DemoBench
             );
             return;
         }
+#elif MACOS
+        // Same on macOS: drive the native NSScrollView's clip view.
+        var window =
+            AppKit.NSApplication.SharedApplication.KeyWindow
+            ?? AppKit.NSApplication.SharedApplication.MainWindow;
+        if (window?.ContentView is { } content && FindList(content) is { } list)
+        {
+            var clip = list.ContentView;
+            var max = Math.Max(0, (list.DocumentView?.Frame.Height ?? 0) - clip.Bounds.Height);
+            FniSlice.Shared.ScrollBench.Run(
+                offset =>
+                {
+                    clip.ScrollToPoint(
+                        new CoreGraphics.CGPoint(0, clip.IsFlipped ? offset : max - offset)
+                    );
+                    list.ReflectScrolledClipView(clip);
+                },
+                max,
+                list
+            );
+            return;
+        }
+        System.Console.WriteLine("FNI_SCROLL unsupported (no NSScrollView found)");
+        return;
 #endif
+#if !MACOS
         FniSlice.Shared.ScrollBench.Run(offset => scroll.JumpTo((float)offset), 1e9);
+#endif
     }
 
 #if IOS
@@ -82,6 +108,26 @@ public static class DemoBench
             if (
                 FindList(child) is { } found
                 && (best is null || found.ContentSize.Height > best.ContentSize.Height)
+            )
+                best = found;
+        return best;
+    }
+#endif
+#if MACOS
+    // The games list is the visible scroll view with the tallest document.
+    private static AppKit.NSScrollView? FindList(AppKit.NSView? root)
+    {
+        if (root is null || root.Hidden)
+            return null;
+        var best = root as AppKit.NSScrollView;
+        foreach (var child in root.Subviews)
+            if (
+                FindList(child) is { } found
+                && (
+                    best is null
+                    || (found.DocumentView?.Frame.Height ?? 0)
+                        > (best.DocumentView?.Frame.Height ?? 0)
+                )
             )
                 best = found;
         return best;

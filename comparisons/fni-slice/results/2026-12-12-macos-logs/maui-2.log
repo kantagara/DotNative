@@ -1,0 +1,3 @@
+2026-12-12 09:05:12.181 FniSlice.Maui[85467:44945626] You've implemented -[<UIApplicationDelegate> application:performFetchWithCompletionHandler:], but you still need to add "fetch" to the list of your supported UIBackgroundModes in your Info.plist.
+2026-12-12 09:05:12.351 FniSlice.Maui[85467:44945626] FNI_FIRST_FRAME unix_ms=1797062712343 since_start_ms=363
+2026-12-12 09:05:23.917 FniSlice.Maui[85467:44945626] FNI_SCROLL frames=1066 expected_ms=6.95 p50_ms=6.95 p95_ms=23.83 p99_ms=74.61 max_ms=229.02 hitches=85 hitch_ms_per_s=261.6

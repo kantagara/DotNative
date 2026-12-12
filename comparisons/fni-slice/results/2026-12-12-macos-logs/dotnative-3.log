@@ -1,0 +1,6 @@
+[FNI startup] preferences ready elapsedMs=0
+[FNI chat] UI RefreshAsync begin
+[FNI chat] UI RefreshAsync end
+[FNI startup] session ready elapsedMs=19 state=SignedIn
+FNI_FIRST_FRAME unix_ms=1797062680796 since_start_ms=290
+FNI_SCROLL frames=1201 expected_ms=6.95 p50_ms=6.95 p95_ms=25.06 p99_ms=32.86 max_ms=39.42 hitches=95 hitch_ms_per_s=168.3

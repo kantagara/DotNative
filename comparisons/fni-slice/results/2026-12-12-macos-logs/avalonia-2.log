@@ -1,0 +1,2 @@
+FNI_FIRST_FRAME unix_ms=1797062758194 since_start_ms=464
+FNI_SCROLL frames=1432 expected_ms=16.67 p50_ms=6.94 p95_ms=7.65 p99_ms=9.28 max_ms=20.83 hitches=0 hitch_ms_per_s=0.6
