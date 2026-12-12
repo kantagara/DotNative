@@ -6,9 +6,10 @@ use crate::{
     accessibility::{self as a11y, role},
     engine::Node,
     protocol::Semantics,
-    Engine,
+    Engine, PresentDelta,
 };
 use gtk::{prelude::*, AccessibleProperty, AccessibleRole, AccessibleState, AccessibleTristate};
+use std::sync::Arc;
 
 pub(super) fn map_role(role: u8) -> Option<AccessibleRole> {
     Some(match role {
@@ -44,14 +45,44 @@ where
     builder.build()
 }
 
-pub(super) fn plan(registry: &Registry, engine: &Engine) -> a11y::Plan {
-    let previous: imbl::HashMap<_, _> = registry
-        .entries
+/// The accessibility plan for what `delta` names. A full delta scans the whole
+/// tree; otherwise only `created` and `changed` are candidates (any other node
+/// is the identical `Arc<Node>`) and `semantic_nodes` stands in for "some live
+/// node has semantics". GTK passes `live = false`, so no announcements.
+pub(super) fn plan(
+    previous: &imbl::HashMap<u32, Arc<Node>>,
+    engine: &Engine,
+    recycled: &[(u32, u32)],
+    delta: &PresentDelta,
+    semantic_nodes: usize,
+) -> a11y::Plan {
+    if delta.full {
+        return a11y::plan(previous, engine, recycled, |_, _, _| false, false);
+    }
+    let ids: Vec<u32> = delta
+        .created
         .iter()
-        .filter_map(|(id, e)| e.applied.as_ref().map(|n| (*id, n.clone())))
+        .chain(delta.changed.iter())
+        .copied()
         .collect();
-    let recycled = crate::platform::row_recycling::plan(&previous, engine);
-    a11y::plan(&previous, engine, &recycled, |_, _, _| false, false)
+    let plan = a11y::plan_scoped(
+        previous,
+        engine,
+        recycled,
+        |_, _, _| false,
+        false,
+        Some(a11y::Candidates {
+            ids: &ids,
+            any_semantics: semantic_nodes > 0,
+        }),
+    );
+    // Debug builds cross-check the scoped plan against the whole-tree plan.
+    debug_assert_eq!(
+        plan,
+        a11y::plan(previous, engine, recycled, |_, _, _| false, false),
+        "scoped accessibility plan differs from the full plan"
+    );
+    plan
 }
 
 fn text(widget: &gtk::Widget, property: AccessibleProperty, value: &str) {

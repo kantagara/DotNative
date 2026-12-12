@@ -30,10 +30,34 @@ fn position(_parent: &gtk::Fixed, view: &Surface, x: f32) {
     view.queue_draw();
 }
 impl Registry {
-    pub(super) fn sync_navigation(&mut self, engine: &Engine) {
-        self.navigation.retain(|id, _| engine.node(*id).is_some());
-        for (id, node) in engine.nodes().filter(|(_, n)| n.kind == Kind::Navigation) {
-            let state = self.navigation.entry(id).or_default();
+    /// `navigation` indexes the live navigations, so every one of them (there
+    /// are few) is revisited on each commit: a changed page's visibility is
+    /// reset by its own configuration and a deferred push waits for the
+    /// running transition. The index follows the delta.
+    pub(super) fn sync_navigation(&mut self, engine: &Engine, delta: &crate::PresentDelta) {
+        if delta.full {
+            self.navigation.retain(|id, _| engine.node(*id).is_some());
+            for (id, node) in engine.nodes() {
+                if node.kind == Kind::Navigation {
+                    self.navigation.entry(id).or_default();
+                }
+            }
+        } else {
+            for id in &delta.removed {
+                self.navigation.remove(id);
+            }
+            for id in delta.created.iter().chain(&delta.changed) {
+                if engine.node(*id).is_some_and(|n| n.kind == Kind::Navigation) {
+                    self.navigation.entry(*id).or_default();
+                } else {
+                    self.navigation.remove(id);
+                }
+            }
+        }
+        let navigations: Vec<u32> = self.navigation.keys().copied().collect();
+        for id in navigations {
+            let node = engine.node(id).unwrap();
+            let state = self.navigation.get_mut(&id).unwrap();
             let depth = node.control.value as usize;
             let target = node.children[depth - 1];
             for page in &node.children {

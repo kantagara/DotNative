@@ -4,10 +4,7 @@ use super::measure::NativeMeasurer;
 use super::{radio_smoke, smoke, virtual_list_smoke, Registry, REGISTRY};
 use crate::Kind;
 use gtk::{glib, prelude::*};
-use std::{
-    cell::{Cell, RefCell},
-    collections::HashMap,
-};
+use std::cell::{Cell, RefCell};
 
 fn schedule_frames(host: &gtk::Fixed, pump: impl FnMut(bool) + 'static) -> impl FnOnce() {
     let pump = std::rc::Rc::new(RefCell::new(pump));
@@ -51,13 +48,7 @@ pub fn run_preview(smoke: bool) {
     crate::initialize(Box::new(NativeMeasurer::default())).expect("initialize engine");
     // GTK follows the POSIX locale environment; report it for the managed side.
     crate::locale::publish_from_environment(|key| std::env::var(key).ok());
-    REGISTRY.with(|r| {
-        *r.borrow_mut() = Some(Registry {
-            navigation: HashMap::new(),
-            host: host.clone(),
-            entries: HashMap::new(),
-        })
-    });
+    REGISTRY.with(|r| *r.borrow_mut() = Some(Registry::new(host.clone())));
     crate::platform::desktop::register_plugins(window.as_ptr().cast());
     let keys = gtk::EventControllerKey::new();
     keys.connect_key_pressed(|_, key, _, modifiers| {

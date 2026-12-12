@@ -126,11 +126,29 @@ impl Renderer {
             frames: HashMap::new(),
         })
     }
-    pub(super) fn sync(&mut self, engine: &Engine, width: i32, height: i32) -> Result<()> {
+    /// Builds the update packet. A full delta diffs every node against the
+    /// previous snapshot; otherwise only the delta's ids are visited: a node
+    /// outside created/changed is the identical `Arc<Node>` and outside
+    /// created/moved has the identical frame, so it cannot need a packet.
+    pub(super) fn sync(
+        &mut self,
+        engine: &Engine,
+        delta: &crate::PresentDelta,
+        width: i32,
+        height: i32,
+    ) -> Result<()> {
         let next = engine.presentation_nodes();
-        let mut frames = HashMap::with_capacity(next.len());
+        let ids: Vec<u32> = if delta.full {
+            next.keys().copied().collect()
+        } else {
+            delta.touched().collect()
+        };
+        let mut frames = Vec::with_capacity(ids.len());
         let mut changed = Vec::new();
-        for (&id, node) in &next {
+        for id in ids {
+            let Some(node) = next.get(&id) else {
+                continue;
+            };
             let frame = engine.frame(id)?;
             if self
                 .applied
@@ -140,20 +158,28 @@ impl Renderer {
             {
                 changed.push(node_packet(id, node, frame));
             }
-            frames.insert(id, frame);
+            frames.push((id, frame));
         }
-        let deleted: Vec<_> = self
-            .applied
-            .keys()
-            .filter(|id| !next.contains_key(*id))
-            .copied()
-            .collect();
+        let deleted: Vec<_> = if delta.full {
+            self.applied
+                .keys()
+                .filter(|id| !next.contains_key(*id))
+                .copied()
+                .collect()
+        } else {
+            delta
+                .removed
+                .iter()
+                .filter(|id| self.applied.contains_key(*id))
+                .copied()
+                .collect()
+        };
         let mut packet = Vec::new();
         u(&mut packet, 3);
         u(&mut packet, engine.root());
         u(&mut packet, deleted.len() as u32);
-        for id in deleted {
-            u(&mut packet, id);
+        for id in &deleted {
+            u(&mut packet, *id);
         }
         u(&mut packet, changed.len() as u32);
         for node in changed {
@@ -174,8 +200,21 @@ impl Renderer {
             return Err(Error::Tree("WinUI presentation failed"));
         }
         crate::events::retain_bindings(|id| engine.node(id).is_some());
+        if delta.full {
+            self.frames.clear();
+        } else {
+            for id in &deleted {
+                self.frames.remove(id);
+            }
+        }
+        self.frames.extend(frames);
         self.applied = next;
-        self.frames = frames;
+        #[cfg(debug_assertions)]
+        if !delta.full {
+            // Incremental sync must leave the caches equal to the live tree.
+            debug_assert_eq!(self.frames.len(), self.applied.len());
+            debug_assert!(self.applied.keys().all(|id| self.frames.contains_key(id)));
+        }
         Ok(())
     }
     pub(super) fn smoke(&self, id: u32) {

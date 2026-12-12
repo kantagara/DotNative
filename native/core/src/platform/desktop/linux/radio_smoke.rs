@@ -12,15 +12,13 @@ pub(super) fn run() {
     let bytes = batch.finish();
     let mut engine = Engine::new(Box::new(NativeMeasurer::default()));
     engine.flush(&bytes).unwrap();
-    let mut registry = Registry {
-        navigation: HashMap::new(),
-        host: gtk::Fixed::new(),
-        entries: HashMap::new(),
-    };
+    let mut registry = Registry::new(gtk::Fixed::new());
     // The old implementation formed a cycle after its second commit. Two-radio
     // fixtures cannot expose that bug. Activation then never returned.
     for _ in 0..20 {
-        registry.sync(&engine).unwrap();
+        registry
+            .present_delta(&engine, &crate::PresentDelta::full())
+            .unwrap();
         for selected in 2..=4 {
             let button = registry.entries[&selected]
                 .control
@@ -50,7 +48,9 @@ pub(super) fn run() {
         .get_mut(&3)
         .unwrap()
         .set_radio_group(&alternate);
-    registry.sync(&engine).unwrap();
+    registry
+        .present_delta(&engine, &crate::PresentDelta::full())
+        .unwrap();
     registry.entries[&3]
         .control
         .as_ref()

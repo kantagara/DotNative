@@ -25,14 +25,13 @@ impl Entry {
         self.radio_group = Some(anchor.clone());
     }
 
-    pub(super) fn new(node: &Node, id: u32) -> Result<Self> {
+    pub(super) fn new(node: &Node, id: u32, suppress: Rc<Cell<bool>>) -> Result<Self> {
         let surface: Surface = match accessibility::map_role(node.semantics.role) {
             Some(role) => glib::Object::builder()
                 .property("accessible-role", role)
                 .build(),
             None => glib::Object::new(),
         };
-        let suppress = Rc::new(Cell::new(true));
         let control = native_control(node, id, suppress.clone())?;
         if let Some(control) = &control {
             surface.put(control, 0., 0.);
