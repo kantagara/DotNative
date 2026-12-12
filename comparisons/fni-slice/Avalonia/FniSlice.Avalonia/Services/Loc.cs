@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using Avalonia.Data;
 using FniSlice.Shared;
 
@@ -32,5 +33,8 @@ public sealed class Loc : INotifyPropertyChanged
 /// <summary>{s:T signIn}: the text for an ARB key, updated when the language changes.</summary>
 public sealed class TExtension(string key)
 {
+    // The reflection binding reads Loc's indexer; keep it from being trimmed away (NativeAOT desktop head).
+    [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Loc))]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Loc is preserved above.")]
     public IBinding ProvideValue() => new Binding($"[{key}]") { Source = Loc.Instance };
 }
