@@ -15,6 +15,7 @@ mod widgets;
 
 use super::{context, Registry, VM};
 use crate::{engine::Frame, Engine, Error, Node, PresentDelta, Result};
+use std::collections::HashSet;
 
 /// Whether `n` is a virtual list or the document node that holds its rows.
 /// Their children are managed by `NativeHost.virtualList`, not attached directly.
@@ -23,6 +24,32 @@ fn is_virtual_parent(e: &Engine, id: u32, n: &Node) -> bool {
         || e.parent(id)
             .and_then(|parent| e.node(parent))
             .is_some_and(|parent| parent.virtual_list && parent.children.first() == Some(&id))
+}
+
+/// Virtual lists whose own node or document node was created or changed (all
+/// virtual lists on a full present): only those can recycle rows.
+pub(super) fn touched_lists(e: &Engine, delta: &PresentDelta) -> Vec<u32> {
+    if delta.full {
+        return e
+            .nodes()
+            .filter(|(_, n)| n.virtual_list)
+            .map(|(id, _)| id)
+            .collect();
+    }
+    let mut lists = HashSet::new();
+    for id in delta.created.iter().chain(delta.changed.iter()) {
+        let Some(node) = e.node(*id) else { continue };
+        if node.virtual_list {
+            lists.insert(*id);
+        } else if let Some(parent) = e.parent(*id) {
+            if e.node(parent)
+                .is_some_and(|p| p.virtual_list && p.children.first() == Some(id))
+            {
+                lists.insert(parent);
+            }
+        }
+    }
+    lists.into_iter().collect()
 }
 
 impl Registry {
