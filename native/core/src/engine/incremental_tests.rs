@@ -55,6 +55,122 @@ impl Mirror {
     }
 }
 
+/// Everything a presenter could observe, captured to diff against a later state.
+struct Snapshot {
+    nodes: imbl::HashMap<u32, Arc<Node>>,
+    frames: std::collections::HashMap<u32, Frame>,
+    debug: std::collections::HashMap<u32, String>,
+}
+impl Snapshot {
+    fn of(e: &Engine) -> Self {
+        Self {
+            nodes: e.presentation_nodes(),
+            frames: e
+                .nodes()
+                .map(|(id, _)| (id, e.frame(id).unwrap()))
+                .collect(),
+            debug: e.nodes().map(|(id, n)| (id, format!("{n:?}"))).collect(),
+        }
+    }
+}
+
+/// Compares a non-full delta with a full diff of two snapshots.
+fn verify_delta(before: &Snapshot, after: &Snapshot, delta: &PresentDelta) {
+    use std::collections::HashSet;
+    assert!(!delta.full);
+    let ids = |f: &dyn Fn(u32) -> bool, from: &imbl::HashMap<u32, Arc<Node>>| -> HashSet<u32> {
+        from.keys().copied().filter(|id| f(*id)).collect()
+    };
+    let created = ids(&|id| !before.nodes.contains_key(&id), &after.nodes);
+    let removed = ids(&|id| !after.nodes.contains_key(&id), &before.nodes);
+    let changed = ids(
+        &|id| {
+            before
+                .nodes
+                .get(&id)
+                .is_some_and(|old| !Arc::ptr_eq(old, &after.nodes[&id]))
+        },
+        &after.nodes,
+    );
+    let moved = ids(
+        &|id| {
+            before
+                .frames
+                .get(&id)
+                .is_some_and(|old| *old != after.frames[&id])
+        },
+        &after.nodes,
+    );
+    assert_eq!(delta.created, created, "created");
+    assert_eq!(delta.removed, removed, "removed");
+    assert_eq!(delta.changed, changed, "changed");
+    assert_eq!(delta.moved, moved, "moved");
+    for (id, text) in &after.debug {
+        if before.debug.get(id).is_some_and(|old| old != text) {
+            assert!(
+                delta.changed.contains(id),
+                "{id} differs but is not changed"
+            );
+        }
+    }
+    assert!(delta.created.is_disjoint(&delta.moved));
+}
+
+/// Flushes, takes the delta and validates it against a full diff. The first
+/// delta of an engine is full; a second take is empty.
+fn checked(e: &mut Engine, bytes: &[u8]) -> PresentDelta {
+    let first = e.node_count() == 0;
+    let before = Snapshot::of(e);
+    e.flush(bytes).unwrap();
+    let delta = e.take_present_delta();
+    if first {
+        assert!(delta.full);
+        assert!(delta.created.is_empty() && delta.moved.is_empty());
+    } else if !delta.full {
+        verify_delta(&before, &Snapshot::of(e), &delta);
+    }
+    let again = e.take_present_delta();
+    assert!(!again.full && again.is_empty());
+    delta
+}
+
+/// Like `engine`, but text "tall" measures 40 high so content can resize siblings.
+struct TallMeasure;
+impl Measure for TallMeasure {
+    fn navigation_bar_height(&mut self, _: f32) -> f32 {
+        54.
+    }
+    fn measure(
+        &mut self,
+        node: &Node,
+        known: Size<Option<f32>>,
+        _: Size<AvailableSpace>,
+    ) -> Result<Size<f32>> {
+        Ok(Size {
+            width: known.width.unwrap_or(40.),
+            height: known.height.unwrap_or(if node.text.as_ref() == "tall" {
+                40.
+            } else {
+                20.
+            }),
+        })
+    }
+}
+
+/// Root 1 with `count` text rows 10.. in a column.
+fn list(count: u32) -> (Engine, Vec<u32>) {
+    let mut e = Engine::new(Box::new(TallMeasure));
+    let rows: Vec<u32> = (10..10 + count).collect();
+    let mut b = BatchBuilder::default();
+    b.viewport(300., 2000.).create(1, 1);
+    for id in &rows {
+        b.create(*id, 2).text(*id, "row");
+    }
+    b.children(1, &rows).root(1);
+    assert!(checked(&mut e, &b.finish()).full);
+    (e, rows)
+}
+
 fn assert_same(actual: &Engine, expected: &Engine) {
     assert_eq!(actual.node_count(), expected.node_count());
     for (id, node) in expected.nodes() {
@@ -96,7 +212,7 @@ fn incremental_mutations_match_a_from_scratch_build() {
         m.children.insert(parent, rows);
     }
     b.children(1, &[2, 3]).root(1);
-    e.flush(&b.finish()).unwrap();
+    assert!(checked(&mut e, &b.finish()).full);
     assert_same(&e, &m.rebuild());
 
     // Deterministic pseudo-random edits across many generations so both
@@ -108,6 +224,7 @@ fn incremental_mutations_match_a_from_scratch_build() {
         seed ^= seed << 5;
         seed % n
     };
+    let mut fulls = 0;
     for step in 0..300 {
         let mut b = BatchBuilder::default();
         let containers = [2u32, 3];
@@ -165,12 +282,16 @@ fn incremental_mutations_match_a_from_scratch_build() {
                 b.children(from, list);
             }
         }
-        e.flush(&b.finish()).unwrap();
+        if checked(&mut e, &b.finish()).full {
+            fulls += 1;
+        }
         if step % 10 == 0 {
             assert_same(&e, &m.rebuild());
         }
     }
     assert_same(&e, &m.rebuild());
+    // Moving a row between parents is full; most steps are incremental.
+    assert!(fulls < 150, "{fulls} full deltas");
 }
 
 #[test]
@@ -458,4 +579,186 @@ fn assert_same_state(a: &Engine, b: &Engine) {
         assert_eq!(node.revision, other.revision, "revision of {id}");
         assert_eq!(a.frame(id).unwrap(), b.frame(id).unwrap(), "frame of {id}");
     }
+}
+
+fn set(ids: &[u32]) -> std::collections::HashSet<u32> {
+    ids.iter().copied().collect()
+}
+
+#[test]
+fn delta_text_change_that_resizes_siblings_moves_the_followers() {
+    let (mut e, rows) = list(6);
+    let delta = checked(&mut e, &BatchBuilder::default().text(12, "tall").finish());
+    assert_eq!(delta.changed, set(&[12]));
+    assert!(delta.created.is_empty() && delta.removed.is_empty());
+    // The resized row itself and everything after it; earlier rows stay.
+    assert_eq!(delta.moved, set(&rows[2..]));
+}
+
+#[test]
+fn delta_child_reorder_reports_the_parent_and_swapped_rows() {
+    let (mut e, _) = list(4);
+    let mut b = BatchBuilder::default();
+    b.text(10, "tall");
+    checked(&mut e, &b.finish());
+    let delta = checked(
+        &mut e,
+        &BatchBuilder::default()
+            .children(1, &[13, 12, 11, 10])
+            .finish(),
+    );
+    assert!(delta.changed.contains(&1));
+    // Row 11 keeps its offset (40) under the reversed order.
+    assert_eq!(delta.moved, set(&[10, 12, 13]));
+    assert!(delta.created.is_empty() && delta.removed.is_empty());
+}
+
+#[test]
+fn delta_insert_and_remove_in_a_long_list_move_only_followers() {
+    let (mut e, mut rows) = list(40);
+    rows.insert(20, 100);
+    let mut b = BatchBuilder::default();
+    b.create(100, 2).text(100, "row").children(1, &rows);
+    let delta = checked(&mut e, &b.finish());
+    assert_eq!(delta.created, set(&[100]));
+    assert_eq!(delta.changed, set(&[1]));
+    assert_eq!(delta.moved, set(&rows[21..]));
+    rows.remove(5);
+    let mut b = BatchBuilder::default();
+    b.children(1, &rows).delete(15);
+    let delta = checked(&mut e, &b.finish());
+    assert_eq!(delta.removed, set(&[15]));
+    assert_eq!(delta.moved.len(), rows.len() - 5);
+    assert!(!delta.moved.contains(&10) && delta.moved.contains(&rows[5]));
+}
+
+#[test]
+fn delta_deleting_a_subtree_removes_every_descendant() {
+    let mut e = engine();
+    let mut b = BatchBuilder::default();
+    b.viewport(300., 2000.)
+        .create(1, 1)
+        .create(2, 1)
+        .create(3, 1)
+        .create(4, 2)
+        .create(5, 2)
+        .create(6, 2)
+        .children(3, &[4, 5])
+        .children(2, &[3])
+        .children(1, &[2, 6])
+        .root(1);
+    checked(&mut e, &b.finish());
+    let mut b = BatchBuilder::default();
+    b.children(1, &[6]).delete(4).delete(5).delete(3).delete(2);
+    let delta = checked(&mut e, &b.finish());
+    assert_eq!(delta.removed, set(&[2, 3, 4, 5]));
+    assert!(delta.created.is_empty());
+    assert!(delta.changed.contains(&1));
+}
+
+#[test]
+fn delta_presentation_only_commit_reports_changed_without_layout() {
+    let (mut e, _) = list(5);
+    let passes = e.layout_passes;
+    let delta = checked(&mut e, &BatchBuilder::default().z_index(12, 3).finish());
+    assert_eq!(e.layout_passes, passes);
+    // The parent's paint order changed with the z-index.
+    assert_eq!(delta.changed, set(&[1, 12]));
+    assert!(delta.moved.is_empty() && delta.created.is_empty() && delta.removed.is_empty());
+}
+
+#[test]
+fn delta_accumulates_across_commits_until_taken() {
+    let (mut e, rows) = list(4);
+    // Create then delete before a take: neither created nor removed.
+    e.flush(
+        &BatchBuilder::default()
+            .create(50, 2)
+            .children(1, &[10, 11, 12, 13, 50])
+            .finish(),
+    )
+    .unwrap();
+    e.flush(
+        &BatchBuilder::default()
+            .children(1, &rows)
+            .delete(50)
+            .finish(),
+    )
+    .unwrap();
+    let delta = e.take_present_delta();
+    assert!(!delta.full);
+    assert!(delta.created.is_empty() && delta.removed.is_empty());
+    assert_eq!(delta.changed, set(&[1]));
+    assert!(delta.moved.is_empty());
+    // A resize and a move back between takes is not reported as moved; a
+    // text change plus a presentation commit is one changed node.
+    e.flush(&BatchBuilder::default().text(10, "tall").finish())
+        .unwrap();
+    e.flush(&BatchBuilder::default().text(10, "row").finish())
+        .unwrap();
+    e.flush(&BatchBuilder::default().z_index(11, 1).finish())
+        .unwrap();
+    let delta = e.take_present_delta();
+    assert_eq!(delta.changed, set(&[1, 10, 11]));
+    assert!(delta.moved.is_empty());
+    // Two layout commits accumulate their moves.
+    e.flush(&BatchBuilder::default().text(10, "tall").finish())
+        .unwrap();
+    e.flush(&BatchBuilder::default().text(12, "tall").finish())
+        .unwrap();
+    let delta = e.take_present_delta();
+    assert_eq!(delta.moved, set(&[10, 11, 12, 13]));
+    assert_eq!(delta.changed, set(&[10, 12]));
+}
+
+#[test]
+fn delta_is_full_for_viewport_and_root_changes_and_invalidation() {
+    let (mut e, _) = list(3);
+    assert!(
+        checked(
+            &mut e,
+            &BatchBuilder::default().viewport(320., 2000.).finish()
+        )
+        .full
+    );
+    let delta = checked(&mut e, &BatchBuilder::default().text(10, "x").finish());
+    assert!(!delta.full);
+    let mut b = BatchBuilder::default();
+    b.create(90, 1).children(90, &[1]).root(90);
+    assert!(checked(&mut e, &b.finish()).full);
+    assert!(!checked(&mut e, &BatchBuilder::default().text(10, "y").finish()).full);
+    e.invalidate_presentation();
+    let delta = e.take_present_delta();
+    assert!(delta.full && delta.created.is_empty() && delta.changed.is_empty());
+    assert!(e.take_present_delta().is_empty());
+}
+
+#[test]
+fn delta_survives_a_failed_commit() {
+    let (mut e, _) = list(3);
+    e.flush(&BatchBuilder::default().text(11, "tall").finish())
+        .unwrap();
+    // Created but never attached: rejected before any state changes.
+    assert!(e
+        .flush(&BatchBuilder::default().create(60, 2).finish())
+        .is_err());
+    assert!(e
+        .flush(&BatchBuilder::default().text(99, "x").finish())
+        .is_err());
+    let delta = e.take_present_delta();
+    assert!(!delta.full);
+    assert_eq!(delta.changed, set(&[11]));
+    assert_eq!(delta.moved, set(&[11, 12]));
+    assert!(delta.created.is_empty());
+}
+
+#[test]
+fn delta_pending_sets_stay_bounded_without_presents() {
+    let (mut e, _) = list(2);
+    for i in 0..3000u32 {
+        let text = "x".repeat((i % 7) as usize);
+        e.flush(&BatchBuilder::default().text(10 + i % 2, &text).finish())
+            .unwrap();
+    }
+    assert!(e.present.pending_len() <= 2 * e.node_count() + 1024);
 }

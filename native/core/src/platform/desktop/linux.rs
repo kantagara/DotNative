@@ -63,7 +63,7 @@ struct Registry {
 }
 thread_local! { static REGISTRY: RefCell<Option<Registry>> = const { RefCell::new(None) }; }
 impl Presenter for Registry {
-    fn present(&mut self, engine: &mut Engine) -> Result<()> {
+    fn present(&mut self, engine: &mut Engine, _delta: &crate::PresentDelta) -> Result<()> {
         let plan = accessibility::plan(self, engine);
         self.sync(engine)?;
         accessibility::apply(self, engine, plan);

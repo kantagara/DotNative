@@ -1,7 +1,7 @@
 //! The one engine per process: its owner thread, the commit marker and the
 //! shared flush path every platform adapter runs through.
 
-use crate::{diagnostics, protocol::Command, Engine, Error, Measure, Result};
+use crate::{diagnostics, protocol::Command, Engine, Error, Measure, PresentDelta, Result};
 use std::{cell::RefCell, sync::OnceLock, thread::LocalKey, thread::ThreadId};
 
 static OWNER: OnceLock<ThreadId> = OnceLock::new();
@@ -112,8 +112,9 @@ pub(crate) trait Presenter {
     fn before_commit(&mut self, _engine: &Engine, _commands: &[Command<'_>]) -> Result<()> {
         Ok(())
     }
-    /// Runs after a successful commit and layout report.
-    fn present(&mut self, engine: &mut Engine) -> Result<()>;
+    /// Runs after a successful commit and layout report. `delta` is what changed
+    /// since the previous successful present. An error makes the next delta full.
+    fn present(&mut self, engine: &mut Engine, delta: &PresentDelta) -> Result<()>;
 }
 
 /// The shared part of every adapter's flush: borrow the presenter and the
@@ -139,7 +140,10 @@ pub(crate) fn flush_with<P: Presenter>(
             presenter.before_commit(engine, &commands)?;
             engine.commit_parsed(&commands)?;
             engine.report_layouts()?;
-            presenter.present(engine)
+            let delta = engine.take_present_delta();
+            presenter.present(engine, &delta).inspect_err(|_| {
+                engine.invalidate_presentation();
+            })
         })
     })
 }
@@ -179,6 +183,13 @@ mod tests {
         batch(&[(7, viewport)])
     }
 
+    /// Adds container 2 under root 1.
+    fn add_child() -> Vec<u8> {
+        let mut b = BatchBuilder::default();
+        b.create(2, 1).children(1, &[2]);
+        b.finish()
+    }
+
     #[derive(Default)]
     struct Fake {
         before: usize,
@@ -186,6 +197,8 @@ mod tests {
         veto: bool,
         reenter: Option<Result<()>>,
         reenter_bytes: Vec<u8>,
+        fail: bool,
+        deltas: Vec<PresentDelta>,
     }
     impl Presenter for Fake {
         fn before_commit(&mut self, _: &Engine, commands: &[Command<'_>]) -> Result<()> {
@@ -196,8 +209,12 @@ mod tests {
             }
             Ok(())
         }
-        fn present(&mut self, _: &mut Engine) -> Result<()> {
+        fn present(&mut self, _: &mut Engine, delta: &PresentDelta) -> Result<()> {
             self.presented += 1;
+            self.deltas.push(delta.clone());
+            if self.fail {
+                return Err(Error::Tree("present failed"));
+            }
             if !self.reenter_bytes.is_empty() {
                 // The presenter slot is borrowed here: a nested flush must fail cleanly.
                 let bytes = std::mem::take(&mut self.reenter_bytes);
@@ -228,6 +245,35 @@ mod tests {
         flush_with(&FAKE, &resize(120.)).unwrap();
         assert_eq!((fake(|f| f.before), fake(|f| f.presented)), (2, 2));
         assert_eq!(width(), 120.);
+    }
+
+    #[test]
+    fn present_receives_a_full_delta_first_and_a_small_one_after() {
+        setup();
+        flush_with(&FAKE, &valid(200.)).unwrap();
+        flush_with(&FAKE, &resize(120.)).unwrap();
+        let deltas = fake(|f| f.deltas.clone());
+        assert!(deltas[0].full);
+        // A viewport change alters the layout context, so it is full too.
+        assert!(deltas[1].full);
+        flush_with(&FAKE, &add_child()).unwrap();
+        let delta = fake(|f| f.deltas[2].clone());
+        assert!(!delta.full);
+        assert_eq!(delta.created, [2].into());
+    }
+
+    #[test]
+    fn failing_present_makes_the_next_delta_full() {
+        setup();
+        flush_with(&FAKE, &valid(200.)).unwrap();
+        fake(|f| f.fail = true);
+        assert!(flush_with(&FAKE, &add_child()).is_err());
+        assert!(!fake(|f| f.deltas[1].full));
+        fake(|f| f.fail = false);
+        flush_with(&FAKE, &resize(200.)).unwrap();
+        assert!(fake(|f| f.deltas[2].full));
+        flush_with(&FAKE, &resize(200.)).unwrap();
+        assert!(!fake(|f| f.deltas[3].full));
     }
 
     #[test]
