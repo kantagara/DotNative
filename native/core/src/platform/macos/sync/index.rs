@@ -92,23 +92,6 @@ impl Registry {
         }
     }
 
-    /// Row view transfers this commit makes (see `row_recycling`). Only lists
-    /// whose own node or document node changed can recycle rows.
-    pub(in crate::platform::macos) fn recycled_rows(
-        &self,
-        engine: &Engine,
-        delta: &PresentDelta,
-    ) -> Vec<(u32, u32)> {
-        if delta.full {
-            return crate::platform::row_recycling::plan(&self.applied, engine);
-        }
-        crate::platform::row_recycling::plan_lists(
-            &self.applied,
-            engine,
-            touched_lists(engine, delta),
-        )
-    }
-
     /// The ids `apply_frames` visits: nodes whose value or frame changed, and
     /// the scroll views whose document size follows a child that appeared or moved.
     pub(super) fn frame_ids(&self, engine: &Engine, delta: &PresentDelta, work: &Work) -> Vec<u32> {

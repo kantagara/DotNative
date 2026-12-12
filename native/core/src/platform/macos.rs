@@ -67,6 +67,12 @@ struct Registry {
     sheets: HashMap<u32, Retained<modal::SheetWindow>>,
     host: Retained<NSView>,
     entries: HashMap<u32, Entry>,
+    /// Views of virtual list rows that left the tree and wait in `pool` for a row
+    /// of their shape, by the id of the node they last presented. The phases
+    /// never visit them (they see live nodes only); they are detached from the
+    /// window.
+    parked: HashMap<u32, Entry>,
+    pool: crate::platform::row_recycling::RowPool,
     applied: imbl::HashMap<u32, std::sync::Arc<Node>>,
     frames: HashMap<u32, crate::engine::Frame>,
     root: u32,
@@ -111,6 +117,8 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
             sheets: HashMap::new(),
             host,
             entries: HashMap::new(),
+            parked: HashMap::new(),
+            pool: Default::default(),
             applied: imbl::HashMap::new(),
             frames: HashMap::new(),
             root: 0,
@@ -131,9 +139,11 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
 impl crate::session::Presenter for Registry {
     fn present(&mut self, engine: &mut Engine, delta: &crate::PresentDelta) -> Result<()> {
         self.update_index(engine, delta);
-        let recycled = self.recycled_rows(engine, delta);
-        let plan = accessibility::plan(self, engine, delta, &recycled);
-        self.sync(engine, delta, &recycled)?;
+        let recycling = self.pool.plan(&self.applied, engine, delta);
+        // Revived views present nodes the snapshot no longer holds.
+        let previous = recycling.previous(&self.applied);
+        let plan = accessibility::plan(self, &previous, engine, delta, &recycling.transfers);
+        self.sync(engine, delta, &recycling)?;
         accessibility::apply(self, engine, plan, delta.full);
         controls::perform(engine.take_actions(), &self.host);
         Ok(())

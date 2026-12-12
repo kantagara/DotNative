@@ -116,6 +116,14 @@ impl Entry {
         self.extra = Some(extra);
     }
 
+    /// Releases everything this view holds outside itself and detaches it, as
+    /// for a node that left the tree.
+    pub(super) fn destroy(&mut self, id: u32) {
+        self.release_platform_view(id);
+        controls::release(id);
+        self.view.removeFromSuperview();
+    }
+
     pub(super) fn release_platform_view(&mut self, id: u32) {
         if self.hosted_type.is_empty() {
             return;

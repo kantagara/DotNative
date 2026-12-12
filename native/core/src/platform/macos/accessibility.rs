@@ -357,6 +357,7 @@ fn focus(element: &NSView) {
 /// Compute the presentation plan before `Registry::sync` replaces `applied`.
 pub(super) fn plan(
     registry: &Registry,
+    previous: &imbl::HashMap<u32, std::sync::Arc<Node>>,
     engine: &Engine,
     delta: &crate::PresentDelta,
     recycled: &[(u32, u32)],
@@ -367,7 +368,7 @@ pub(super) fn plan(
             && old.is_some_and(|old| old.text_input.password() != node.text_input.password())
     };
     if delta.full {
-        return a11y::plan(&registry.applied, engine, recycled, force, true);
+        return a11y::plan(previous, engine, recycled, force, true);
     }
     // Every node outside `created` and `changed` is pointer-identical to `applied`.
     let ids: Vec<u32> = delta
@@ -377,7 +378,7 @@ pub(super) fn plan(
         .copied()
         .collect();
     a11y::plan_scoped(
-        &registry.applied,
+        previous,
         engine,
         recycled,
         force,
