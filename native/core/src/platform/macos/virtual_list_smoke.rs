@@ -11,8 +11,9 @@ pub fn run_virtual_list_smoke() {
         slider: None,
         multiline: None,
         segments: None,
-        label: NSTextField::new(mtm),
-        button: NSButton::new(mtm),
+        mtm,
+        labels: Prototypes::default(),
+        buttons: Prototypes::default(),
     }));
     let mut registry = Registry {
         toolbar: None,
@@ -43,8 +44,9 @@ pub fn run_virtual_list_smoke() {
                         slider: None,
                         multiline: None,
                         segments: None,
-                        label: label(mtm),
-                        button: NSButton::new(mtm),
+                        mtm,
+                        labels: Prototypes::default(),
+                        buttons: Prototypes::default(),
                     })
                 },
                 engine.node(1).unwrap().clone(),

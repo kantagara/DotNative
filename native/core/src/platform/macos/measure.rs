@@ -7,8 +7,9 @@ pub(super) struct NativeMeasurer {
     pub(super) segments: Option<Retained<objc2_app_kit::NSControl>>,
     pub(super) toggle: Option<Retained<NSSwitch>>,
     pub(super) slider: Option<Retained<NSSlider>>,
-    pub(super) label: Retained<NSTextField>,
-    pub(super) button: Retained<NSButton>,
+    pub(super) mtm: MainThreadMarker,
+    pub(super) labels: Prototypes<NSTextField>,
+    pub(super) buttons: Prototypes<NSButton>,
 }
 impl Measure for NativeMeasurer {
     fn validate_style(&self, node: &Node) -> Result<()> {
@@ -28,8 +29,18 @@ impl Measure for NativeMeasurer {
         known: Size<Option<f32>>,
         available: Size<AvailableSpace>,
     ) -> Result<Size<f32>> {
+        self.measure_content(n, 0, known, available)
+    }
+    fn measure_content(
+        &mut self,
+        n: &Node,
+        content: u64,
+        known: Size<Option<f32>>,
+        available: Size<AvailableSpace>,
+    ) -> Result<Size<f32>> {
+        let mtm = self.mtm;
         autoreleasepool(|_| {
-            if let Some(size) = controls::measure(n, known, self.label.mtm()) {
+            if let Some(size) = controls::measure(n, known, mtm) {
                 return Ok(size);
             }
             // The window owns the toolbar; its marker consumes no content space.
@@ -55,7 +66,7 @@ impl Measure for NativeMeasurer {
             if n.kind == Kind::BottomNavigationBar {
                 let view = self
                     .segments
-                    .get_or_insert_with(|| NativeSegments::make(0, self.label.mtm()));
+                    .get_or_insert_with(|| NativeSegments::make(0, mtm));
                 configure_segments(view, n);
                 let size = view.fittingSize();
                 let width = match available.width {
@@ -69,7 +80,7 @@ impl Measure for NativeMeasurer {
             }
             if n.kind == Kind::Switch {
                 let view = self.toggle.get_or_insert_with(|| {
-                    NSSwitch::initWithFrame(NSSwitch::alloc(self.label.mtm()), CGRect::ZERO)
+                    NSSwitch::initWithFrame(NSSwitch::alloc(mtm), CGRect::ZERO)
                 });
                 let size = view.fittingSize();
                 return Ok(Size {
@@ -80,7 +91,7 @@ impl Measure for NativeMeasurer {
             if n.kind == Kind::Slider {
                 let view = self.slider.get_or_insert_with(|| {
                     NSSlider::initWithFrame(
-                        NSSlider::alloc(self.label.mtm()),
+                        NSSlider::alloc(mtm),
                         CGRect::new(CGPoint::ZERO, CGSize::new(120., 0.)),
                     )
                 });
@@ -93,9 +104,7 @@ impl Measure for NativeMeasurer {
             let mut minimum = CGSize::ZERO;
             let cell = match n.kind {
                 Kind::RadioButton => {
-                    let radio = self
-                        .radio
-                        .get_or_insert_with(|| NativeRadio::make(0, self.label.mtm()));
+                    let radio = self.radio.get_or_insert_with(|| NativeRadio::make(0, mtm));
                     configure_radio(radio, n);
                     radio.cell()
                 }
@@ -103,10 +112,7 @@ impl Measure for NativeMeasurer {
                     // A wrapping NSTextField cell approximates NSTextView metrics
                     // (zero inset, zero line-fragment padding) without a text system.
                     let field = self.multiline.get_or_insert_with(|| {
-                        NSTextField::initWithFrame(
-                            NSTextField::alloc(self.label.mtm()),
-                            CGRect::ZERO,
-                        )
+                        NSTextField::initWithFrame(NSTextField::alloc(mtm), CGRect::ZERO)
                     });
                     let mut measured = n.clone();
                     if measured.text.is_empty() {
@@ -126,22 +132,25 @@ impl Measure for NativeMeasurer {
                 }
                 Kind::TextField => {
                     let field = self.field.get_or_insert_with(|| {
-                        NSTextField::initWithFrame(
-                            NSTextField::alloc(self.label.mtm()),
-                            CGRect::ZERO,
-                        )
+                        NSTextField::initWithFrame(NSTextField::alloc(mtm), CGRect::ZERO)
                     });
                     configure_field(field, n, None);
                     field.cell()
                 }
-                Kind::Text => {
-                    configure_label(&self.label, n);
-                    self.label.cell()
-                }
-                Kind::Button => {
-                    configure_button(&self.button, n);
-                    self.button.cell()
-                }
+                // A prototype stays configured for the content the engine
+                // names, so only the first question about it configures one.
+                Kind::Text => self
+                    .labels
+                    .configured(content, || label(mtm), |view| configure_label(view, n))
+                    .cell(),
+                Kind::Button => self
+                    .buttons
+                    .configured(
+                        content,
+                        || NSButton::initWithFrame(NSButton::alloc(mtm), CGRect::ZERO),
+                        |view| configure_button(view, n),
+                    )
+                    .cell(),
                 _ => return Err(Error::Measurement("container measure")),
             }
             .ok_or(Error::Measurement("missing AppKit cell"))?;

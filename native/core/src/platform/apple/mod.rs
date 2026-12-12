@@ -9,6 +9,7 @@ pub(crate) mod gradient;
 pub(crate) mod image_cache;
 pub(crate) mod kit;
 pub(crate) mod locale;
+pub(crate) mod prototypes;
 pub(crate) mod sf_symbols;
 pub(crate) mod swipe;
 pub(crate) mod text;

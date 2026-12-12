@@ -9,8 +9,9 @@ pub struct NativeMeasurer {
     slider: Option<Retained<UISlider>>,
     tabs: Option<Retained<bottom_navigation::NativeTabBar>>,
     host: Retained<UIView>,
-    label: Retained<UILabel>,
-    button: Retained<UIButton>,
+    mtm: MainThreadMarker,
+    labels: Prototypes<UILabel>,
+    buttons: Prototypes<UIButton>,
 }
 impl NativeMeasurer {
     pub fn new(mtm: MainThreadMarker, host: Retained<UIView>) -> Self {
@@ -22,8 +23,9 @@ impl NativeMeasurer {
             toggle: None,
             slider: None,
             tabs: None,
-            label: UILabel::initWithFrame(UILabel::alloc(mtm), CGRect::ZERO),
-            button: UIButton::buttonWithType(UIButtonType::Custom, mtm),
+            mtm,
+            labels: Prototypes::default(),
+            buttons: Prototypes::default(),
         }
     }
 }
@@ -42,7 +44,7 @@ impl Measure for NativeMeasurer {
         crate::platform::apple::fonts::register(node)
     }
     fn navigation_bar_height(&mut self, width: f32) -> f32 {
-        navigation::bar_height(width, self.label.mtm())
+        navigation::bar_height(width, self.mtm)
     }
     fn measure(
         &mut self,
@@ -50,43 +52,58 @@ impl Measure for NativeMeasurer {
         known: Size<Option<f32>>,
         available: Size<AvailableSpace>,
     ) -> Result<Size<f32>> {
+        self.measure_content(node, 0, known, available)
+    }
+    fn measure_content(
+        &mut self,
+        node: &Node,
+        content: u64,
+        known: Size<Option<f32>>,
+        available: Size<AvailableSpace>,
+    ) -> Result<Size<f32>> {
+        let mtm = self.mtm;
         autoreleasepool(|_| {
             let constraint = CGSize::new(
                 axis(known.width, available.width),
                 axis(known.height, available.height),
             );
             let measured = match node.kind {
-                Kind::Text => {
-                    configure_label(&self.label, node);
-                    self.label.sizeThatFits(constraint)
-                }
-                Kind::Button => {
-                    configure_button(&self.button, node, [0.; 4]);
-                    self.button.sizeThatFits(constraint)
-                }
+                // A prototype stays configured for the content the engine
+                // names, so only the first question about it configures one.
+                Kind::Text => self
+                    .labels
+                    .configured(
+                        content,
+                        || UILabel::initWithFrame(UILabel::alloc(mtm), CGRect::ZERO),
+                        |label| configure_label(label, node),
+                    )
+                    .sizeThatFits(constraint),
+                Kind::Button => self
+                    .buttons
+                    .configured(
+                        content,
+                        || UIButton::buttonWithType(UIButtonType::Custom, mtm),
+                        |button| configure_button(button, node, [0.; 4]),
+                    )
+                    .sizeThatFits(constraint),
                 Kind::TextField if node.text_input.multiline() => {
-                    let field = self.multiline.get_or_insert_with(|| {
-                        text_input::NativeTextView::new(0, self.label.mtm())
-                    });
+                    let field = self
+                        .multiline
+                        .get_or_insert_with(|| text_input::NativeTextView::new(0, mtm));
                     text_input::configure(field, node, None);
                     let size = field.sizeThatFits(constraint);
                     CGSize::new(size.width.max(120.), size.height.max(64.))
                 }
                 Kind::TextField => {
                     let field = self.field.get_or_insert_with(|| {
-                        UITextField::initWithFrame(
-                            UITextField::alloc(self.label.mtm()),
-                            CGRect::ZERO,
-                        )
+                        UITextField::initWithFrame(UITextField::alloc(mtm), CGRect::ZERO)
                     });
                     configure_field(field, node, None);
                     let size = field.sizeThatFits(constraint);
                     CGSize::new(size.width.max(120.), size.height.max(32.))
                 }
                 Kind::RadioButton => {
-                    let radio = self
-                        .radio
-                        .get_or_insert_with(|| NativeRadio::new(0, self.label.mtm()));
+                    let radio = self.radio.get_or_insert_with(|| NativeRadio::new(0, mtm));
                     configure_radio(radio, node, [0.; 4]);
                     let size = radio.sizeThatFits(constraint);
                     CGSize::new(
@@ -99,28 +116,24 @@ impl Measure for NativeMeasurer {
                 Kind::Switch => self
                     .toggle
                     .get_or_insert_with(|| {
-                        UISwitch::initWithFrame(UISwitch::alloc(self.label.mtm()), CGRect::ZERO)
+                        UISwitch::initWithFrame(UISwitch::alloc(mtm), CGRect::ZERO)
                     })
                     .sizeThatFits(constraint),
                 Kind::Slider => self
                     .slider
                     .get_or_insert_with(|| {
-                        UISlider::initWithFrame(UISlider::alloc(self.label.mtm()), CGRect::ZERO)
+                        UISlider::initWithFrame(UISlider::alloc(mtm), CGRect::ZERO)
                     })
                     .sizeThatFits(CGSize::new(constraint.width.min(120.), constraint.height)),
                 Kind::BottomNavigationBar => self
                     .tabs
-                    .get_or_insert_with(|| {
-                        bottom_navigation::NativeTabBar::new(0, self.label.mtm())
-                    })
+                    .get_or_insert_with(|| bottom_navigation::NativeTabBar::new(0, mtm))
                     .sizeThatFits(constraint),
                 // SAFETY: `decoded_image(node)?` is the live decoded UIImage and `size` is a plain
                 //         getter.
                 Kind::Image | Kind::Icon => unsafe { decoded_image(node)?.size() },
                 Kind::PlatformView | Kind::WebView => CGSize::ZERO,
-                Kind::Picker | Kind::DatePicker => {
-                    controls::measure(node, constraint, self.label.mtm())
-                }
+                Kind::Picker | Kind::DatePicker => controls::measure(node, constraint, mtm),
                 Kind::VStack
                 | Kind::DesktopNavigation
                 | Kind::ScrollView

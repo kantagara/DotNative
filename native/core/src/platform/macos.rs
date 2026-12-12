@@ -29,6 +29,7 @@ mod views;
 use crate::platform::apple::{
     gradient::apply_gradient,
     kit::color,
+    prototypes::Prototypes,
     sf_symbols,
     text::{attributed_text, line_break, max_lines, styled_font, text_alignment},
 };
@@ -100,8 +101,9 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
         segments: None,
         toggle: None,
         slider: None,
-        label: label(mtm),
-        button: NSButton::initWithFrame(NSButton::alloc(mtm), CGRect::ZERO),
+        mtm,
+        labels: Prototypes::default(),
+        buttons: Prototypes::default(),
     }))
     .is_err()
     {
