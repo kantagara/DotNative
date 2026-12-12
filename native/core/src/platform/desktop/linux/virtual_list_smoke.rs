@@ -141,7 +141,15 @@ fn revival(engine: &mut Engine, registry: &mut Registry) {
         registry.entries[&id]
             .control
             .as_ref()
-            .and_then(|c| c.downcast_ref::<gtk::Label>().map(|l| l.text().to_string()))
+            .and_then(|c| {
+                // Kind 3 is a button whose child is the label.
+                c.downcast_ref::<gtk::Label>().cloned().or_else(|| {
+                    c.downcast_ref::<gtk::Button>()
+                        .and_then(|b| b.child())
+                        .and_then(|w| w.downcast::<gtk::Label>().ok())
+                })
+            })
+            .map(|l| l.text().to_string())
     };
     let mut present = |registry: &mut Registry, b: &BatchBuilder| {
         engine.flush(&b.finish()).unwrap();
