@@ -4,7 +4,6 @@
 
 use super::{
     layout::LayoutContext, model::at, style::layout_style, Engine, Generation, Model, Node,
-    TextSizes,
 };
 use crate::{protocol::Kind, Error, Result};
 use std::{
@@ -122,7 +121,9 @@ impl Engine {
         }
     }
 
-    /// Native size of one leaf, served from the text-size cache when possible.
+    /// Native size of one leaf. Text and button sizes depend only on the
+    /// measured content and the question, so they come from the content cache
+    /// whenever any node with that content was asked the same question.
     fn measure_leaf(
         &mut self,
         model: &Model,
@@ -131,19 +132,19 @@ impl Engine {
         available: Size<AvailableSpace>,
     ) -> Result<Size<f32>> {
         let node = &model.nodes[&id];
-        // Text and button sizes depend only on the node and the query.
-        let pure = matches!(node.kind, Kind::Text | Kind::Button);
+        let pure = matches!(node.kind, Kind::Text | Kind::Button) && !self.measured.bypassed();
+        let mut content = 0;
         if pure {
-            if let Some(size) = self
-                .text_sizes
-                .get(&id)
-                .filter(|entry| Arc::ptr_eq(&entry.node, node))
-                .and_then(|entry| entry.sizes.iter().find(|(q, _)| *q == (known, available)))
-            {
-                return Ok(size.1);
+            let (token, size) = self.measured.get(id, node, &(known, available));
+            if let Some(size) = size {
+                return Ok(size);
             }
+            content = token;
         }
-        match self.measure.measure(node, known, available) {
+        match self
+            .measure
+            .measure_content(node, content, known, available)
+        {
             Ok(size)
                 if size.width.is_finite()
                     && size.height.is_finite()
@@ -151,15 +152,7 @@ impl Engine {
                     && size.height >= 0. =>
             {
                 if pure {
-                    let entry = self.text_sizes.entry(id).or_insert_with(|| TextSizes {
-                        node: node.clone(),
-                        sizes: Vec::new(),
-                    });
-                    if !Arc::ptr_eq(&entry.node, node) || entry.sizes.len() >= 16 {
-                        entry.node = node.clone();
-                        entry.sizes.clear();
-                    }
-                    entry.sizes.push(((known, available), size));
+                    self.measured.insert(id, node, (known, available), size);
                 }
                 Ok(size)
             }
@@ -171,22 +164,21 @@ impl Engine {
         }
     }
 
-    /// Deleted nodes release their sizes; rejected candidates may leave
+    /// Deleted nodes release their entries; rejected candidates may leave
     /// entries for nodes that never committed, so the map is also bounded.
-    pub(super) fn prune_text_sizes(&mut self, model: &Model, since_active: &HashSet<u32>) {
+    pub(super) fn prune_measured(&mut self, model: &Model, since_active: &HashSet<u32>) {
         for id in since_active {
             if !model.nodes.contains_key(id) {
-                self.text_sizes.remove(id);
+                self.measured.forget(*id);
             }
         }
-        if self.text_sizes.len() > 2 * model.nodes.len() + 1024 {
-            self.text_sizes.retain(|id, entry| {
+        self.measured
+            .retain_nodes(model.nodes.len(), |id, resolved| {
                 model
                     .nodes
-                    .get(id)
-                    .is_some_and(|node| Arc::ptr_eq(node, &entry.node))
+                    .get(&id)
+                    .is_some_and(|node| Arc::ptr_eq(node, resolved))
             });
-        }
     }
 }
 

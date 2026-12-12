@@ -8,13 +8,24 @@ use std::sync::Arc;
     all(feature = "desktop", target_os = "linux")
 ))]
 use std::{any::Any, cell::RefCell, collections::HashMap};
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct FontAsset {
     pub family: Arc<str>,
     pub face: Arc<str>,
     pub weight: u16,
     pub italic: bool,
     pub data: Arc<[u8]>,
+}
+/// Field-wise equality. Nodes share one allocation per registered font, so the
+/// font file is only compared byte by byte when the allocations differ.
+impl PartialEq for FontAsset {
+    fn eq(&self, other: &Self) -> bool {
+        self.weight == other.weight
+            && self.italic == other.italic
+            && self.family == other.family
+            && self.face == other.face
+            && (Arc::ptr_eq(&self.data, &other.data) || self.data == other.data)
+    }
 }
 impl FontAsset {
     pub fn new(family: &str, data: &[u8]) -> Result<Self> {
