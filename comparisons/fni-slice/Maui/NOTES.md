@@ -7,7 +7,7 @@
 - `Microsoft.Maui.Essentials`, which `Microsoft.Maui.Controls` depends on, pulls in `Xamarin.AndroidX.Security.SecurityCrypto`
   on Android. That is the framework's own transitive dependency, it is not referenced by this project and cannot be
   removed without dropping MAUI. `tools/audit.py` counts it under the allowed package.
-- Targets `net10.0-ios` (min iOS 16) and `net10.0-android` (minSdk 30, targetSdk 36), app id `com.fnislice.maui`.
+- Targets `net10.0-ios` (min iOS 16), `net10.0-maccatalyst` (min 17, window 430x932) and `net10.0-android` (minSdk 30, targetSdk 36), app id `com.fnislice.maui`.
 - Release Android: `AndroidLinkTool=r8`, `AndroidLinkResources=true`, trimming on (MAUI Release default).
 
 ## Build
