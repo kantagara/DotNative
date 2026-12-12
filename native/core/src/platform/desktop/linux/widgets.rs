@@ -5,6 +5,7 @@ use super::configure::configure_control;
 use super::interaction::{attach_hover, attach_radio_pressed};
 use super::text::{attributes, configure_label};
 use super::text_input::{TextEchoRef, TEXT_ECHO};
+use crate::engine::blobs::BlobCache;
 use crate::{Kind, Node, Result};
 use gtk::prelude::*;
 use std::{cell::Cell, rc::Rc};
@@ -27,14 +28,25 @@ pub(super) fn image(node: &Node) -> Result<gtk::Image> {
     if node.kind == Kind::Icon {
         return Ok(gtk::Image::from_icon_name(icon_name(&node.text)));
     }
-    let loader = gtk::gdk_pixbuf::PixbufLoader::new();
-    let pixbuf = loader
-        .write(&node.image)
-        .and_then(|_| loader.close())
-        .ok()
-        .and_then(|_| loader.pixbuf());
-    Ok(match pixbuf {
-        Some(pixbuf) => gtk::Image::from_pixbuf(Some(&pixbuf)),
+    // The engine interns payloads, so every node showing the same picture holds
+    // one allocation: decode it to a texture once, not once per list row.
+    thread_local! {
+        static TEXTURES: std::cell::RefCell<BlobCache<gtk::gdk::Texture, 32>> =
+            const { std::cell::RefCell::new(BlobCache::new()) };
+    }
+    let texture = TEXTURES.with(|cache| {
+        cache.borrow_mut().get_or_decode(&node.image, |bytes| {
+            let loader = gtk::gdk_pixbuf::PixbufLoader::new();
+            loader
+                .write(bytes)
+                .and_then(|_| loader.close())
+                .ok()
+                .and_then(|_| loader.pixbuf())
+                .map(|pixbuf| gtk::gdk::Texture::for_pixbuf(&pixbuf))
+        })
+    });
+    Ok(match texture {
+        Some(texture) => gtk::Image::from_paintable(Some(&texture)),
         None => {
             crate::platform::desktop::warn_once(
                 "GTK: image data could not be decoded; rendering nothing",
