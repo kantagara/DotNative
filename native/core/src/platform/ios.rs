@@ -65,6 +65,14 @@ pub struct NativeRegistry {
     views: HashMap<u32, Retained<UIView>>,
     hosted: HashMap<u32, (String, Retained<UIView>)>,
     backgrounds: HashMap<u32, Option<crate::platform::apple::background::Background>>,
+    /// Departed virtual-list rows whose views are kept for a later row of the
+    /// same shape (`platform::row_recycling`).
+    pool: crate::platform::row_recycling::RowPool,
+    /// The views (and the per-view map entries `rebind` moves) of exactly the
+    /// ids `pool` holds, keyed by the id they last presented. Never part of
+    /// `views`, so every loop over the live maps sees live nodes only. A parked
+    /// row root is detached from its parent; its descendants stay inside it.
+    parked: HashMap<u32, ParkedView>,
     applied: imbl::HashMap<u32, std::sync::Arc<Node>>,
     frames: HashMap<u32, crate::engine::Frame>,
     modals: HashMap<u32, Retained<modal::ModalController>>,
@@ -80,12 +88,20 @@ pub struct NativeRegistry {
     mounted_root: u32,
     mtm: MainThreadMarker,
 }
+/// What `rebind` moves from one id to another besides the node-state caches.
+struct ParkedView {
+    view: Retained<UIView>,
+    background: Option<Option<crate::platform::apple::background::Background>>,
+    hosted: Option<(String, Retained<UIView>)>,
+}
 impl NativeRegistry {
     pub fn new(host: Retained<UIView>, mtm: MainThreadMarker) -> Self {
         Self {
             views: HashMap::new(),
             hosted: HashMap::new(),
             backgrounds: HashMap::new(),
+            pool: Default::default(),
+            parked: HashMap::new(),
             applied: imbl::HashMap::new(),
             frames: HashMap::new(),
             modals: HashMap::new(),
@@ -112,6 +128,11 @@ impl Drop for NativeRegistry {
         for (id, (name, child)) in self.hosted.iter() {
             crate::platform_view::detach(*id, name, Retained::as_ptr(child).cast());
         }
+        for (id, parked) in self.parked.iter() {
+            if let Some((name, child)) = &parked.hosted {
+                crate::platform_view::detach(*id, name, Retained::as_ptr(child).cast());
+            }
+        }
         for view in self.views.values() {
             view.removeFromSuperview();
         }
@@ -134,11 +155,14 @@ pub fn initialize(host: Retained<UIView>, mtm: MainThreadMarker) -> Result<()> {
 impl Presenter for NativeRegistry {
     fn present(&mut self, engine: &mut Engine, delta: &crate::PresentDelta) -> Result<()> {
         let visit = delta::Visit::new(engine, delta);
-        // One recycling plan serves the accessibility plan and the rebind phase:
-        // both read the same `applied` snapshot and committed tree.
-        let recycled = delta::recycle_plan(&self.applied, engine, delta);
-        let plan = accessibility::plan(self, engine, delta, &visit, &recycled);
-        self.sync(engine, delta, &visit, &recycled)?;
+        // One recycling plan serves the accessibility plan and the sync phases:
+        // both read the same `applied` snapshot and committed tree. `previous`
+        // also resolves the nodes of revived (earlier parked) views.
+        let recycling = self.pool.plan(&self.applied, engine, delta);
+        let previous = recycling.previous(&self.applied);
+        let plan =
+            accessibility::plan(self, engine, delta, &visit, &recycling.transfers, &previous);
+        self.sync(engine, delta, &visit, &recycling)?;
         accessibility::apply(self, engine, plan, delta.full);
         let actions = engine.take_actions();
         controls::run(actions, &self.host, |id| self.views.get(&id).cloned());

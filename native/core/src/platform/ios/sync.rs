@@ -16,13 +16,14 @@ impl NativeRegistry {
     /// Call only after Engine::flush succeeds. Returns before UIKit draws the
     /// run-loop frame. Objective-C exceptions remain fatal, not rollback events.
     /// A full delta visits every node; otherwise each phase visits the ids in
-    /// `visit` (see `delta.rs`). `recycled` are the (old, new) row transfers.
+    /// `visit` (see `delta.rs`). `recycling` holds the row transfers, parks and
+    /// evictions of this commit.
     pub(super) fn sync(
         &mut self,
         engine: &Engine,
         delta: &crate::PresentDelta,
         visit: &delta::Visit,
-        recycled: &[(u32, u32)],
+        recycling: &crate::platform::row_recycling::Recycling,
     ) -> Result<()> {
         // Preflight every fallible engine lookup before touching presentation.
         let frames: Vec<_> = visit
@@ -34,8 +35,8 @@ impl NativeRegistry {
         let content = visit.content_ids(engine, delta.full, &navigations);
         autoreleasepool(|_| {
             let _transaction = NoLayerAnimations::new();
-            self.rebind(engine, delta, recycled);
-            self.delete(engine, delta);
+            self.rebind(engine, delta, recycling);
+            self.delete(engine, delta, recycling);
             self.create_and_configure(engine, visit, &content);
             self.attach_children(engine, delta, visit);
             self.apply_frames(engine, frames);
@@ -73,6 +74,15 @@ impl NativeRegistry {
             );
         }
         assert_eq!(self.views.len(), live, "a view outlived its node");
+        assert_eq!(
+            self.parked.len(),
+            self.pool.len(),
+            "parked views differ from the pool"
+        );
+        for id in self.parked.keys() {
+            assert!(self.pool.holds(*id), "parked view {id} is not in the pool");
+            assert!(engine.node(*id).is_none(), "parked node {id} is live");
+        }
         assert_eq!(self.frames.len(), live, "a frame entry outlived its node");
         assert_eq!(self.applied.len(), live, "applied snapshot size");
     }
