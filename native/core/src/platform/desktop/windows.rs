@@ -336,7 +336,10 @@ pub fn run_preview(smoke: bool) {
                     super::require(dev_host::tick(emit_frame));
                 }
             }
-            if IsDialogMessageW(host, &message) == 0 {
+            // XAML owns keyboard navigation and text entry inside its island; the dialog
+            // manager would consume WM_CHAR/WM_KEYDOWN before the island's HWND sees them.
+            let keyboard = (WM_KEYFIRST..=WM_KEYLAST).contains(&message.message);
+            if keyboard || IsDialogMessageW(host, &message) == 0 {
                 TranslateMessage(&message);
                 DispatchMessageW(&message);
             }

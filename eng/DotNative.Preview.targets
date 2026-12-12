@@ -11,6 +11,10 @@
     <PublishAotUsingRuntimePack>false</PublishAotUsingRuntimePack>
     <SelfContained>false</SelfContained>
     <NativeLib></NativeLib>
+    <!-- The imported app targets derived platform constants from the sample's default
+         RuntimeIdentifier (iossimulator-arm64), which is cleared above. The preview
+         platform alone decides which DOTNATIVE_* platform is compiled. -->
+    <DefineConstants>$([System.Text.RegularExpressions.Regex]::Replace('$(DefineConstants)', 'DOTNATIVE_(IOS|SIMULATOR|ANDROID|MACOS|WINDOWS|LINUX);?', ''))</DefineConstants>
     <DefineConstants>$(DefineConstants);DOTNATIVE_$(DotNativePlatform);DOTNATIVE_REMOTE_PREVIEW</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(MSBuildProjectFullPath)' == '$(DotNativePreviewAppProject)' and '$(DotNativeBindingsPlatform)' == ''">

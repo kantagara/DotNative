@@ -428,6 +428,10 @@ public static unsafe partial class WinUIBridge
                 control.MinHeight = 0;
                 control.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 control.VerticalContentAlignment = VerticalAlignment.Stretch;
+                // Root (the engine frame) paints the background; the control must cover it or
+                // only its content-sized rectangle receives pointer input.
+                control.HorizontalAlignment = HorizontalAlignment.Stretch;
+                control.VerticalAlignment = VerticalAlignment.Stretch;
             }
             if (owner is null)
                 return;
