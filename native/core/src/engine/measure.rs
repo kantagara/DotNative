@@ -27,6 +27,21 @@ pub trait Measure {
         known: Size<Option<f32>>,
         available: Size<AvailableSpace>,
     ) -> Result<Size<f32>>;
+    /// `measure` for a text-bearing leaf (Text, Button) whose measured content
+    /// the engine has named: every call with the same non-zero `content` is
+    /// about a node that measures identically, whatever its ID, so an adapter
+    /// can keep a prototype configured per value instead of configuring one
+    /// for every question. Values are never reused for another content. Zero
+    /// names nothing.
+    fn measure_content(
+        &mut self,
+        node: &Node,
+        _content: u64,
+        known: Size<Option<f32>>,
+        available: Size<AvailableSpace>,
+    ) -> Result<Size<f32>> {
+        self.measure(node, known, available)
+    }
 }
 /// Production-safe default: refuse leaf layout until a native measurer exists.
 /// There is deliberately no character-count approximation masquerading as typography.

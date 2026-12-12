@@ -49,10 +49,20 @@ impl Mirror {
             b.children(*id, children);
         }
         b.root(1);
-        let mut e = engine();
-        e.flush(&b.finish()).unwrap();
-        e
+        uncached_oracle(
+            Box::new(CountingMeasure(Rc::new(Cell::new(0)))),
+            &b.finish(),
+        )
     }
+}
+
+/// An engine that asks the platform every question (no shared sizes), fed the
+/// current tree in one batch: the oracle for incremental, cached layout.
+fn uncached_oracle(measure: Box<dyn Measure>, bytes: &[u8]) -> Engine {
+    let mut e = Engine::new(measure);
+    e.measured.bypass();
+    e.flush(bytes).unwrap();
+    e
 }
 
 /// Everything a presenter could observe, captured to diff against a later state.
@@ -431,10 +441,21 @@ fn both_layout_generations_share_native_text_sizes() {
     for (id, children) in [(3, vec![2, 3]), (4, vec![2, 3, 4]), (5, vec![2, 3, 4, 5])] {
         let before = calls.get();
         let mut b = BatchBuilder::default();
-        b.create(id, 2).text(id, "added").children(1, &children);
+        b.create(id, 2)
+            .text(id, &format!("added {id}"))
+            .children(1, &children);
         e.flush(&b.finish()).unwrap();
         assert_eq!(calls.get() - before, per_text, "node {id}");
     }
+    // A node repeating a content measured before never reaches it.
+    let before = calls.get();
+    let mut b = BatchBuilder::default();
+    b.create(6, 2)
+        .text(6, "added 4")
+        .children(1, &[2, 3, 4, 5, 6]);
+    e.flush(&b.finish()).unwrap();
+    assert_eq!(calls.get(), before);
+    assert_eq!(e.frame(6).unwrap().width, e.frame(4).unwrap().width);
     // Changed text is a new node state: measured again, once for both generations.
     let before = calls.get();
     e.flush(&BatchBuilder::default().text(3, "longer text").finish())
@@ -447,9 +468,9 @@ fn both_layout_generations_share_native_text_sizes() {
     assert_eq!(calls.get() - before, per_text);
     // Deleted nodes release their entries.
     let mut b = BatchBuilder::default();
-    b.children(1, &[2]).delete(3).delete(4).delete(5);
+    b.children(1, &[2]).delete(3).delete(4).delete(5).delete(6);
     e.flush(&b.finish()).unwrap();
-    assert_eq!(e.text_sizes.len(), 1);
+    assert_eq!(e.measured.node_count(), 1);
 }
 
 fn observe_layout(b: &mut BatchBuilder, id: u32, revision: u32) {
@@ -761,4 +782,313 @@ fn delta_pending_sets_stay_bounded_without_presents() {
             .unwrap();
     }
     assert!(e.present.pending_len() <= 2 * e.node_count() + 1024);
+}
+
+/// Text measurer with wrapping: 8 wide per character, 20 per line, lines broken
+/// at the constraint width (never narrower than the longest word). Every native
+/// call is logged with the node's text.
+struct WrapMeasure(Rc<std::cell::RefCell<Vec<String>>>);
+impl Measure for WrapMeasure {
+    fn measure(
+        &mut self,
+        node: &Node,
+        known: Size<Option<f32>>,
+        available: Size<AvailableSpace>,
+    ) -> Result<Size<f32>> {
+        self.0.borrow_mut().push(node.text.to_string());
+        let scale = node.style.font_size / 17.;
+        let natural = 8. * scale * node.text.len() as f32;
+        let word = 8. * scale * node.text.split(' ').map(str::len).max().unwrap_or_default() as f32;
+        let limit = known.width.unwrap_or(match available.width {
+            AvailableSpace::Definite(width) => width,
+            AvailableSpace::MinContent => 0.,
+            AvailableSpace::MaxContent => f32::MAX,
+        });
+        let width = natural.min(limit.max(word));
+        let lines = if width > 0. {
+            (natural / width).ceil().max(1.)
+        } else {
+            1.
+        };
+        Ok(Size {
+            width: known.width.unwrap_or(width),
+            height: known.height.unwrap_or(20. * scale * lines),
+        })
+    }
+}
+
+/// A virtual list as `ListView` emits it: scroll 1 -> document 2 ->
+/// [spacer 3, realized rows..., spacer 4]. Row `item` is a container with a
+/// unique title, a label shared by every third row, a description that wraps
+/// to the row width (one of four) and a horizontal line of a shared text and
+/// a shared button. Odd rows stretch their children, even rows start-align
+/// them, so texts are asked both known-width and available-width questions.
+/// Rows entering the window always get fresh IDs.
+struct WindowList {
+    /// Realized rows: (item index, first node ID of the row).
+    rows: Vec<(u32, u32)>,
+    next_id: u32,
+}
+impl WindowList {
+    const ITEMS: u32 = 200;
+    const ESTIMATE: f32 = 96.;
+    /// Nodes per row: container, title, label, description, line, shared text, button.
+    const ROW_NODES: u32 = 7;
+
+    /// Opcode 8: automatic width, optional height, gap 4, direction (1 is
+    /// horizontal) and cross alignment (0 stretches, 1 aligns to the start).
+    fn layout(b: &mut BatchBuilder, id: u32, height: Option<f32>, direction: u8, cross: u8) {
+        let mut p = id.to_le_bytes().to_vec();
+        for value in [-1., height.unwrap_or(-1.), 4., 0.] {
+            p.extend(f32::to_le_bytes(value));
+        }
+        p.extend([direction, 0, cross, 0]);
+        b.op(8, &p);
+    }
+    fn font_size(b: &mut BatchBuilder, id: u32, size: f32) {
+        let mut p = id.to_le_bytes().to_vec();
+        p.extend(0f32.to_le_bytes());
+        p.extend([0; 4]);
+        p.extend(0f32.to_le_bytes());
+        p.extend([0, 0, 0, 255]);
+        p.extend(size.to_le_bytes());
+        b.op(3, &p);
+    }
+    fn texts(item: u32) -> [String; 5] {
+        [
+            format!("Game number {item}"),
+            ["Football", "Basketball", "Tennis"][item as usize % 3].into(),
+            // Wraps to a different number of lines for different items.
+            "players wanted for a friendly evening match ".repeat(1 + item as usize % 4),
+            "Open".into(),
+            "Join".into(),
+        ]
+    }
+    /// Creates the nodes of one row starting at `id`.
+    fn create_row(b: &mut BatchBuilder, item: u32, id: u32) {
+        let [title, label, description, open, join] = Self::texts(item);
+        b.create(id, 1);
+        Self::layout(b, id, None, 0, (item % 2 == 0) as u8);
+        b.create(id + 1, 2).text(id + 1, &title);
+        Self::font_size(b, id + 1, 20.);
+        b.create(id + 2, 2).text(id + 2, &label);
+        b.create(id + 3, 2).text(id + 3, &description);
+        b.create(id + 4, 1);
+        Self::layout(b, id + 4, None, 1, 0);
+        b.create(id + 5, 2).text(id + 5, &open);
+        b.create(id + 6, 3).text(id + 6, &join);
+        // Three paddings against four descriptions: the same content is asked
+        // about under different available widths.
+        b.padding(id, [8., 24., 40.][item as usize % 3]);
+        b.children(id + 4, &[id + 5, id + 6]);
+        b.children(id, &[id + 1, id + 2, id + 3, id + 4]);
+    }
+    fn spacers(&self, b: &mut BatchBuilder) {
+        let first = self.rows.first().map_or(0, |row| row.0);
+        let end = self.rows.last().map_or(0, |row| row.0 + 1);
+        Self::layout(b, 3, Some(first as f32 * Self::ESTIMATE), 0, 0);
+        Self::layout(
+            b,
+            4,
+            Some((Self::ITEMS - end) as f32 * Self::ESTIMATE),
+            0,
+            0,
+        );
+    }
+    fn window(&self, b: &mut BatchBuilder) {
+        let mut children = vec![3];
+        children.extend(self.rows.iter().map(|row| row.1));
+        children.push(4);
+        b.children(2, &children);
+    }
+    /// The first batch: the shell and the rows of `items`.
+    fn build(items: std::ops::Range<u32>) -> (Self, Vec<u8>) {
+        let mut list = Self {
+            rows: vec![],
+            next_id: 10,
+        };
+        let mut b = BatchBuilder::default();
+        b.viewport(390., 844.)
+            .create(1, 4)
+            .create(2, 1)
+            .create(3, 1)
+            .create(4, 1);
+        for item in items {
+            Self::create_row(&mut b, item, list.next_id);
+            list.rows.push((item, list.next_id));
+            list.next_id += Self::ROW_NODES;
+        }
+        list.spacers(&mut b);
+        list.window(&mut b);
+        b.children(1, &[2]).root(1);
+        (list, b.finish())
+    }
+    /// The batch that moves the window to `items`: departed rows are detached
+    /// and deleted, entering rows are created under fresh IDs.
+    fn shift(&mut self, items: std::ops::Range<u32>) -> Vec<u8> {
+        let mut b = BatchBuilder::default();
+        let (kept, departed): (Vec<_>, Vec<_>) = std::mem::take(&mut self.rows)
+            .into_iter()
+            .partition(|row| items.contains(&row.0));
+        for item in items {
+            let id = match kept.iter().find(|row| row.0 == item) {
+                Some(row) => row.1,
+                None => {
+                    let id = self.next_id;
+                    self.next_id += Self::ROW_NODES;
+                    Self::create_row(&mut b, item, id);
+                    id
+                }
+            };
+            self.rows.push((item, id));
+        }
+        self.spacers(&mut b);
+        self.window(&mut b);
+        for (_, id) in departed {
+            b.children(id + 4, &[]).children(id, &[]);
+            for node in id..id + Self::ROW_NODES {
+                b.delete(node);
+            }
+        }
+        b.finish()
+    }
+    /// The current tree in one batch, for an engine that has seen nothing else.
+    fn whole_tree(&self) -> Vec<u8> {
+        let mut b = BatchBuilder::default();
+        b.viewport(390., 844.)
+            .create(1, 4)
+            .create(2, 1)
+            .create(3, 1)
+            .create(4, 1);
+        // IDs must increase: rows in the order their IDs were handed out.
+        let mut rows = self.rows.clone();
+        rows.sort_by_key(|row| row.1);
+        for (item, id) in rows {
+            Self::create_row(&mut b, item, id);
+        }
+        self.spacers(&mut b);
+        self.window(&mut b);
+        b.children(1, &[2]).root(1);
+        b.finish()
+    }
+}
+
+#[test]
+fn virtual_list_window_shifts_match_a_from_scratch_layout() {
+    let log = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut e = Engine::new(Box::new(WrapMeasure(log.clone())));
+    let (mut list, bytes) = WindowList::build(0..8);
+    assert!(checked(&mut e, &bytes).full);
+    let oracle = |list: &WindowList| {
+        uncached_oracle(Box::new(WrapMeasure(Rc::default())), &list.whole_tree())
+    };
+    assert_same(&e, &oracle(&list));
+    // One row at a time down, a jump, back up over rows seen before, a jump
+    // past everything realized, and one row at a time up again.
+    let mut windows: Vec<std::ops::Range<u32>> = (1..=12).map(|first| first..first + 8).collect();
+    windows.push(30..38);
+    windows.extend((4..=12).rev().map(|first| first..first + 8));
+    windows.push(120..128);
+    windows.extend((112..120).rev().map(|first| first..first + 8));
+    let mut seen: std::collections::HashSet<u32> = (0..8).collect();
+    for window in windows {
+        log.borrow_mut().clear();
+        let entering: Vec<u32> = window.clone().filter(|item| !seen.contains(item)).collect();
+        let revived = window
+            .clone()
+            .any(|item| seen.contains(&item) && !list.rows.iter().any(|row| row.0 == item));
+        let delta = checked(&mut e, &list.shift(window.clone()));
+        assert!(!delta.full, "{window:?}");
+        assert_same(&e, &oracle(&list));
+        // Only content never measured before reaches the platform: the title
+        // of a row seen for the first time, nothing for a row scrolled back in.
+        // (Descriptions repeat every four items, labels every three.)
+        let natives = log.borrow();
+        for text in natives.iter() {
+            assert!(
+                entering
+                    .iter()
+                    .any(|item| WindowList::texts(*item).contains(text)),
+                "{window:?}: measured {text:?} again"
+            );
+        }
+        if entering.is_empty() {
+            assert!(revived);
+            assert!(natives.is_empty(), "{window:?}: {natives:?}");
+        }
+        for item in &entering {
+            let title = &WindowList::texts(*item)[0];
+            assert!(natives.contains(title), "{window:?}: {title} not measured");
+        }
+        if window.start > 40 {
+            // Every label, description and button content is known by now.
+            assert!(natives.iter().all(|text| text.starts_with("Game number")));
+        }
+        seen.extend(window);
+    }
+}
+
+#[test]
+fn a_content_token_names_one_measured_content() {
+    /// Records what each token was used for and fails on a second meaning.
+    struct Tokens(Rc<std::cell::RefCell<std::collections::HashMap<u64, String>>>);
+    impl Measure for Tokens {
+        fn measure(
+            &mut self,
+            node: &Node,
+            _: Size<Option<f32>>,
+            _: Size<AvailableSpace>,
+        ) -> Result<Size<f32>> {
+            panic!("{:?} measured without a content token", node.kind);
+        }
+        fn measure_content(
+            &mut self,
+            node: &Node,
+            content: u64,
+            known: Size<Option<f32>>,
+            _: Size<AvailableSpace>,
+        ) -> Result<Size<f32>> {
+            assert_ne!(content, 0);
+            let meaning = format!(
+                "{:?} {:?} {} {}",
+                node.kind,
+                node.text,
+                node.style.font_size,
+                node.padding()[0]
+            );
+            let mut tokens = self.0.borrow_mut();
+            let known_meaning = tokens.entry(content).or_insert_with(|| meaning.clone());
+            assert_eq!(*known_meaning, meaning, "token {content} reused");
+            Ok(Size {
+                width: known.width.unwrap_or(8. * node.text.len() as f32),
+                height: known.height.unwrap_or(node.style.font_size),
+            })
+        }
+    }
+    let tokens = Rc::new(std::cell::RefCell::new(std::collections::HashMap::new()));
+    let mut e = Engine::new(Box::new(Tokens(tokens.clone())));
+    let mut b = BatchBuilder::default();
+    b.viewport(300., 2000.).create(1, 1);
+    // Same text as a label, a larger label, a padded label and a button, twice.
+    let mut children = vec![];
+    for id in (10..50).step_by(10) {
+        b.create(id, 2).text(id, "same");
+        b.create(id + 1, 2).text(id + 1, "same");
+        WindowList::font_size(&mut b, id + 1, 24.);
+        b.create(id + 2, 2).text(id + 2, "same").padding(id + 2, 6.);
+        b.create(id + 3, 3).text(id + 3, "same");
+        children.extend([id, id + 1, id + 2, id + 3]);
+    }
+    b.children(1, &children).root(1);
+    e.flush(&b.finish()).unwrap();
+    let distinct = tokens.borrow().len();
+    assert_eq!(distinct, 4, "{:?}", tokens.borrow());
+    // A text change gives the node the token of its new content, old or new.
+    e.flush(&BatchBuilder::default().text(10, "other").finish())
+        .unwrap();
+    assert_eq!(tokens.borrow().len(), 5);
+    e.flush(&BatchBuilder::default().text(10, "same").finish())
+        .unwrap();
+    assert_eq!(tokens.borrow().len(), 5);
+    assert_eq!(e.frame(10).unwrap().width, e.frame(20).unwrap().width);
 }

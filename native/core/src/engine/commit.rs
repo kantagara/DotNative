@@ -36,7 +36,7 @@ impl Engine {
         }
         self.decode_images(&model, changed)?;
         let built = self.build_layout(&model, changed)?;
-        self.prune_text_sizes(&model, &built.since_active);
+        self.prune_measured(&model, &built.since_active);
         self.note_layout_commit(&model, &built, &changes.ids, full);
         self.swap_generation(model, built, actions);
         #[cfg(test)]

@@ -13,6 +13,7 @@ const MAX_DEPTH: usize = 256;
 mod node;
 pub use node::Node;
 mod measure;
+mod measure_cache;
 mod style;
 pub use measure::{Frame, Measure, RequireNativeMeasure};
 mod apply;
@@ -51,21 +52,15 @@ pub struct Engine {
     present: delta::PresentState,
     /// Committed imperative requests (dialogs, scripts) awaiting presentation.
     actions: Vec<crate::native_controls::Action>,
-    /// Native text sizes by immutable node state and Taffy's exact query. The two
-    /// layout generations ask identical questions about a node; only the first
-    /// reaches the platform. A changed node is a new `Arc`, so entries never go stale.
-    text_sizes: HashMap<u32, TextSizes>,
+    /// Native sizes of text-bearing leaves by measured content. Both layout
+    /// generations, and every node that repeats a content, ask the platform once.
+    measured: measure_cache::MeasureCache,
     #[cfg(test)]
     pub(crate) layout_passes: usize,
     /// Tests: take the present delta whenever it is full so every later commit
     /// is cross-checked against a full diff (`check_pending`).
     #[cfg(test)]
     pub(crate) auto_present: bool,
-}
-type TextQuery = (Size<Option<f32>>, Size<AvailableSpace>);
-struct TextSizes {
-    node: Arc<Node>,
-    sizes: Vec<(TextQuery, Size<f32>)>,
 }
 impl Engine {
     pub fn new(measure: Box<dyn Measure>) -> Self {
@@ -83,7 +78,7 @@ impl Engine {
             reported_layouts: HashMap::new(),
             present: delta::PresentState::new(),
             actions: Vec::new(),
-            text_sizes: HashMap::new(),
+            measured: measure_cache::MeasureCache::default(),
             #[cfg(test)]
             layout_passes: 0,
             #[cfg(test)]
