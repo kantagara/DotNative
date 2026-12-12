@@ -25,7 +25,12 @@ public sealed partial class App : ScreenComponent, IDisposable
         startup = new(ui, session, registrationForm, orbit);
         router.Attach(routes.Host, () => LoginPlayer.Restart(ui), () => startup.Run());
         _ = ui.Themes.LoadAsync(lifetime.Token);
+#if FNI_SLICE
+        // comparisons/fni-slice: the macOS head has no desktop preview host to start the app.
+        if (target.Platform is NativePlatform.IOS or NativePlatform.Android or NativePlatform.MacOS)
+#else
         if (target.Platform is NativePlatform.IOS or NativePlatform.Android)
+#endif
         {
             orbit.Start(ui);
             _ = startup.Run();
