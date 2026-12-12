@@ -94,6 +94,8 @@ public static unsafe partial class WinUIBridge
             Fit;
         internal float Offset;
         internal byte[] Image = [];
+        // Core-assigned ids of the interned payloads; 0 when there is none.
+        internal ulong ImageId, BackgroundImageId;
         internal uint[] Children = [];
         internal bool HeaderVisible,
             BackVisible,
@@ -258,6 +260,8 @@ public static unsafe partial class WinUIBridge
             n.AccLabel = TextValue(r);
             n.AccHint = TextValue(r);
             n.AccValue = TextValue(r);
+            n.ImageId = r.ReadUInt64();
+            n.BackgroundImageId = r.ReadUInt64();
             return n;
         }
     }
@@ -697,7 +701,7 @@ public static unsafe partial class WinUIBridge
                 image.Opacity = 1;
                 return;
             }
-            bool sameImage = _tintSurface != null && prior.Image.AsSpan().SequenceEqual(n.Image);
+            bool sameImage = _tintSurface != null && WinUIImages.Same(prior.ImageId, prior.Image, n.ImageId, n.Image);
             if (_tintHost is { Visibility: Visibility.Visible } && sameImage
                 && prior.Tint == n.Tint && prior.Fit == n.Fit)
                 return;
@@ -851,12 +855,12 @@ public static unsafe partial class WinUIBridge
                     Layers().Children.Insert(0, _imageBackground);
                 }
                 if (_imageBackground.Background is not ImageBrush
-                    || !n.BackgroundImage.AsSpan().SequenceEqual(prior.BackgroundImage))
+                    || !WinUIImages.Same(prior.BackgroundImageId, prior.BackgroundImage, n.BackgroundImageId, n.BackgroundImage))
                 {
-                    using var stream = new MemoryStream(n.BackgroundImage);
-                    var bitmap = new BitmapImage();
-                    bitmap.SetSource(stream.AsRandomAccessStream());
-                    _imageBackground.Background = new ImageBrush { ImageSource = bitmap };
+                    _imageBackground.Background = new ImageBrush
+                    {
+                        ImageSource = WinUIImages.Decode(n.BackgroundImageId, n.BackgroundImage),
+                    };
                 }
                 ((ImageBrush)_imageBackground.Background).Stretch = n.BackgroundFit switch
                 {
@@ -1074,17 +1078,9 @@ public static unsafe partial class WinUIBridge
                         3 => Stretch.None,
                         _ => Stretch.Uniform,
                     };
-                    if (!prior.Image.AsSpan().SequenceEqual(n.Image) || image.Source is null)
+                    if (!WinUIImages.Same(prior.ImageId, prior.Image, n.ImageId, n.Image) || image.Source is null)
                     {
-                        if (n.Image.Length == 0)
-                            image.Source = null;
-                        else
-                        {
-                            using var stream = new MemoryStream(n.Image);
-                            var bitmap = new BitmapImage();
-                            bitmap.SetSource(stream.AsRandomAccessStream());
-                            image.Source = bitmap;
-                        }
+                        image.Source = n.Image.Length == 0 ? null : WinUIImages.Decode(n.ImageId, n.Image);
                     }
                     if (!measuring)
                         ApplyTint(image, n, prior);
@@ -1766,6 +1762,40 @@ public static unsafe partial class WinUIBridge
 // Keep async image loading outside the unsafe ABI class.
 internal static class WinUIImages
 {
+    // Decoded bitmaps by the core's interned payload id: every list row that shows
+    // the same thumbnail shares one BitmapImage instead of decoding its bytes again.
+    // UI thread only. Id 0 (no id) is never cached.
+    private const int CacheLimit = 64;
+    private static readonly Dictionary<ulong, BitmapImage> Cache = new();
+    private static readonly LinkedList<ulong> Recent = new();
+
+    internal static bool Same(ulong priorId, byte[] prior, ulong id, byte[] current) =>
+        (id != 0 && priorId == id) || prior.AsSpan().SequenceEqual(current);
+
+    internal static BitmapImage Decode(ulong id, byte[] bytes)
+    {
+        if (id != 0 && Cache.TryGetValue(id, out var cached))
+        {
+            Recent.Remove(id);
+            Recent.AddLast(id);
+            return cached;
+        }
+        using var stream = new MemoryStream(bytes);
+        var bitmap = new BitmapImage();
+        bitmap.SetSource(stream.AsRandomAccessStream());
+        if (id != 0)
+        {
+            if (Cache.Count >= CacheLimit && Recent.First is { } oldest)
+            {
+                Cache.Remove(oldest.Value);
+                Recent.RemoveFirst();
+            }
+            Cache[id] = bitmap;
+            Recent.AddLast(id);
+        }
+        return bitmap;
+    }
+
     internal static async Task SetSvg(Image image, byte[] bytes, Func<bool> current)
     {
         try
