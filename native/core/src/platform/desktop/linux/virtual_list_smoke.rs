@@ -149,50 +149,62 @@ fn revival(engine: &mut Engine, registry: &mut Registry) {
         let delta = engine.take_present_delta();
         registry.present_delta(engine, &delta).unwrap();
     };
-    let mut b = BatchBuilder::default();
-    b.create(901, 4)
-        .create(902, 1)
-        .children(901, &[902])
-        .root(901);
-    b.viewport(480., 640.);
-    b.op(37, &901u32.to_le_bytes());
-    for row in [910, 920] {
-        b.create(row, 1).create(row + 1, 3).text(row + 1, "old");
-        b.children(row, &[row + 1]);
+    fn text_op(b: &mut BatchBuilder, id: u32, text: &str) {
+        let mut p = id.to_le_bytes().to_vec();
+        p.extend((text.len() as u32).to_le_bytes());
+        p.extend(text.as_bytes());
+        b.op(2, &p);
     }
-    b.children(902, &[910, 920]);
+    fn row(b: &mut BatchBuilder, id: u32, text: &str) {
+        for (node, kind, height) in [(id, 1, 64.), (id + 1, 3, 48.)] {
+            let mut p = [node.to_le_bytes().to_vec()].concat();
+            for value in [-1f32, height, 0., 0.] {
+                p.extend(value.to_le_bytes());
+            }
+            p.extend([0, 0, 0, 0]);
+            b.create(node, kind).op(8, &p);
+        }
+        text_op(b, id + 1, text);
+        b.children(id, &[id + 1]);
+    }
+    // Reuse the scripted list (id 2, spacers 3 and 4) left by the scenario.
+    let mut b = BatchBuilder::default();
+    for id in [910, 920] {
+        row(&mut b, id, "old");
+    }
+    b.children(2, &[3, 910, 920, 4]);
     present(registry, &b);
+    let pooled = registry.parked.len();
     let (surface, text) = (
         registry.entries[&910].surface.as_ptr() as usize,
         registry.entries[&911].surface.as_ptr() as usize,
     );
     // Row 910 leaves alone: parked, detached, alive.
     let mut b = BatchBuilder::default();
-    b.children(902, &[920])
-        .children(910, &[])
-        .delete(911)
-        .delete(910);
+    b.children(2, &[3, 920, 4]).children(910, &[]);
+    b.delete(911).delete(910);
     present(registry, &b);
     assert!(registry.parked.contains_key(&910) && registry.parked.contains_key(&911));
     assert!(registry.parked[&910].surface.parent().is_none());
     assert_eq!(registry.parked.len(), registry.pool.len());
-    // Two commits later a row of its shape arrives: the parked views are reused.
+    // A commit in between changes nothing about the parked row.
     let mut b = BatchBuilder::default();
-    b.text(921, "other");
+    text_op(&mut b, 921, "other");
     present(registry, &b);
-    let live = registry.entries.len();
+    assert_eq!(registry.parked.len(), pooled + 2);
+    // A row of its shape arrives: the parked views are reused.
     let mut b = BatchBuilder::default();
-    b.create(930, 1).create(931, 3).text(931, "new");
-    b.children(930, &[931]).children(902, &[920, 930]);
+    row(&mut b, 930, "new");
+    b.children(2, &[3, 920, 930, 4]);
     present(registry, &b);
-    assert!(registry.parked.is_empty() && registry.entries.len() == live + 2);
+    assert_eq!(registry.parked.len(), pooled);
     assert_eq!(registry.entries[&930].surface.as_ptr() as usize, surface);
     assert_eq!(registry.entries[&931].surface.as_ptr() as usize, text);
     assert_eq!(label(registry, 931).as_deref(), Some("new"));
     assert!(registry.entries[&930].surface.parent().is_some());
     let mut b = BatchBuilder::default();
-    b.children(902, &[]).children(920, &[]).children(930, &[]);
+    b.children(2, &[3, 4]).children(920, &[]).children(930, &[]);
     b.delete(921).delete(920).delete(931).delete(930);
     present(registry, &b);
-    assert!(registry.parked.len() == registry.pool.len());
+    assert_eq!(registry.parked.len(), registry.pool.len());
 }
