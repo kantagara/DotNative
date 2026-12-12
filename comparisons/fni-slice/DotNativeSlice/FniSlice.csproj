@@ -10,6 +10,8 @@
     <RootNamespace>FaliNamIgrac</RootNamespace>
     <ApplicationId>com.fnislice.dotnative</ApplicationId>
     <ApplicationTitle>FNI Slice</ApplicationTitle>
+    <!-- The macOS SDK names the .app after the title and the CLI looks for <project>.app. -->
+    <ApplicationTitle Condition="'$(DotNativeBindingsPlatform)' == 'macos'">FniSlice</ApplicationTitle>
     <DotNativeStartupType>FaliNamIgrac.Program</DotNativeStartupType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
