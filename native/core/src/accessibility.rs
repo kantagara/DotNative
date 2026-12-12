@@ -192,7 +192,7 @@ pub(crate) fn label<'a>(get: &impl Fn(u32) -> Option<&'a Node>, id: u32) -> Stri
 }
 
 /// Text announced when a live region changes.
-pub(crate) fn live_text<'a>(get: &impl Fn(u32) -> Option<&'a Node>, id: u32) -> String {
+fn live_text<'a>(get: &impl Fn(u32) -> Option<&'a Node>, id: u32) -> String {
     let mut parts = Vec::new();
     spoken_text(get, id, &mut parts, 0);
     parts.join(", ")

@@ -34,11 +34,14 @@ impl NativeRegistry {
             self.applied.retain(|id, _| engine.node(*id).is_some());
             self.backgrounds.retain(|id, _| engine.node(*id).is_some());
             self.frames.retain(|id, _| engine.node(*id).is_some());
+            self.scroll_insets
+                .retain(|id, _| engine.node(*id).is_some());
         } else {
             for id in &delta.removed {
                 self.applied.remove(id);
                 self.backgrounds.remove(id);
                 self.frames.remove(id);
+                self.scroll_insets.remove(id);
             }
         }
     }

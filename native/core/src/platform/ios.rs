@@ -73,6 +73,9 @@ pub struct NativeRegistry {
     /// Navigation nodes to revisit on the next present although unchanged: a
     /// transition or stack change was still in flight at their last sync.
     nav_busy: HashSet<u32>,
+    /// Non-virtual scroll views and the adjusted content inset their content was last sized
+    /// with. UIKit changes the inset (bar, safe area, keyboard) without an engine change.
+    scroll_insets: HashMap<u32, UIEdgeInsets>,
     host: Retained<UIView>,
     mounted_root: u32,
     mtm: MainThreadMarker,
@@ -88,6 +91,7 @@ impl NativeRegistry {
             modals: HashMap::new(),
             semantic_nodes: 0,
             nav_busy: HashSet::new(),
+            scroll_insets: HashMap::new(),
             host,
             mounted_root: 0,
             mtm,
