@@ -92,6 +92,17 @@ impl Registry {
                 }
             }
         }
+        // A row can move or resize while its document node is unchanged (a row's content
+        // changed height), so cells of every moved row follow their row's frame.
+        for id in &delta.moved {
+            if let Some(host) = self.index.host(engine, *id) {
+                let f = engine.frame(*id)?;
+                host.cell.setFrame(CGRect::new(
+                    CGPoint::new(f.x as f64, f.y as f64),
+                    CGSize::new(f.width as f64, f.height as f64),
+                ));
+            }
+        }
         Ok(())
     }
 

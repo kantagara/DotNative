@@ -124,8 +124,21 @@ impl Registry {
         }
         assert_eq!(self.entries.len(), live, "views for removed nodes");
         assert_eq!(self.frames.len(), live, "frames for removed nodes");
-        for id in self.index.row_hosts.keys() {
+        for (id, host) in &self.index.row_hosts {
             assert!(engine.node(*id).is_some(), "row host for removed node {id}");
+            if let Ok(f) = engine.frame(*id) {
+                let cell = host.cell.frame();
+                assert_eq!(
+                    (
+                        cell.origin.x,
+                        cell.origin.y,
+                        cell.size.width,
+                        cell.size.height
+                    ),
+                    (f.x as f64, f.y as f64, f.width as f64, f.height as f64),
+                    "row {id} cell frame differs from the row's frame"
+                );
+            }
         }
     }
 }
