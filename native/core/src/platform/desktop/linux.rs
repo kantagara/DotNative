@@ -28,6 +28,7 @@ mod theme;
 #[cfg(feature = "dev-host")]
 mod virtual_list_smoke;
 mod widgets;
+use crate::platform::row_recycling::Recycling;
 use crate::session::Presenter;
 use crate::{Engine, Error, Frame, Node, Result};
 use gtk::{glib, prelude::*, subclass::prelude::*};
@@ -52,6 +53,9 @@ struct Entry {
     radio_anchor: Option<gtk::CheckButton>,
     radio_group: Option<gtk::CheckButton>,
     applied: Option<Arc<Node>>,
+    /// The view was handed to another logical node (row recycling) and has not
+    /// been configured for it yet. Consumed by `configure_node`.
+    reused: bool,
     frame: Option<Frame>,
     parent: u32,
     hosted_type: String,
@@ -62,6 +66,13 @@ struct Registry {
     navigation: HashMap<u32, navigation::State>,
     host: gtk::Fixed,
     entries: HashMap<u32, Entry>,
+    /// Row views of departed virtual-list rows, kept alive for a later row of
+    /// the same shape, keyed by their last logical id. Exactly the ids
+    /// `pool` holds; none is a live node. A parked root is detached from its
+    /// cell, its descendants stay attached inside it.
+    parked: HashMap<u32, Entry>,
+    /// Which departed rows are parked (shared planner).
+    pool: crate::platform::row_recycling::RowPool,
     /// Shared by every entry's callbacks; set while a sync mutates widgets.
     suppress: Rc<Cell<bool>>,
     /// The nodes the last successful sync applied (O(1) clone of the model).
@@ -81,6 +92,8 @@ impl Registry {
             navigation: HashMap::new(),
             host,
             entries: HashMap::new(),
+            parked: HashMap::new(),
+            pool: Default::default(),
             suppress: Rc::new(Cell::new(false)),
             snapshot: imbl::HashMap::new(),
             lists: HashSet::new(),
@@ -113,11 +126,58 @@ impl Registry {
         } else {
             self.snapshot.clone()
         };
-        let lists = self.recycling_lists(engine, delta);
-        let recycled = incremental::recycle(&previous, engine, delta, lists);
+        let (previous, rec) = self.plan_rows(engine, delta, previous);
+        self.present_planned(engine, delta, &nodes, &previous, &rec)
+    }
+    /// Plans this commit's row view transfers and pool changes from the
+    /// applied snapshot. Returns that snapshot extended with the last node of
+    /// every revived view, in which each transfer's `old` resolves.
+    ///
+    /// A view keeps the construct-only accessible role of its widgets, so a
+    /// pair whose roles differ is not transferred: a parked `old` is evicted,
+    /// a live one is deleted with its commit, and `new` gets a fresh view.
+    fn plan_rows(
+        &mut self,
+        engine: &Engine,
+        delta: &crate::PresentDelta,
+        applied: imbl::HashMap<u32, Arc<Node>>,
+    ) -> (imbl::HashMap<u32, Arc<Node>>, Recycling) {
+        let mut rec = self.pool.plan(&applied, engine, delta);
+        let previous = rec.previous(&applied);
+        let mut refused = Vec::new();
+        rec.transfers.retain(|(old, new)| {
+            let same = match (previous.get(old), engine.node(*new)) {
+                (Some(old), Some(new)) => {
+                    accessibility::map_role(old.semantics.role)
+                        == accessibility::map_role(new.semantics.role)
+                }
+                _ => false,
+            };
+            if !same {
+                refused.push(*old);
+            }
+            same
+        });
+        for old in refused {
+            if rec.revived.iter().any(|(id, _)| *id == old) {
+                rec.evicted.push(old);
+            }
+        }
+        (previous, rec)
+    }
+    /// Applies a plan from `plan_rows`: syncs the widgets, then accessibility.
+    fn present_planned(
+        &mut self,
+        engine: &Engine,
+        delta: &crate::PresentDelta,
+        nodes: &imbl::HashMap<u32, Arc<Node>>,
+        previous: &imbl::HashMap<u32, Arc<Node>>,
+        rec: &Recycling,
+    ) -> Result<()> {
         self.semantic_nodes = self.semantic_count(engine, delta);
-        let plan = accessibility::plan(&previous, engine, &recycled, delta, self.semantic_nodes);
-        self.sync(engine, delta, &nodes, &recycled)?;
+        let plan =
+            accessibility::plan(previous, engine, &rec.transfers, delta, self.semantic_nodes);
+        self.sync(engine, delta, nodes, rec)?;
         accessibility::apply(self, engine, plan);
         Ok(())
     }

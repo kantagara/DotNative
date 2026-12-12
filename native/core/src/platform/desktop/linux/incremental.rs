@@ -55,25 +55,6 @@ impl Registry {
         count.max(0) as usize
     }
 
-    /// Ids for the virtual-list recycling plan: every list on a full delta,
-    /// otherwise lists whose list or document node was created or replaced
-    /// (an unchanged document keeps its rows, so nothing can be recycled).
-    pub(super) fn recycling_lists(&self, engine: &Engine, delta: &PresentDelta) -> Vec<u32> {
-        let touched = |id: &u32| delta.created.contains(id) || delta.changed.contains(id);
-        self.lists
-            .iter()
-            .filter(|list| {
-                delta.full
-                    || touched(list)
-                    || engine
-                        .node(**list)
-                        .and_then(|n| n.children.first())
-                        .is_some_and(touched)
-            })
-            .copied()
-            .collect()
-    }
-
     /// Chooses what the phases visit.
     ///
     /// Incremental ids are the touched nodes (created, replaced or moved); the
@@ -178,6 +159,17 @@ impl Registry {
         }
         assert!(self.row_hosts.keys().all(|id| nodes.contains_key(id)));
         assert_eq!(
+            self.parked.len(),
+            self.pool.len(),
+            "parked views are the ids the pool holds"
+        );
+        assert!(
+            self.parked
+                .keys()
+                .all(|id| self.pool.holds(*id) && !nodes.contains_key(id)),
+            "a parked view is held by the pool and is no live node"
+        );
+        assert_eq!(
             self.semantic_nodes,
             engine
                 .nodes()
@@ -186,30 +178,4 @@ impl Registry {
             "semantic node count"
         );
     }
-}
-
-/// Plans the transfer of whole row trees between logical items. A full delta
-/// uses the shared `platform::row_recycling::plan`; otherwise only `lists`
-/// are examined instead of every node in the engine.
-pub(super) fn recycle(
-    previous: &Nodes,
-    engine: &Engine,
-    delta: &PresentDelta,
-    lists: Vec<u32>,
-) -> Vec<(u32, u32)> {
-    if delta.full {
-        return crate::platform::row_recycling::plan(previous, engine);
-    }
-    let result = crate::platform::row_recycling::plan_lists(previous, engine, lists);
-    #[cfg(debug_assertions)]
-    {
-        let (mut full, mut incremental) = (
-            crate::platform::row_recycling::plan(previous, engine),
-            result.clone(),
-        );
-        full.sort_unstable();
-        incremental.sort_unstable();
-        debug_assert_eq!(full, incremental, "incremental recycling plan differs");
-    }
-    result
 }

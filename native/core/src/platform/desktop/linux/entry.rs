@@ -82,6 +82,7 @@ impl Entry {
             radio_group: radio_anchor.clone(),
             radio_anchor,
             applied: None,
+            reused: false,
             frame: None,
             parent: 0,
             hosted_type: String::new(),
