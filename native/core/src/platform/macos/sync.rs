@@ -18,6 +18,7 @@ mod index;
 mod rebind;
 mod visual;
 use super::*;
+use crate::platform::row_recycling::Recycling;
 use crate::PresentDelta;
 pub(super) use index::Index;
 
@@ -49,7 +50,7 @@ impl Registry {
         &mut self,
         engine: &Engine,
         delta: &PresentDelta,
-        recycled: &[(u32, u32)],
+        recycling: &Recycling,
     ) -> Result<()> {
         let work = Work::new(engine, delta);
         let frame_ids = self.frame_ids(engine, delta, &work);
@@ -59,8 +60,8 @@ impl Registry {
             .collect::<Result<_>>()?;
         autoreleasepool(|_| -> Result<()> {
             let _transaction = NoAnimations::new();
-            self.rebind(engine, recycled);
-            self.delete(engine, delta);
+            self.rebind(engine, recycling);
+            self.delete(engine, delta, recycling);
             for id in &work.touched {
                 let Some(n) = engine.node(*id) else { continue };
                 if !self.create_entry(*id, n) {
@@ -123,6 +124,18 @@ impl Registry {
             );
         }
         assert_eq!(self.entries.len(), live, "views for removed nodes");
+        assert_eq!(
+            self.parked.len(),
+            self.pool.len(),
+            "parked views differ from the row pool"
+        );
+        for id in self.parked.keys() {
+            assert!(
+                self.pool.holds(*id),
+                "parked view {id} not held by the pool"
+            );
+            assert!(engine.node(*id).is_none(), "parked view of live node {id}");
+        }
         assert_eq!(self.frames.len(), live, "frames for removed nodes");
         for (id, host) in &self.index.row_hosts {
             assert!(engine.node(*id).is_some(), "row host for removed node {id}");

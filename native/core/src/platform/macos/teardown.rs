@@ -23,13 +23,16 @@ impl Drop for Registry {
             }
         }
         detach_hosted(
-            self.entries.iter().filter_map(|(id, e)| {
-                let view = e.extra.as_ref().filter(|_| !e.hosted_type.is_empty())?;
-                Some((*id, e.hosted_type.as_str(), Retained::as_ptr(view).cast()))
-            }),
+            self.entries
+                .iter()
+                .chain(self.parked.iter())
+                .filter_map(|(id, e)| {
+                    let view = e.extra.as_ref().filter(|_| !e.hosted_type.is_empty())?;
+                    Some((*id, e.hosted_type.as_str(), Retained::as_ptr(view).cast()))
+                }),
             crate::platform_view::detach,
         );
-        for e in self.entries.values() {
+        for e in self.entries.values().chain(self.parked.values()) {
             e.view.removeFromSuperview();
         }
     }
