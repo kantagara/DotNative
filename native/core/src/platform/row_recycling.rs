@@ -80,7 +80,8 @@ impl RowPool {
     }
 
     /// Number of parked ids (the adapters' debug consistency checks).
-    #[cfg(any(test, debug_assertions))]
+    // Release desktop builds use it in the GTK smoke only.
+    #[cfg_attr(not(any(test, debug_assertions)), allow(dead_code))]
     pub(crate) fn len(&self) -> usize {
         self.ids.len()
     }

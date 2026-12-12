@@ -2,7 +2,7 @@
 //! before; otherwise the ids come from the delta and from small persistent
 //! indexes (virtual lists, scroll views, navigations) kept in the `Registry`.
 use super::Registry;
-use crate::{Engine, Frame, Kind, Node, PresentDelta, Result};
+use crate::{Engine, Frame, Node, PresentDelta, Result};
 use std::{collections::HashSet, sync::Arc};
 
 type Nodes = imbl::HashMap<u32, Arc<Node>>;
@@ -142,7 +142,7 @@ impl Registry {
                 "scroll index for {id}"
             );
             assert_eq!(
-                node.kind == Kind::Navigation,
+                node.kind == crate::Kind::Navigation,
                 self.navigation.contains_key(id),
                 "navigation index for {id}"
             );
