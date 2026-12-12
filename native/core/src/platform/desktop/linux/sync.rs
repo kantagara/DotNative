@@ -7,6 +7,7 @@ use super::bars::desktop_sidebar;
 use super::configure::{configure_control, line_limited};
 use super::widgets::{image, native_control};
 use super::{Entry, Registry};
+use crate::platform::row_recycling::Recycling;
 use crate::{Engine, Error, Frame, Kind, Node, PresentDelta, Result};
 use gtk::{prelude::*, subclass::prelude::*};
 use std::{collections::HashSet, sync::Arc};
@@ -20,15 +21,15 @@ impl Registry {
         engine: &Engine,
         delta: &PresentDelta,
         nodes: &Nodes,
-        recycled: &[(u32, u32)],
+        rec: &Recycling,
     ) -> Result<()> {
         let visit = self.visit(engine, delta, nodes)?;
         self.suppress.set(true);
-        self.rebind_rows(engine, recycled);
+        self.rebind_rows(engine, rec);
         self.create_entries(&visit.ids, nodes)?;
         self.sync_virtual_rows(engine, delta, nodes)?;
         self.reparent(&visit.ids);
-        self.remove_obsolete(delta, nodes);
+        self.remove_obsolete(delta, nodes, &rec.parked_roots);
         self.order_children(engine, &visit.containers);
         self.sync_nodes(engine, &visit.ids, nodes)?;
         apply_window_theme(engine, nodes);
@@ -47,12 +48,26 @@ impl Registry {
         self.assert_consistent(engine, nodes);
         Ok(())
     }
-    /// Moves surviving entries to their new ids (virtual-list row recycling).
-    /// `recycled` was planned once from the previous state by `present`.
-    fn rebind_rows(&mut self, engine: &Engine, recycled: &[(u32, u32)]) {
-        for (old, new) in recycled {
+    /// Destroys evicted parked views, then moves views to their new ids
+    /// (virtual-list row recycling): a view comes from the live entries (its
+    /// row left in this commit) or from the parked store (it left earlier).
+    /// `rec` was planned once from the previous state by `present`.
+    fn rebind_rows(&mut self, engine: &Engine, rec: &Recycling) {
+        for id in &rec.evicted {
+            if let Some(entry) = self.parked.remove(id) {
+                // A descendant of a parked tree is still attached to its parent.
+                if let Some(parent) = entry.surface.parent().and_downcast::<gtk::Fixed>() {
+                    parent.remove(&entry.surface);
+                }
+            }
+        }
+        for (old, new) in &rec.transfers {
             let (old, new) = (*old, *new);
-            if let Some(mut entry) = self.entries.remove(&old) {
+            let taken = match self.entries.remove(&old) {
+                Some(entry) => Some(entry),
+                None => self.parked.remove(&old),
+            };
+            if let Some(mut entry) = taken {
                 if !entry.hosted_type.is_empty() {
                     if let Some(control) = &entry.control {
                         crate::platform_view::rebind(
@@ -69,12 +84,15 @@ impl Registry {
                 }
                 entry.applied = None;
                 entry.frame = None;
+                // Images and icons are re-pointed at the new node's picture.
+                entry.reused = true;
                 self.entries.insert(new, entry);
                 crate::events::rebind(old, new);
             }
         }
-        // Bounded by the bindings (interactions and recycled rows), not the tree.
-        crate::events::retain_bindings(|id| engine.node(id).is_some());
+        // Bounded by the bindings (interactions, recycled and parked rows), not
+        // the tree. A parked view keeps its binding for its later `rebind`.
+        crate::events::retain_bindings(|id| engine.node(id).is_some() || self.pool.holds(id));
     }
     fn create_entries(&mut self, hierarchy: &Hierarchy, nodes: &Nodes) -> Result<()> {
         for (id, _, _) in hierarchy {
@@ -175,7 +193,7 @@ impl Registry {
             entry.parent = *parent;
         }
     }
-    fn remove_obsolete(&mut self, delta: &PresentDelta, nodes: &Nodes) {
+    fn remove_obsolete(&mut self, delta: &PresentDelta, nodes: &Nodes, parked_roots: &[u32]) {
         // Recycled rows already left `entries` under their old id in `rebind_rows`.
         let gone: Vec<u32> = if delta.full {
             self.entries
@@ -190,7 +208,17 @@ impl Registry {
             self.row_hosts.remove(&id);
             self.scrolls.remove(&id);
             if let Some(entry) = self.entries.remove(&id) {
-                if let Some(parent) = entry.surface.parent().and_downcast::<gtk::Fixed>() {
+                if self.pool.holds(id) {
+                    // Parked: the view stays alive, the root out of every
+                    // hierarchy (its cell was unbound in `sync_virtual_rows`);
+                    // a descendant stays attached inside its parent.
+                    if parked_roots.contains(&id) {
+                        if let Some(parent) = entry.surface.parent().and_downcast::<gtk::Fixed>() {
+                            parent.remove(&entry.surface);
+                        }
+                    }
+                    self.parked.insert(id, entry);
+                } else if let Some(parent) = entry.surface.parent().and_downcast::<gtk::Fixed>() {
                     parent.remove(&entry.surface);
                 }
             }
@@ -278,6 +306,8 @@ fn place_row_cell(content: &gtk::Fixed, cell: &gtk::Fixed, f: Frame) {
 }
 /// Applies the changed node's style, content and control to its entry.
 fn configure_node(entry: &mut Entry, id: &u32, node: &Arc<Node>, changed: bool) -> Result<()> {
+    // A transferred view is configured as a fresh one (`applied` is empty).
+    let reused = std::mem::take(&mut entry.reused);
     if changed {
         entry.surface.imp().style.set(node.style);
         entry.surface.imp().decoration.set(node.decoration);
@@ -344,6 +374,7 @@ fn configure_node(entry: &mut Entry, id: &u32, node: &Arc<Node>, changed: bool) 
                     .as_ref()
                     .is_none_or(|old| old.bottom_navigation != node.bottom_navigation))
             || (node.kind == Kind::Image
+                && !reused
                 && entry
                     .applied
                     .as_ref()
@@ -357,6 +388,16 @@ fn configure_node(entry: &mut Entry, id: &u32, node: &Arc<Node>, changed: bool) 
                 entry.surface.put(control, 0., 0.);
             }
             entry.frame = None;
+        } else if reused && matches!(node.kind, Kind::Image | Kind::Icon) {
+            // Keep the control (and the accessibility state on it); show the
+            // new picture, never the previous row's.
+            if let Some(control) = entry
+                .control
+                .as_ref()
+                .and_then(|c| c.downcast_ref::<gtk::Image>())
+            {
+                set_picture(control, &image(node)?);
+            }
         }
         if let Some(control) = &entry.control {
             // Entries, switches, scales and label wrapping follow the
@@ -378,6 +419,16 @@ fn configure_node(entry: &mut Entry, id: &u32, node: &Arc<Node>, changed: bool) 
         }
     }
     Ok(())
+}
+/// Makes `target` show what `fresh` (just built for the node) shows.
+fn set_picture(target: &gtk::Image, fresh: &gtk::Image) {
+    if let Some(paintable) = fresh.paintable() {
+        target.set_paintable(Some(&paintable));
+    } else if let Some(name) = fresh.icon_name() {
+        target.set_icon_name(Some(&name));
+    } else {
+        target.clear();
+    }
 }
 /// Places the entry's surface, control and sidebar for its frame.
 fn place_node(

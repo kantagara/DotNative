@@ -20,19 +20,39 @@ pub(super) fn run() {
             checked_measurements = true;
         }
         engine.report_layouts().unwrap();
-        let transfers: Vec<_> = crate::platform::row_recycling::plan(
-            &registry
+        let delta = engine.take_present_delta();
+        let applied = if delta.full {
+            registry
                 .entries
                 .iter()
                 .filter_map(|(id, e)| e.applied.as_ref().map(|n| (*id, n.clone())))
-                .collect(),
-            &engine,
-        )
-        .into_iter()
-        .map(|(old, new)| (new, registry.entries[&old].surface.as_ptr() as usize))
-        .collect();
-        let delta = engine.take_present_delta();
-        registry.present_delta(&engine, &delta).unwrap();
+                .collect()
+        } else {
+            registry.snapshot.clone()
+        };
+        registry.update_indexes(&delta, &engine.presentation_nodes());
+        let (previous, rec) = registry.plan_rows(&engine, &delta, applied);
+        let transfers: Vec<_> = rec
+            .transfers
+            .iter()
+            .map(|(old, new)| {
+                let entry = registry
+                    .entries
+                    .get(old)
+                    .or_else(|| registry.parked.get(old))
+                    .unwrap();
+                (*new, entry.surface.as_ptr() as usize)
+            })
+            .collect();
+        registry
+            .present_planned(
+                &engine,
+                &delta,
+                &engine.presentation_nodes(),
+                &previous,
+                &rec,
+            )
+            .unwrap();
         for (new, pointer) in transfers {
             assert_eq!(
                 registry.entries[&new].surface.as_ptr() as usize,
@@ -102,8 +122,78 @@ pub(super) fn run() {
         2,
         "empty list retains only spacers"
     );
+    assert!(
+        registry.parked.is_empty(),
+        "nothing stays parked past the list"
+    );
+    revival(&mut engine, &mut registry);
     window.close();
     assert!(recycled_nodes >= 20, "complete row trees must be recycled");
     println!("PASS full row subtree recycling and native object identity");
+    println!("PASS GTK row revival: a row parked commits ago is reused for a new item");
     println!("PASS GTK virtual cells: reuse, keyed reorder, grow/shrink, jump, empty cleanup");
+}
+
+/// A row that left in an earlier commit is revived for a new item: the same
+/// native views present the new text and no view is created for it.
+fn revival(engine: &mut Engine, registry: &mut Registry) {
+    use crate::testing::BatchBuilder;
+    let label = |registry: &Registry, id: u32| {
+        registry.entries[&id]
+            .control
+            .as_ref()
+            .and_then(|c| c.downcast_ref::<gtk::Label>().map(|l| l.text().to_string()))
+    };
+    let mut present = |registry: &mut Registry, b: &BatchBuilder| {
+        engine.flush(&b.finish()).unwrap();
+        engine.report_layouts().unwrap();
+        let delta = engine.take_present_delta();
+        registry.present_delta(engine, &delta).unwrap();
+    };
+    let mut b = BatchBuilder::default();
+    b.create(901, 4)
+        .create(902, 1)
+        .children(901, &[902])
+        .root(901);
+    b.viewport(480., 640.);
+    b.op(37, &901u32.to_le_bytes());
+    for row in [910, 920] {
+        b.create(row, 1).create(row + 1, 3).text(row + 1, "old");
+        b.children(row, &[row + 1]);
+    }
+    b.children(902, &[910, 920]);
+    present(registry, &b);
+    let (surface, text) = (
+        registry.entries[&910].surface.as_ptr() as usize,
+        registry.entries[&911].surface.as_ptr() as usize,
+    );
+    // Row 910 leaves alone: parked, detached, alive.
+    let mut b = BatchBuilder::default();
+    b.children(902, &[920])
+        .children(910, &[])
+        .delete(911)
+        .delete(910);
+    present(registry, &b);
+    assert!(registry.parked.contains_key(&910) && registry.parked.contains_key(&911));
+    assert!(registry.parked[&910].surface.parent().is_none());
+    assert_eq!(registry.parked.len(), registry.pool.len());
+    // Two commits later a row of its shape arrives: the parked views are reused.
+    let mut b = BatchBuilder::default();
+    b.text(921, "other");
+    present(registry, &b);
+    let live = registry.entries.len();
+    let mut b = BatchBuilder::default();
+    b.create(930, 1).create(931, 3).text(931, "new");
+    b.children(930, &[931]).children(902, &[920, 930]);
+    present(registry, &b);
+    assert!(registry.parked.is_empty() && registry.entries.len() == live + 2);
+    assert_eq!(registry.entries[&930].surface.as_ptr() as usize, surface);
+    assert_eq!(registry.entries[&931].surface.as_ptr() as usize, text);
+    assert_eq!(label(registry, 931).as_deref(), Some("new"));
+    assert!(registry.entries[&930].surface.parent().is_some());
+    let mut b = BatchBuilder::default();
+    b.children(902, &[]).children(920, &[]).children(930, &[]);
+    b.delete(921).delete(920).delete(931).delete(930);
+    present(registry, &b);
+    assert!(registry.parked.len() == registry.pool.len());
 }
