@@ -92,14 +92,14 @@ struct Registry {
 }
 thread_local! { static REGISTRY: RefCell<Option<Registry>> = const { RefCell::new(None) }; }
 impl Presenter for Registry {
-    fn present(&mut self, engine: &mut Engine, _delta: &crate::PresentDelta) -> Result<()> {
+    fn present(&mut self, engine: &mut Engine, delta: &crate::PresentDelta) -> Result<()> {
         let mut rect = RECT::default();
         // SAFETY: `self.host` is the live top-level HWND created by `run_preview`
         // and owned by this thread; `rect` is a valid out-pointer.
         unsafe {
             GetClientRect(self.host, &mut rect);
         }
-        self.renderer.sync(engine, rect.right, rect.bottom)?;
+        self.renderer.sync(engine, delta, rect.right, rect.bottom)?;
         crate::native_controls::decline(engine.take_actions());
         if !self.presented {
             // SAFETY: as above, `self.host` is a live HWND on its owning thread.

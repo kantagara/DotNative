@@ -2,11 +2,7 @@ use super::*;
 
 pub(super) fn run() {
     let mut engine = Engine::new(Box::new(NativeMeasurer::default()));
-    let mut registry = Registry {
-        navigation: HashMap::new(),
-        host: gtk::Fixed::new(),
-        entries: HashMap::new(),
-    };
+    let mut registry = Registry::new(gtk::Fixed::new());
     // Real GTK allocations catch requested-vs-natural-size mistakes in Fixed.
     let window = gtk::Window::new();
     window.set_default_size(480, 640);
@@ -35,7 +31,8 @@ pub(super) fn run() {
         .into_iter()
         .map(|(old, new)| (new, registry.entries[&old].surface.as_ptr() as usize))
         .collect();
-        registry.sync(&engine).unwrap();
+        let delta = engine.take_present_delta();
+        registry.present_delta(&engine, &delta).unwrap();
         for (new, pointer) in transfers {
             assert_eq!(
                 registry.entries[&new].surface.as_ptr() as usize,

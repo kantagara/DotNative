@@ -1,47 +1,57 @@
 //! One presentation pass: reconcile the registry's GTK entries with the engine's
 //! committed model, in the order rebind, create, rows, reparent, delete,
 //! paint order, per-node configuration and layout, window theme, finish.
+//! Each phase visits the ids named by `incremental::Visit` (every node on a
+//! full delta, otherwise the delta plus the relatives its inputs depend on).
 use super::bars::desktop_sidebar;
 use super::configure::{configure_control, line_limited};
 use super::widgets::{image, native_control};
 use super::{Entry, Registry};
-use crate::{Engine, Error, Frame, Kind, Node, Result};
+use crate::{Engine, Error, Frame, Kind, Node, PresentDelta, Result};
 use gtk::{prelude::*, subclass::prelude::*};
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashSet, sync::Arc};
 
 type Nodes = imbl::HashMap<u32, Arc<Node>>;
 type Hierarchy = [(u32, u32, Frame)];
 
 impl Registry {
-    pub(super) fn sync(&mut self, engine: &Engine) -> Result<()> {
-        let hierarchy = crate::platform::desktop::hierarchy(engine)?;
-        let nodes = engine.presentation_nodes();
-        self.suppress_events();
-        self.rebind_rows(engine);
-        self.create_entries(&hierarchy, &nodes)?;
-        let row_hosts = self.sync_virtual_rows(engine, &nodes)?;
-        self.reparent(&hierarchy, &row_hosts);
-        self.remove_obsolete(&nodes);
-        self.order_children(engine, &row_hosts);
-        self.sync_nodes(engine, &hierarchy, &nodes, &row_hosts)?;
-        apply_window_theme(engine, &nodes);
+    pub(super) fn sync(
+        &mut self,
+        engine: &Engine,
+        delta: &PresentDelta,
+        nodes: &Nodes,
+        recycled: &[(u32, u32)],
+    ) -> Result<()> {
+        let visit = self.visit(engine, delta, nodes)?;
+        self.suppress.set(true);
+        self.rebind_rows(engine, recycled);
+        self.create_entries(&visit.ids, nodes)?;
+        self.sync_virtual_rows(engine, delta, nodes)?;
+        self.reparent(&visit.ids);
+        self.remove_obsolete(delta, nodes);
+        self.order_children(engine, &visit.containers);
+        self.sync_nodes(engine, &visit.ids, nodes)?;
+        apply_window_theme(engine, nodes);
+        if delta.full {
+            self.scrolls = self
+                .entries
+                .iter()
+                .filter(|(_, e)| e.scroll_binding.is_some())
+                .map(|(id, _)| *id)
+                .collect();
+        }
         self.resume_events();
-        self.sync_navigation(engine);
+        self.sync_navigation(engine, delta);
+        self.snapshot = nodes.clone();
+        #[cfg(debug_assertions)]
+        self.assert_consistent(engine, nodes);
         Ok(())
     }
-    fn suppress_events(&self) {
-        for entry in self.entries.values() {
-            entry.suppress.set(true);
-        }
-    }
     /// Moves surviving entries to their new ids (virtual-list row recycling).
-    fn rebind_rows(&mut self, engine: &Engine) {
-        let previous = self
-            .entries
-            .iter()
-            .filter_map(|(id, e)| e.applied.as_ref().map(|n| (*id, n.clone())))
-            .collect();
-        for (old, new) in crate::platform::row_recycling::plan(&previous, engine) {
+    /// `recycled` was planned once from the previous state by `present`.
+    fn rebind_rows(&mut self, engine: &Engine, recycled: &[(u32, u32)]) {
+        for (old, new) in recycled {
+            let (old, new) = (*old, *new);
             if let Some(mut entry) = self.entries.remove(&old) {
                 if !entry.hosted_type.is_empty() {
                     if let Some(control) = &entry.control {
@@ -53,32 +63,68 @@ impl Registry {
                         );
                     }
                 }
+                if entry.scroll_binding.is_some() {
+                    self.scrolls.remove(&old);
+                    self.scrolls.insert(new);
+                }
                 entry.applied = None;
                 entry.frame = None;
                 self.entries.insert(new, entry);
                 crate::events::rebind(old, new);
             }
         }
+        // Bounded by the bindings (interactions and recycled rows), not the tree.
         crate::events::retain_bindings(|id| engine.node(id).is_some());
     }
     fn create_entries(&mut self, hierarchy: &Hierarchy, nodes: &Nodes) -> Result<()> {
         for (id, _, _) in hierarchy {
             if !self.entries.contains_key(id) {
-                self.entries.insert(*id, Entry::new(&nodes[id], *id)?);
+                let entry = Entry::new(&nodes[id], *id, self.suppress.clone())?;
+                if entry.scroll_binding.is_some() {
+                    self.scrolls.insert(*id);
+                }
+                self.entries.insert(*id, entry);
             }
         }
         Ok(())
     }
-    /// Syncs the cell pools of virtual lists and returns the host of every row.
+    /// Syncs the cell pools of virtual lists and records the host of every row
+    /// in `row_hosts`. Only lists whose list or document node changed resync
+    /// their pool; a row that merely moved is repositioned in its cell.
     fn sync_virtual_rows(
         &mut self,
         engine: &Engine,
+        delta: &PresentDelta,
         nodes: &Nodes,
-    ) -> Result<HashMap<u32, gtk::Fixed>> {
-        let mut row_hosts = HashMap::new();
-        for (_, list) in engine.nodes().filter(|(_, n)| n.virtual_list) {
-            let document = list.children[0];
+    ) -> Result<()> {
+        if delta.full {
+            self.row_hosts.clear();
+        }
+        let lists: Vec<u32> = self.lists.iter().copied().collect();
+        for list_id in lists {
+            let document = nodes[&list_id].children[0];
+            let dirty = delta.full
+                || [list_id, document]
+                    .iter()
+                    .any(|id| delta.created.contains(id) || delta.changed.contains(id));
+            if !dirty {
+                continue;
+            }
             let rows = &nodes[&document].children;
+            if !delta.full {
+                // Rows the previous document listed and this one does not.
+                let kept: HashSet<u32> = rows.iter().copied().collect();
+                let previous_document = self
+                    .snapshot
+                    .get(&list_id)
+                    .and_then(|list| list.children.first())
+                    .and_then(|id| self.snapshot.get(id));
+                for row in previous_document.iter().flat_map(|d| d.children.iter()) {
+                    if !kept.contains(row) {
+                        self.row_hosts.remove(row);
+                    }
+                }
+            }
             let entry = self.entries.get_mut(&document).unwrap();
             entry.cells.sync(
                 rows,
@@ -93,23 +139,25 @@ impl Registry {
                 },
             )?;
             for id in rows {
-                let cell = entry.cells.get(*id);
-                let f = engine.frame(*id)?;
-                if cell.parent().is_none() {
-                    entry.content.put(cell, 0., 0.);
-                }
-                entry.content.move_(cell, f.x as f64, f.y as f64);
-                cell.set_size_request(f.width.ceil() as i32, f.height.ceil() as i32);
-                row_hosts.insert(*id, cell.clone());
+                let cell = entry.cells.get(*id).clone();
+                place_row_cell(&entry.content, &cell, engine.frame(*id)?);
+                self.row_hosts.insert(*id, cell);
             }
         }
-        Ok(row_hosts)
+        // Rows of a clean document whose frame changed.
+        for id in &delta.moved {
+            if let Some(cell) = self.row_hosts.get(id) {
+                let content = &self.entries[&engine.parent(*id).unwrap()].content;
+                place_row_cell(content, cell, engine.frame(*id)?);
+            }
+        }
+        Ok(())
     }
-    fn reparent(&mut self, hierarchy: &Hierarchy, row_hosts: &HashMap<u32, gtk::Fixed>) {
+    fn reparent(&mut self, hierarchy: &Hierarchy) {
         // Reparent survivors before removing obsolete ancestors. Keyed controls
         // keep their GTK object, focus, selection and scroll adjustments.
         for (id, parent, _) in hierarchy {
-            let destination = if let Some(cell) = row_hosts.get(id) {
+            let destination = if let Some(cell) = self.row_hosts.get(id) {
                 cell.clone()
             } else if *parent == 0 {
                 self.host.clone()
@@ -127,29 +175,42 @@ impl Registry {
             entry.parent = *parent;
         }
     }
-    fn remove_obsolete(&mut self, nodes: &Nodes) {
-        self.entries.retain(|id, entry| {
-            if nodes.contains_key(id) {
-                true
-            } else {
+    fn remove_obsolete(&mut self, delta: &PresentDelta, nodes: &Nodes) {
+        // Recycled rows already left `entries` under their old id in `rebind_rows`.
+        let gone: Vec<u32> = if delta.full {
+            self.entries
+                .keys()
+                .filter(|id| !nodes.contains_key(*id))
+                .copied()
+                .collect()
+        } else {
+            delta.removed.iter().copied().collect()
+        };
+        for id in gone {
+            self.row_hosts.remove(&id);
+            self.scrolls.remove(&id);
+            if let Some(entry) = self.entries.remove(&id) {
                 if let Some(parent) = entry.surface.parent().and_downcast::<gtk::Fixed>() {
                     parent.remove(&entry.surface);
                 }
-                false
             }
-        });
+        }
     }
     /// Restores paint order and radio groups among each container's children.
-    fn order_children(&mut self, engine: &Engine, row_hosts: &HashMap<u32, gtk::Fixed>) {
-        for (id, node) in engine.nodes() {
+    fn order_children(&mut self, engine: &Engine, containers: &[u32]) {
+        for id in containers {
+            let Some(node) = engine.node(*id) else {
+                continue;
+            };
             if node.kind.is_container() {
                 let mut previous: Option<gtk::Widget> = None;
                 for child in &node.paint_children {
-                    let view: gtk::Widget = row_hosts
+                    let view: gtk::Widget = self
+                        .row_hosts
                         .get(child)
                         .map(|v| v.clone().upcast())
                         .unwrap_or_else(|| self.entries[child].surface.clone().upcast());
-                    view.insert_after(&self.entries[&id].content, previous.as_ref());
+                    view.insert_after(&self.entries[id].content, previous.as_ref());
                     previous = Some(view);
                 }
                 let anchor = node
@@ -165,23 +226,18 @@ impl Registry {
             }
         }
     }
-    fn sync_nodes(
-        &mut self,
-        engine: &Engine,
-        hierarchy: &Hierarchy,
-        nodes: &Nodes,
-        row_hosts: &HashMap<u32, gtk::Fixed>,
-    ) -> Result<()> {
+    fn sync_nodes(&mut self, engine: &Engine, hierarchy: &Hierarchy, nodes: &Nodes) -> Result<()> {
         for (id, parent, logical_frame) in hierarchy {
             let mut local_frame = *logical_frame;
-            if row_hosts.contains_key(id) {
+            let row_host = self.row_hosts.get(id).cloned();
+            if row_host.is_some() {
                 local_frame.x = 0.;
                 local_frame.y = 0.;
             }
             let frame = &local_frame;
             let node = &nodes[id];
-            let destination = if let Some(cell) = row_hosts.get(id) {
-                cell.clone()
+            let destination = if let Some(cell) = row_host {
+                cell
             } else if *parent == 0 {
                 self.host.clone()
             } else {
@@ -200,14 +256,25 @@ impl Registry {
         }
         Ok(())
     }
+    /// Re-enables events. Scroll views are reported wherever they are: GTK can
+    /// move an ancestor's adjustment synchronously (focus scrolling), and the
+    /// binding drops repeats of what it last reported.
     fn resume_events(&self) {
-        for entry in self.entries.values() {
-            entry.suppress.set(false);
-            if let Some(binding) = &entry.scroll_binding {
+        self.suppress.set(false);
+        for id in &self.scrolls {
+            if let Some(binding) = self.entries.get(id).and_then(|e| e.scroll_binding.as_ref()) {
                 binding.report();
             }
         }
     }
+}
+/// Positions a virtual-list row cell inside its document's content.
+fn place_row_cell(content: &gtk::Fixed, cell: &gtk::Fixed, f: Frame) {
+    if cell.parent().is_none() {
+        content.put(cell, 0., 0.);
+    }
+    content.move_(cell, f.x as f64, f.y as f64);
+    cell.set_size_request(f.width.ceil() as i32, f.height.ceil() as i32);
 }
 /// Applies the changed node's style, content and control to its entry.
 fn configure_node(entry: &mut Entry, id: &u32, node: &Arc<Node>, changed: bool) -> Result<()> {

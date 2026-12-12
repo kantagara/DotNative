@@ -6,9 +6,13 @@ use crate::{
     accessibility::{self as a11y, role},
     engine::Node,
     protocol::Semantics,
-    Engine,
+    Engine, PresentDelta,
 };
 use gtk::{prelude::*, AccessibleProperty, AccessibleRole, AccessibleState, AccessibleTristate};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 pub(super) fn map_role(role: u8) -> Option<AccessibleRole> {
     Some(match role {
@@ -44,14 +48,136 @@ where
     builder.build()
 }
 
-pub(super) fn plan(registry: &Registry, engine: &Engine) -> a11y::Plan {
-    let previous: imbl::HashMap<_, _> = registry
-        .entries
+/// `a11y::plan` for what `delta` names instead of every node (the shared
+/// plan still serves a full delta). The changed nodes are `created` and
+/// `changed` (a node outside them is the identical `Arc<Node>`), deletions are
+/// `removed`, ancestors come from the engine's parent index, and
+/// `semantic_nodes` stands in for "some live node has semantics". GTK passes
+/// `live = false` to the shared plan, so announcements are not planned here.
+pub(super) fn plan(
+    previous: &imbl::HashMap<u32, Arc<Node>>,
+    engine: &Engine,
+    recycled: &[(u32, u32)],
+    delta: &PresentDelta,
+    semantic_nodes: usize,
+) -> a11y::Plan {
+    if delta.full {
+        return a11y::plan(previous, engine, recycled, |_, _, _| false, false);
+    }
+    let plan = plan_delta(previous, engine, recycled, delta, semantic_nodes);
+    // Debug builds cross-check the incremental plan against the full scan.
+    debug_assert_eq!(
+        plan,
+        a11y::plan(previous, engine, recycled, |_, _, _| false, false),
+        "incremental accessibility plan differs from the full plan"
+    );
+    plan
+}
+
+fn plan_delta(
+    previous: &imbl::HashMap<u32, Arc<Node>>,
+    engine: &Engine,
+    recycled: &[(u32, u32)],
+    delta: &PresentDelta,
+    semantic_nodes: usize,
+) -> a11y::Plan {
+    let moved: HashMap<u32, u32> = recycled.iter().map(|(old, new)| (*new, *old)).collect();
+    let base = |id: u32| previous.get(moved.get(&id).unwrap_or(&id)).map(Arc::as_ref);
+    let mut changed = Vec::new();
+    let mut interesting = semantic_nodes > 0;
+    for id in delta.created.iter().chain(&delta.changed) {
+        let Some(node) = engine.node(*id) else {
+            continue;
+        };
+        let old = base(*id);
+        if old.is_some_and(|old| std::ptr::eq(old, node)) {
+            continue;
+        }
+        interesting |= old.is_some_and(a11y::has_semantics);
+        changed.push(*id);
+    }
+    // Deleted nodes can still affect a surviving merged ancestor or order.
+    let deleted = delta
+        .removed
         .iter()
-        .filter_map(|(id, e)| e.applied.as_ref().map(|n| (*id, n.clone())))
-        .collect();
-    let recycled = crate::platform::row_recycling::plan(&previous, engine);
-    a11y::plan(&previous, engine, &recycled, |_, _, _| false, false)
+        .any(|id| !recycled.iter().any(|(old, _)| old == id));
+    let mut plan = a11y::Plan::default();
+    if !interesting || (changed.is_empty() && !deleted) {
+        return plan;
+    }
+    let mut nodes = HashSet::new();
+    let mut orders = HashSet::new();
+    for id in &changed {
+        let Some(node) = engine.node(*id) else {
+            continue;
+        };
+        let old = base(*id);
+        let semantic_change = match old {
+            Some(old) => {
+                old.semantics != node.semantics
+                    || old.accessibility_actions != node.accessibility_actions
+                    || moved.contains_key(id)
+            }
+            None => a11y::has_semantics(node),
+        };
+        if semantic_change {
+            nodes.insert(*id);
+        }
+        if old.is_none_or(|old| old.children != node.children) {
+            orders.insert(*id);
+        }
+    }
+    let get = |id: u32| engine.node(id);
+    let old_get = |id: u32| previous.get(&id).map(Arc::as_ref);
+    let visit = |start: u32, nodes: &mut HashSet<u32>, orders: &mut HashSet<u32>| {
+        let mut current = Some(start);
+        let mut depth = 0;
+        while let Some(id) = current {
+            let Some(node) = engine.node(id) else { break };
+            if a11y::is_merged_container(node) {
+                nodes.insert(id);
+            }
+            current = engine.parent(id);
+            if depth == 0 {
+                if let Some(parent) = current {
+                    let old_key = base(start).map(|n| (n.semantics.flags, n.semantics.sort_key));
+                    if old_key != Some((node.semantics.flags, node.semantics.sort_key)) {
+                        orders.insert(parent);
+                    }
+                }
+            }
+            depth += 1;
+            if depth > 257 {
+                break;
+            }
+        }
+    };
+    for id in &changed {
+        let Some(node) = engine.node(*id) else {
+            continue;
+        };
+        // Style-only commits cannot change spoken text or traversal order.
+        if base(*id).is_none_or(|old| {
+            old.text != node.text
+                || old.semantics != node.semantics
+                || old.children != node.children
+        }) {
+            visit(*id, &mut nodes, &mut orders);
+        }
+    }
+    // Parents of deleted children changed their child lists, so they are in
+    // `changed` and their merged ancestors were visited above.
+    for parent in orders {
+        if a11y::ordered_children(&get, parent) != a11y::ordered_children(&old_get, parent)
+            || previous.get(&parent).is_none() && a11y::ordered_children(&get, parent).is_some()
+        {
+            plan.orders.push(parent);
+        }
+    }
+    plan.nodes = nodes.into_iter().collect();
+    plan.nodes.sort_unstable();
+    plan.orders.sort_unstable();
+    plan
 }
 
 fn text(widget: &gtk::Widget, property: AccessibleProperty, value: &str) {
