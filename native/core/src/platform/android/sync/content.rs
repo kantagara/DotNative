@@ -168,8 +168,15 @@ impl Registry {
         ))
     }
     /// Image fit is applied after every node has been configured.
-    pub(super) fn sync_image_fit(&self, env: &mut JNIEnv, b: &Bridge, e: &Engine) -> Result<()> {
-        for (id, node) in e.nodes() {
+    pub(super) fn sync_image_fit(
+        &self,
+        env: &mut JNIEnv,
+        b: &Bridge,
+        e: &Engine,
+        ids: &[u32],
+    ) -> Result<()> {
+        for &id in ids {
+            let Some(node) = e.node(id) else { continue };
             if node.kind == Kind::Image
                 && self.applied.get(&id).is_none_or(|old| {
                     !std::ptr::eq(&**old, node) && (old.image_fit != node.image_fit)
@@ -188,8 +195,15 @@ impl Registry {
         }
         Ok(())
     }
-    pub(super) fn sync_image_tint(&self, env: &mut JNIEnv, b: &Bridge, e: &Engine) -> Result<()> {
-        for (id, node) in e.nodes() {
+    pub(super) fn sync_image_tint(
+        &self,
+        env: &mut JNIEnv,
+        b: &Bridge,
+        e: &Engine,
+        ids: &[u32],
+    ) -> Result<()> {
+        for &id in ids {
+            let Some(node) = e.node(id) else { continue };
             if node.kind == Kind::Image
                 && self.applied.get(&id).is_none_or(|old| {
                     !std::ptr::eq(&**old, node) && (old.image_tint != node.image_tint)

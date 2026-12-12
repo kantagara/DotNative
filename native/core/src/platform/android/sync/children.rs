@@ -5,7 +5,6 @@ use jni::{
     objects::{JObject, JValue},
     JNIEnv,
 };
-use std::collections::HashSet;
 
 impl Registry {
     pub(super) fn sync_children(
@@ -13,10 +12,11 @@ impl Registry {
         env: &mut JNIEnv,
         b: &Bridge,
         e: &Engine,
-        virtual_parents: &HashSet<u32>,
+        ids: &[u32],
     ) -> Result<()> {
-        for (id, node) in e.nodes() {
-            if virtual_parents.contains(&id) || !node.kind.is_container() {
+        for &id in ids {
+            let Some(node) = e.node(id) else { continue };
+            if !node.kind.is_container() || super::is_virtual_parent(e, id, node) {
                 continue;
             }
             if self
@@ -57,10 +57,11 @@ impl Registry {
         env: &mut JNIEnv,
         b: &Bridge,
         e: &Engine,
-        virtual_parents: &HashSet<u32>,
+        ids: &[u32],
     ) -> Result<()> {
-        for (id, node) in e.nodes() {
-            if virtual_parents.contains(&id) {
+        for &id in ids {
+            let Some(node) = e.node(id) else { continue };
+            if super::is_virtual_parent(e, id, node) {
                 continue;
             }
             if self.applied.get(&id).is_none_or(|old| {

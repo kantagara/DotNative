@@ -1,19 +1,70 @@
 //! Phase 7: lists, navigation and modals, which need children and frames in place.
 use crate::platform::android::{Bridge, Registry, M};
-use crate::{Engine, Error, Kind, Result};
+use crate::{Engine, Error, Kind, PresentDelta, Result};
 use jni::{
     objects::{JObject, JValue},
     JNIEnv,
 };
+use std::collections::HashSet;
 
 impl Registry {
+    /// Virtual lists whose rows, row offsets or list state may have changed.
+    /// A list is the node itself, its document (parent of the rows) or one of
+    /// its rows, so each touched node nominates itself, its parent and its
+    /// grandparent when they are virtual lists. Rows enter through `created`,
+    /// leave through their document (`changed`), and shift through `moved`.
+    pub(super) fn lists_to_sync(e: &Engine, delta: &PresentDelta) -> Vec<u32> {
+        if delta.full {
+            return e
+                .nodes()
+                .filter(|(_, n)| n.virtual_list)
+                .map(|(id, _)| id)
+                .collect();
+        }
+        let mut lists = HashSet::new();
+        for id in delta.touched() {
+            let parent = e.parent(id);
+            let grandparent = parent.and_then(|p| e.parent(p));
+            for candidate in [Some(id), parent, grandparent].into_iter().flatten() {
+                if e.node(candidate).is_some_and(|n| n.virtual_list) {
+                    lists.insert(candidate);
+                }
+            }
+        }
+        lists.into_iter().collect()
+    }
+    /// Navigation hosts to present: the host itself or one of its pages was
+    /// created, changed or moved. `NativeHost.navigation` also resets the
+    /// visibility of every page, so a page change must revisit its host.
+    pub(super) fn navigations_to_sync(e: &Engine, delta: &PresentDelta) -> Vec<u32> {
+        if delta.full {
+            return e
+                .nodes()
+                .filter(|(_, n)| n.kind == Kind::Navigation)
+                .map(|(id, _)| id)
+                .collect();
+        }
+        let mut hosts = HashSet::new();
+        for id in delta.touched() {
+            for candidate in [Some(id), e.parent(id)].into_iter().flatten() {
+                if e.node(candidate)
+                    .is_some_and(|n| n.kind == Kind::Navigation)
+                {
+                    hosts.insert(candidate);
+                }
+            }
+        }
+        hosts.into_iter().collect()
+    }
     pub(super) fn sync_virtual_lists(
         &self,
         env: &mut JNIEnv,
         b: &Bridge,
         e: &Engine,
+        lists: &[u32],
     ) -> Result<()> {
-        for (id, node) in e.nodes().filter(|(_, n)| n.virtual_list) {
+        for &id in lists {
+            let Some(node) = e.node(id) else { continue };
             let document = e
                 .node(node.children[0])
                 .ok_or(Error::Tree("virtual list document is missing"))?;
@@ -46,8 +97,15 @@ impl Registry {
         }
         Ok(())
     }
-    pub(super) fn sync_navigation(&self, env: &mut JNIEnv, b: &Bridge, e: &Engine) -> Result<()> {
-        for (id, node) in e.nodes().filter(|(_, n)| n.kind == Kind::Navigation) {
+    pub(super) fn sync_navigation(
+        &self,
+        env: &mut JNIEnv,
+        b: &Bridge,
+        e: &Engine,
+        hosts: &[u32],
+    ) -> Result<()> {
+        for &id in hosts {
+            let Some(node) = e.node(id) else { continue };
             env.with_local_frame(8, |env| -> Result<()> {
                 let pages = env.new_object_array(
                     node.children.len() as i32,
@@ -80,8 +138,10 @@ impl Registry {
         env: &mut JNIEnv,
         b: &Bridge,
         e: &Engine,
+        hosts: &[u32],
     ) -> Result<()> {
-        for (id, node) in e.nodes().filter(|(_, n)| n.kind == Kind::Navigation) {
+        for &id in hosts {
+            let Some(node) = e.node(id) else { continue };
             if self.applied.get(&id).is_none_or(|old| {
                 !std::ptr::eq(&**old, node) && (old.back_intercept != node.back_intercept)
             }) {
@@ -99,8 +159,18 @@ impl Registry {
         Ok(())
     }
     /// After children and frames: the host is presented in NativeHost's overlay.
-    pub(super) fn sync_modals(&self, env: &mut JNIEnv, b: &Bridge, e: &Engine) -> Result<()> {
-        for (id, node) in e.nodes().filter(|(_, n)| n.kind == Kind::ModalHost) {
+    pub(super) fn sync_modals(
+        &self,
+        env: &mut JNIEnv,
+        b: &Bridge,
+        e: &Engine,
+        ids: &[u32],
+    ) -> Result<()> {
+        for &id in ids {
+            let Some(node) = e.node(id) else { continue };
+            if node.kind != Kind::ModalHost {
+                continue;
+            }
             if self
                 .applied
                 .get(&id)

@@ -108,9 +108,17 @@ impl Presenter for Registry {
     fn before_commit(&mut self, engine: &Engine, commands: &[Command<'_>]) -> Result<()> {
         budget::check_view_budget(engine, commands)
     }
-    fn present(&mut self, e: &mut Engine, _delta: &crate::PresentDelta) -> Result<()> {
-        let plan = accessibility::plan(self, e);
-        self.sync(e)?;
+    fn present(&mut self, e: &mut Engine, delta: &crate::PresentDelta) -> Result<()> {
+        // Recycling needs a row that disappeared and one that appeared in the same
+        // commit, so without both in the delta the plan is empty by construction.
+        // Computed once: the accessibility plan and the rebind phase share it.
+        let recycled = if delta.full || (!delta.created.is_empty() && !delta.removed.is_empty()) {
+            super::row_recycling::plan(&self.applied, e)
+        } else {
+            Vec::new()
+        };
+        let plan = accessibility::plan(self, e, delta, &recycled);
+        self.sync(e, delta, &recycled)?;
         accessibility::apply(self, e, plan)?;
         let actions = e.take_actions();
         if actions.is_empty() {

@@ -4,7 +4,7 @@
 use super::{on_main_thread, Bridge, Registry, M};
 use crate::{
     native_controls::{self as nc, Action, DateSpec, Widget},
-    Engine, Kind, Node, Result,
+    Engine, Kind, Node, PresentDelta, Result,
 };
 use jni::{
     objects::{JClass, JObject, JObjectArray, JString, JValue},
@@ -80,30 +80,49 @@ fn strings<'a>(env: &mut JNIEnv<'a>, b: &Bridge, values: &[Arc<str>]) -> Result<
 
 impl Registry {
     /// Applies retained widget state; runs before `applied` is replaced.
-    pub(super) fn sync_native_controls(&mut self, env: &mut JNIEnv, e: &Engine) -> Result<()> {
+    pub(super) fn sync_native_controls(
+        &mut self,
+        env: &mut JNIEnv,
+        e: &Engine,
+        delta: &PresentDelta,
+        ids: &[u32],
+    ) -> Result<()> {
         let b = self.bridge.clone();
         // Forget removed date pickers and web views.
         STATE.with(|s| {
             let mut s = s.borrow_mut();
-            let gone: Vec<u32> = s
-                .webs
-                .keys()
-                .filter(|id| e.node(**id).is_none())
-                .copied()
-                .collect();
-            for id in gone {
-                if let Some(physical) = s.webs.remove(&id) {
-                    nc::unregister_web(physical);
+            if delta.full {
+                let gone: Vec<u32> = s
+                    .webs
+                    .keys()
+                    .filter(|id| e.node(**id).is_none())
+                    .copied()
+                    .collect();
+                for id in gone {
+                    if let Some(physical) = s.webs.remove(&id) {
+                        nc::unregister_web(physical);
+                    }
+                }
+                let live: std::collections::HashSet<u32> = e
+                    .nodes()
+                    .map(|(id, _)| s.java_ids.get(&id).copied().unwrap_or(id))
+                    .collect();
+                s.dates.retain(|id, _| live.contains(id));
+                s.java_ids.retain(|id, _| e.node(*id).is_some());
+            } else {
+                for id in &delta.removed {
+                    if let Some(physical) = s.webs.remove(id) {
+                        nc::unregister_web(physical);
+                    }
+                    // Date pickers are never row-recycled, so their date entry is
+                    // keyed by their own id (the physical id equals the logical id).
+                    s.dates.remove(id);
+                    s.java_ids.remove(id);
                 }
             }
-            let live: std::collections::HashSet<u32> = e
-                .nodes()
-                .map(|(id, _)| s.java_ids.get(&id).copied().unwrap_or(id))
-                .collect();
-            s.dates.retain(|id, _| live.contains(id));
-            s.java_ids.retain(|id, _| e.node(*id).is_some());
         });
-        for (id, n) in e.nodes() {
+        for &id in ids {
+            let Some(n) = e.node(id) else { continue };
             if !matches!(n.kind, Kind::Picker | Kind::DatePicker | Kind::WebView) {
                 continue;
             }
