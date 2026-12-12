@@ -6,6 +6,7 @@ pub(crate) mod box_layers;
 pub(crate) mod fonts;
 pub(crate) mod gestures;
 pub(crate) mod gradient;
+pub(crate) mod image_cache;
 pub(crate) mod kit;
 pub(crate) mod locale;
 pub(crate) mod sf_symbols;

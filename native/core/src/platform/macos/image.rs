@@ -1,10 +1,23 @@
 use super::*;
 
+/// One decoded NSImage per interned payload (see `apple::image_cache`). The bitmap
+/// is decoded up front so Core Animation does not decode it during a commit.
+fn data_image(bytes: &std::sync::Arc<[u8]>) -> Option<Retained<NSImage>> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<crate::platform::apple::image_cache::ImageCache<NSImage>> =
+            const { std::cell::RefCell::new(crate::platform::apple::image_cache::ImageCache::new()) };
+    }
+    CACHE.with(|cache| {
+        cache.borrow_mut().get_or_decode(bytes, |bytes| {
+            NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(bytes))
+        })
+    })
+}
 pub(in crate::platform) fn decoded_image(node: &Node) -> Result<Retained<NSImage>> {
     let image = if node.kind == Kind::Icon {
         Some(icon_image(&node.text))
     } else {
-        NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&node.image))
+        data_image(&node.image)
     };
     let image = image.ok_or(Error::Measurement("AppKit could not decode image"))?;
     if !node.background_image.is_empty()

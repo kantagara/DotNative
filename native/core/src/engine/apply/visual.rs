@@ -3,7 +3,6 @@ use crate::{
     protocol::{Command, Kind},
     Error, Result,
 };
-use std::sync::Arc;
 
 impl Model {
     /// Paint, image and background commands.
@@ -29,14 +28,14 @@ impl Model {
                 if n.kind != Kind::Image {
                     return Err(Error::Tree("image data on incompatible node"));
                 }
-                n.image = Arc::from(*image);
+                n.image = crate::engine::blobs::intern(image);
             }
             Command::BackgroundImage(id, fit, image) => {
                 let node = self.node_mut(*id)?;
                 if !node.kind.is_container() {
                     return Err(Error::Tree("background image requires a container"));
                 }
-                node.background_image = Arc::from(*image);
+                node.background_image = crate::engine::blobs::intern(image);
                 node.background_fit = *fit;
             }
             Command::ImageTint(id, tint) => {

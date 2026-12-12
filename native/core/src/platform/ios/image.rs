@@ -2,39 +2,16 @@
 //! `decoded_image` entry point used by sync and measurement.
 //! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
-/// Image bytes arrive again with every new node, so each row scrolled into a list
-/// carries the same thumbnail. Sharing one UIImage per payload lets ImageIO and
-/// Core Animation decode it once instead of during every new row's first commit.
-pub(super) type ImageCache = Vec<((u64, usize), Box<[u8]>, Retained<UIImage>)>;
-pub(super) fn data_image(bytes: &[u8]) -> Option<Retained<UIImage>> {
-    use std::hash::{Hash, Hasher};
-    const LIMIT: usize = 32;
+/// One decoded UIImage per interned payload (see `apple::image_cache`).
+pub(super) fn data_image(bytes: &std::sync::Arc<[u8]>) -> Option<Retained<UIImage>> {
     thread_local! {
-        static CACHE: std::cell::RefCell<ImageCache> =
-            const { std::cell::RefCell::new(Vec::new()) };
+        static CACHE: std::cell::RefCell<crate::platform::apple::image_cache::ImageCache<UIImage>> =
+            const { std::cell::RefCell::new(crate::platform::apple::image_cache::ImageCache::new()) };
     }
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    bytes.hash(&mut hasher);
-    let key = (hasher.finish(), bytes.len());
     CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        // The 64-bit hash is only a lookup key: compare the payload too so a
-        // collision can never show another image.
-        if let Some(index) = cache
-            .iter()
-            .position(|(k, b, _)| *k == key && **b == *bytes)
-        {
-            let entry = cache.remove(index);
-            let image = entry.2.clone();
-            cache.push(entry); // most recently used last
-            return Some(image);
-        }
-        let image = UIImage::imageWithData(&objc2_foundation::NSData::with_bytes(bytes))?;
-        if cache.len() == LIMIT {
-            cache.remove(0);
-        }
-        cache.push((key, bytes.into(), image.clone()));
-        Some(image)
+        cache.borrow_mut().get_or_decode(bytes, |bytes| {
+            UIImage::imageWithData(&objc2_foundation::NSData::with_bytes(bytes))
+        })
     })
 }
 pub(in crate::platform) fn decoded_image(node: &Node) -> Result<Retained<UIImage>> {
