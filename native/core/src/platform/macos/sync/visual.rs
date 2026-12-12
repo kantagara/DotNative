@@ -1,11 +1,19 @@
 use super::*;
 
-// `self.entries[&id]` and `get_mut(&id).unwrap()` use ids from `engine.nodes()`, each of which has an entry
+// `self.entries[&id]` and `get_mut(&id).unwrap()` use live node ids, each of which has an entry
 // after `create_entry`; the `FlippedView` downcast holds because `Entry::new` always builds a `FlippedView`.
 impl Registry {
     /// Enabled state, visibility and alpha of the views whose node changed.
-    pub(super) fn sync_enabled_and_visibility(&self, engine: &Engine, moved: &HashSet<u32>) {
-        for (id, node) in engine.nodes() {
+    pub(super) fn sync_enabled_and_visibility(
+        &self,
+        engine: &Engine,
+        ids: &[u32],
+        moved: &HashSet<u32>,
+    ) {
+        for id in ids {
+            let (id, Some(node)) = (*id, engine.node(*id)) else {
+                continue;
+            };
             if !crate::platform::apple::box_layers::layer_needs_sync(
                 self.applied.get(&id).map(|old| &**old),
                 node,
@@ -42,10 +50,13 @@ impl Registry {
     }
 
     /// Layer transforms, gradients, background images and box styling.
-    pub(super) fn sync_layers(&mut self, engine: &Engine, moved: &HashSet<u32>) {
+    pub(super) fn sync_layers(&mut self, engine: &Engine, ids: &[u32], moved: &HashSet<u32>) {
         // Complete AppKit view updates before applying layer transforms.
         // A parent's visibility/alpha update can reset its descendants' layers.
-        for (id, node) in engine.nodes() {
+        for id in ids {
+            let (id, Some(node)) = (*id, engine.node(*id)) else {
+                continue;
+            };
             if !crate::platform::apple::box_layers::layer_needs_sync(
                 self.applied.get(&id).map(|old| &**old),
                 node,
@@ -78,8 +89,11 @@ impl Registry {
     }
 
     /// Installs, updates and removes gesture recognisers.
-    pub(super) fn sync_gestures(&self, engine: &Engine) {
-        for (id, node) in engine.nodes() {
+    pub(super) fn sync_gestures(&self, engine: &Engine, ids: &[u32]) {
+        for id in ids {
+            let (id, Some(node)) = (*id, engine.node(*id)) else {
+                continue;
+            };
             gestures::sync(
                 id,
                 &self.entries[&id].view,

@@ -264,3 +264,64 @@ fn plan_merges_labels_orders_children_and_announces_live_regions() {
     let replaced = plan(&previous, &e, &[], |id, _, _| id == 2, true);
     assert_eq!(replaced.nodes, [2]);
 }
+
+/// The plan over created and changed nodes only equals the whole-tree plan, in
+/// plans and in queued announcements, for each kind of commit above.
+#[test]
+fn scoped_plan_equals_whole_tree_plan() {
+    let mut e = engine();
+    e.flush(&initial()).unwrap();
+    e.take_present_delta();
+    take_requests();
+    let steps: Vec<Vec<u8>> = vec![
+        BatchBuilder::default()
+            .op(50, &semantics(1, [1, 0, 0, 0, 0, 2], 0., "", "", ""))
+            .op(50, &semantics(3, [0, 0, 0, 0, 32, 0], -1., "", "", ""))
+            .finish(),
+        BatchBuilder::default()
+            .op(2, &set_text(3, "pressed"))
+            .finish(),
+        BatchBuilder::default()
+            .op(50, &semantics(2, [0, 0, 0, 0, 8, 0], 0., "", "", ""))
+            .op(50, &semantics(3, [0; 6], 0., "", "", ""))
+            .finish(),
+        BatchBuilder::default()
+            .op(50, &semantics(2, [0, 0, 0, 0, 8, 0], 0., "", "", ""))
+            .finish(),
+        BatchBuilder::default()
+            .op(50, &semantics(1, [0; 6], 0., "", "", ""))
+            .op(50, &semantics(2, [0; 6], 0., "", "", ""))
+            .finish(),
+    ];
+    for step in steps {
+        let previous = e.presentation_nodes();
+        e.flush(&step).unwrap();
+        let delta = e.take_present_delta();
+        assert!(!delta.full);
+        let ids: Vec<u32> = delta
+            .created
+            .iter()
+            .chain(&delta.changed)
+            .copied()
+            .collect();
+        let any_semantics = e.nodes().any(|(_, n)| has_semantics(n));
+        for force_id in [None, Some(2)] {
+            let force = |id: u32, _: &Node, _: Option<&Node>| Some(id) == force_id;
+            let whole = plan(&previous, &e, &[], force, true);
+            let whole_requests = take_requests();
+            let scoped = plan_scoped(
+                &previous,
+                &e,
+                &[],
+                force,
+                true,
+                Some(Candidates {
+                    ids: &ids,
+                    any_semantics,
+                }),
+            );
+            assert_eq!(scoped, whole);
+            assert_eq!(take_requests(), whole_requests);
+        }
+    }
+}

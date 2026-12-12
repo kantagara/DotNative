@@ -244,23 +244,57 @@ pub(crate) fn plan(
     force: impl Fn(u32, &Node, Option<&Node>) -> bool,
     live: bool,
 ) -> Plan {
+    plan_scoped(previous, engine, recycled, force, live, None)
+}
+
+/// The nodes a [`plan_scoped`] call may consider instead of the whole tree.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) struct Candidates<'a> {
+    /// Every live node that was created or whose value was replaced since
+    /// `previous` (any other node is pointer-identical to its `previous` value).
+    pub ids: &'a [u32],
+    /// Whether any live node carries semantics or actions. Without that (and
+    /// without a candidate whose old value had some) nothing is planned.
+    pub any_semantics: bool,
+}
+
+/// [`plan`] over `candidates` only; `None` considers every node.
+pub(crate) fn plan_scoped(
+    previous: &imbl::HashMap<u32, Arc<Node>>,
+    engine: &Engine,
+    recycled: &[(u32, u32)],
+    force: impl Fn(u32, &Node, Option<&Node>) -> bool,
+    live: bool,
+    candidates: Option<Candidates<'_>>,
+) -> Plan {
     let moved: HashMap<u32, u32> = recycled.iter().map(|(old, new)| (*new, *old)).collect();
     let base = |id: u32| previous.get(moved.get(&id).unwrap_or(&id)).map(Arc::as_ref);
     let mut changed = Vec::new();
-    let mut interesting = false;
-    for (id, node) in engine.nodes() {
+    let mut interesting = candidates.as_ref().is_some_and(|c| c.any_semantics);
+    let scanned: Vec<(u32, &Node)> = match &candidates {
+        Some(c) => c
+            .ids
+            .iter()
+            .filter_map(|id| Some((*id, engine.node(*id)?)))
+            .collect(),
+        None => engine.nodes().collect(),
+    };
+    for (id, node) in scanned {
         let old = base(id);
-        interesting |= has_semantics(node);
+        interesting |= candidates.is_none() && has_semantics(node);
         if old.is_some_and(|old| std::ptr::eq(old, node)) {
             continue;
         }
         interesting |= old.is_some_and(has_semantics);
         changed.push(id);
     }
-    // Deleted nodes can still affect a surviving merged ancestor or order.
-    let deleted = previous
-        .keys()
-        .any(|id| engine.node(*id).is_none() && !recycled.iter().any(|(old, _)| old == id));
+    // Deleted nodes can still affect a surviving merged ancestor or order, but only through
+    // their parents, which are candidates themselves; with no candidate nothing is planned,
+    // so a scoped plan does not need to look for deletions.
+    let deleted = candidates.is_none()
+        && previous
+            .keys()
+            .any(|id| engine.node(*id).is_none() && !recycled.iter().any(|(old, _)| old == id));
     let mut plan = Plan::default();
     if !interesting || (changed.is_empty() && !deleted) {
         return plan;
@@ -287,12 +321,7 @@ pub(crate) fn plan(
             orders.insert(*id);
         }
     }
-    let mut parents = HashMap::new();
-    for (id, node) in engine.nodes() {
-        for child in &node.children {
-            parents.insert(*child, id);
-        }
-    }
+    // The engine's parent index is the inverse of the child lists.
     let get = |id: u32| engine.node(id);
     let old_get = |id: u32| previous.get(&id).map(Arc::as_ref);
     let mut live_regions = HashSet::new();
@@ -307,7 +336,7 @@ pub(crate) fn plan(
             if node.semantics.live != 0 {
                 live_regions.insert(id);
             }
-            current = parents.get(&id).copied();
+            current = engine.parent(id);
             if depth == 0 {
                 if let Some(parent) = current {
                     let old_key = base(start).map(|n| (n.semantics.flags, n.semantics.sort_key));

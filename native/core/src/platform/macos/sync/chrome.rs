@@ -31,9 +31,16 @@ impl Registry {
                     window.setAppearance(appearance.as_deref());
                 }
             }
-            let header = engine.nodes().find(|(id, node)| {
-                node.kind == Kind::NavigationHeader && navigation::active_descendant(engine, *id)
-            });
+            // Only headers can be the active one; `index.headers` lists them. The
+            // lowest id wins when nested navigations show several.
+            let header = self
+                .index
+                .headers
+                .iter()
+                .copied()
+                .filter(|id| navigation::active_descendant(engine, *id))
+                .min()
+                .and_then(|id| Some((id, engine.node(id)?)));
             match header {
                 Some((id, node)) if node.header.visible => {
                     if self.toolbar.is_none()

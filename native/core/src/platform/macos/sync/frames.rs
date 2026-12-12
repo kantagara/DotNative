@@ -4,21 +4,17 @@ use super::*;
 // (or the frames of those nodes), and `create_entry` gave each of them an entry, so they cannot fail.
 // The `downcast_ref(..).unwrap()` calls follow the node kind that built the view in `Entry::new`.
 impl Registry {
-    /// Positions every view from the layout frames and returns the ids whose
-    /// geometry changed.
+    /// Positions the views of `frames` (created, changed and moved nodes, plus
+    /// scroll views whose document follows a child; everything on a full
+    /// present) from the layout frames and returns the ids whose geometry
+    /// changed. Frames are compared with the `self.frames` cache, which holds
+    /// the frame of every other node unchanged.
     pub(super) fn apply_frames(
         &mut self,
         engine: &Engine,
         frames: Vec<(u32, crate::engine::Frame)>,
-        row_hosts: &RowHosts,
     ) -> HashSet<u32> {
-        self.frames.retain(|id, _| engine.node(*id).is_some());
         let mut moved = HashSet::new();
-        let sidebar_children: HashSet<_> = engine
-            .nodes()
-            .filter(|(_, node)| node.kind == Kind::DesktopNavigation)
-            .flat_map(|(_, node)| node.children.iter().copied())
-            .collect();
         for (id, f) in frames {
             let e = &self.entries[&id];
             if let Some(sidebar) = &e.sidebar {
@@ -37,19 +33,16 @@ impl Registry {
                 if let Some(layer) = e.view.layer() {
                     layer.setTransform(objc2_quartz_core::CATransform3D::new_scale(1., 1., 1.));
                 }
-                let in_sidebar = sidebar_children.contains(&id);
+                // The children of a desktop navigation are its sidebar items.
+                let in_sidebar = engine
+                    .parent(id)
+                    .and_then(|parent| engine.node(parent))
+                    .is_some_and(|parent| parent.kind == Kind::DesktopNavigation);
+                let is_row = self.index.is_row(engine, id);
                 e.view.setFrame(CGRect::new(
                     CGPoint::new(
-                        if in_sidebar || row_hosts.contains_key(&id) {
-                            0.
-                        } else {
-                            f.x as f64
-                        },
-                        if row_hosts.contains_key(&id) {
-                            0.
-                        } else {
-                            f.y as f64
-                        },
+                        if in_sidebar || is_row { 0. } else { f.x as f64 },
+                        if is_row { 0. } else { f.y as f64 },
                     ),
                     CGSize::new(f.width as f64, f.height as f64),
                 ));

@@ -23,35 +23,60 @@ impl Drop for State {
     }
 }
 
+/// Whether `wanted` is reachable from the root through selected navigation pages only.
+/// Walks up the parent chain, so the cost is the node's depth, not the tree size.
 pub(super) fn active_descendant(engine: &Engine, wanted: u32) -> bool {
-    fn contains(engine: &Engine, id: u32, wanted: u32) -> bool {
-        if id == wanted {
-            return true;
-        }
-        let Some(node) = engine.node(id) else {
+    let mut current = wanted;
+    // Parent chains are acyclic; the bound only guards against a corrupt index.
+    for _ in 0..1 << 16 {
+        let Some(parent) = engine.parent(current) else {
+            return current == engine.root();
+        };
+        let Some(node) = engine.node(parent) else {
             return false;
         };
-        if node.kind == Kind::Navigation {
-            return node
+        if node.kind == Kind::Navigation
+            && node
                 .children
                 .get((node.control.value as usize).saturating_sub(1))
-                .is_some_and(|id| contains(engine, *id, wanted));
+                != Some(&current)
+        {
+            return false;
         }
-        node.children.iter().any(|id| contains(engine, *id, wanted))
+        current = parent;
     }
-    contains(engine, engine.root(), wanted)
+    false
 }
 
 impl Registry {
-    pub(super) fn sync_navigation(&mut self, engine: &Engine) {
-        self.navigation.retain(|id, _| engine.node(*id).is_some());
-        for (id, node) in engine.nodes().filter(|(_, n)| n.kind == Kind::Navigation) {
+    /// Applies page changes of the Navigation nodes that were created or changed
+    /// (all of them on a full present), and of those whose change had to wait
+    /// for a running animation. A Navigation node's behaviour depends only on its
+    /// own value, so no other node needs a visit. Dropped nodes' states are
+    /// released by `delete`.
+    pub(super) fn sync_navigation(
+        &mut self,
+        engine: &Engine,
+        delta: &crate::PresentDelta,
+        touched: &[u32],
+    ) {
+        let mut ids: HashSet<u32> = touched.iter().copied().collect();
+        if !delta.full {
+            ids.extend(self.index.navigation_pending.iter().copied());
+        }
+        for (id, node) in ids
+            .into_iter()
+            .filter_map(|id| Some((id, engine.node(id)?)))
+            .filter(|(_, n)| n.kind == Kind::Navigation)
+        {
             let state = self.navigation.entry(id).or_default();
             let depth = node.control.value as usize;
             let target = node.children[depth - 1];
             if state.busy.get() {
+                self.index.navigation_pending.insert(id);
                 continue;
             }
+            self.index.navigation_pending.remove(&id);
             for page in &node.children {
                 self.entries[page].view.setHidden(*page != state.page);
             }
