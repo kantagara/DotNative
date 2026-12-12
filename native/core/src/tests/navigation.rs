@@ -100,6 +100,37 @@ fn overlay_host_may_wrap_window_navigation() {
     assert!(engine().flush(&nested.finish()).is_err());
 }
 #[test]
+fn overlay_host_may_wrap_desktop_shell_navigation() {
+    let mut control = 3u32.to_le_bytes().to_vec();
+    for value in [1f32, 0., 1.] {
+        control.extend(value.to_le_bytes());
+    }
+    control.extend([0u8; 12]);
+    let mut sidebar = 2u32.to_le_bytes().to_vec();
+    sidebar.extend((-1i32).to_le_bytes());
+    sidebar.extend(1u32.to_le_bytes());
+    sidebar.extend(260f32.to_le_bytes());
+    sidebar.extend([0u8; 12]);
+    let mut e = engine();
+    e.flush(
+        &BatchBuilder::default()
+            .viewport(800., 600.)
+            .create(1, 1)
+            .create(2, 15)
+            .create(3, 10)
+            .create(4, 11)
+            .children(3, &[4])
+            .children(2, &[3])
+            .children(1, &[2])
+            .op(9, &control)
+            .op(33, &sidebar)
+            .root(1)
+            .finish(),
+    )
+    .unwrap();
+    assert_eq!(e.node(3).unwrap().kind, Kind::Navigation);
+}
+#[test]
 fn navigation_pages_overlap_at_the_navigation_origin() {
     let mut control = 1u32.to_le_bytes().to_vec();
     for value in [2f32, 0., 2.] {
