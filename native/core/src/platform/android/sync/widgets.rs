@@ -187,16 +187,13 @@ impl Registry {
                 })
         }) && (n.kind.is_container())
         {
-            let bytes = env.byte_array_from_slice(&n.background_image)?;
-            b.host(
+            self.set_image(
                 env,
-                M::BackgroundImage,
+                b,
                 id,
-                &[
-                    JValue::Object(self.views[&id].as_obj()),
-                    JValue::Object(&bytes),
-                    JValue::Int(n.background_fit as i32),
-                ],
+                M::BackgroundImage,
+                &n.background_image,
+                Some(n.background_fit as i32),
             )?;
         }
         Ok(())

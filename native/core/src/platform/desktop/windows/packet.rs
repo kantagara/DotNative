@@ -194,6 +194,10 @@ pub(super) fn node_packet(id: u32, node: &Node, frame: Frame) -> Vec<u8> {
     bytes(&mut out, node.semantics.label.as_bytes());
     bytes(&mut out, node.semantics.hint.as_bytes());
     bytes(&mut out, node.semantics.value.as_bytes());
+    // Stable ids of the interned image payloads (0 when empty): the renderer
+    // keeps decoded bitmaps by id instead of decoding the bytes for every node.
+    out.extend(crate::engine::blobs::id(&node.image).to_le_bytes());
+    out.extend(crate::engine::blobs::id(&node.background_image).to_le_bytes());
     out
 }
 

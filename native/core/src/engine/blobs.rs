@@ -41,6 +41,81 @@ pub(crate) fn intern(bytes: &[u8]) -> Arc<[u8]> {
     })
 }
 
+/// Distinct payload ids remembered; an evicted payload simply gets a fresh id
+/// the next time it is asked for (a cache miss on the platform side, never a
+/// wrong image).
+const ID_LIMIT: usize = 256;
+
+/// The last id handed out and the payloads that still have one.
+type Ids = (u64, Vec<(Arc<[u8]>, u64)>);
+
+thread_local! {
+    static IDS: RefCell<Ids> = const { RefCell::new((0, Vec::new())) };
+}
+
+/// A process-unique, never reused identifier for an interned payload (0 for an
+/// empty one). The entry holds a clone of the `Arc`, so the allocation address
+/// cannot be reused by another payload while its id is remembered. Platforms
+/// that decode images outside Rust (Java, WinUI) key their caches on this
+/// instead of hashing or re-sending the bytes.
+#[allow(dead_code)]
+pub(crate) fn id(bytes: &Arc<[u8]>) -> u64 {
+    if bytes.is_empty() {
+        return 0;
+    }
+    IDS.with(|ids| {
+        let (next, entries) = &mut *ids.borrow_mut();
+        if let Some(index) = entries.iter().position(|(b, _)| Arc::ptr_eq(b, bytes)) {
+            let entry = entries.remove(index);
+            let id = entry.1;
+            entries.push(entry);
+            return id;
+        }
+        *next += 1;
+        if entries.len() == ID_LIMIT {
+            entries.remove(0);
+        }
+        entries.push((bytes.clone(), *next));
+        *next
+    })
+}
+
+/// A small most-recently-used cache of decoded values keyed by payload
+/// allocation (see [`intern`]). Holding the `Arc` keeps the address unique.
+#[allow(dead_code)]
+pub(crate) struct BlobCache<T: Clone, const LIMIT: usize> {
+    entries: Vec<(Arc<[u8]>, T)>,
+}
+
+#[allow(dead_code)]
+impl<T: Clone, const LIMIT: usize> BlobCache<T, LIMIT> {
+    pub(crate) const fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+        }
+    }
+
+    /// The cached value for `bytes`, or `decode(bytes)` stored for next time.
+    pub(crate) fn get_or_decode(
+        &mut self,
+        bytes: &Arc<[u8]>,
+        decode: impl FnOnce(&[u8]) -> Option<T>,
+    ) -> Option<T> {
+        if let Some(index) = self.entries.iter().position(|(b, _)| Arc::ptr_eq(b, bytes)) {
+            let entry = self.entries.remove(index);
+            let value = entry.1.clone();
+            self.entries.push(entry);
+            return Some(value);
+        }
+        let value = decode(bytes)?;
+        if self.entries.len() == LIMIT {
+            self.entries.remove(0);
+        }
+        self.entries.push((bytes.clone(), value.clone()));
+        Some(value)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::intern;
@@ -55,5 +130,32 @@ mod tests {
         assert!(!Arc::ptr_eq(&a, &c));
         assert_eq!(&*c, &[1, 2, 4]);
         assert!(intern(&[]).is_empty());
+    }
+
+    #[test]
+    fn ids_are_stable_per_allocation_and_distinct_across_payloads() {
+        let a = intern(&[9, 9, 1]);
+        let b = intern(&[9, 9, 1]);
+        let c = intern(&[9, 9, 2]);
+        assert_ne!(super::id(&a), 0);
+        assert_eq!(super::id(&a), super::id(&b));
+        assert_ne!(super::id(&a), super::id(&c));
+        assert_eq!(super::id(&intern(&[])), 0);
+    }
+
+    #[test]
+    fn blob_cache_decodes_each_allocation_once() {
+        let mut cache = super::BlobCache::<u8, 2>::new();
+        let a = intern(&[7, 7, 1]);
+        let mut calls = 0;
+        for _ in 0..3 {
+            let value = cache.get_or_decode(&a, |_| {
+                calls += 1;
+                Some(1)
+            });
+            assert_eq!(value, Some(1));
+        }
+        assert_eq!(calls, 1);
+        assert_eq!(cache.get_or_decode(&intern(&[7, 7, 2]), |_| None), None);
     }
 }

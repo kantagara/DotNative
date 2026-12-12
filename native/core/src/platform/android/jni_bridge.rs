@@ -117,6 +117,7 @@ enum Owner {
 #[derive(Clone, Copy)]
 enum Ret {
     Void,
+    Bool,
     Object,
     Array,
 }
@@ -145,12 +146,12 @@ methods! {
     BottomNavigation => ("bottomNavigation", "(Landroid/view/View;I[Ljava/lang/String;[I)V", Void, Host),
     ScrollPosition => ("scrollPosition", "(Landroid/view/View;IFZ)V", Void, Host),
     ScrollPolicy => ("scrollPolicy", "(Landroid/view/View;ZI)V", Void, Host),
-    BackgroundImage => ("backgroundImage", "(Landroid/view/View;[BI)V", Void, Host),
+    BackgroundImage => ("backgroundImage", "(Landroid/view/View;J[BI)Z", Bool, Host),
     Enabled => ("enabled", "(Landroid/view/View;Z)V", Void, Host),
     FontVariations => ("fontVariations", "(Landroid/view/View;Ljava/lang/String;)V", Void, Host),
     RichText => ("richText", "(Landroid/view/View;[B)V", Void, Host),
     Decoration => ("decoration", "(Landroid/view/View;[F[I[I)V", Void, Host),
-    Image => ("image", "(Landroid/view/View;[B)V", Void, Host),
+    Image => ("image", "(Landroid/view/View;J[B)Z", Bool, Host),
     ImageFit => ("imageFit", "(Landroid/view/View;I)V", Void, Host),
     ImageTint => ("imageTint", "(Landroid/view/View;ZI)V", Void, Host),
     Children => ("children", "(Landroid/view/View;[Landroid/view/View;)V", Void, Host),
@@ -323,6 +324,7 @@ impl Bridge {
         }
         let ret = match ret {
             Ret::Void => ReturnType::Primitive(Primitive::Void),
+            Ret::Bool => ReturnType::Primitive(Primitive::Boolean),
             Ret::Object => ReturnType::Object,
             Ret::Array => ReturnType::Array,
         };
