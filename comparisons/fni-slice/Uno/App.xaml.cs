@@ -122,6 +122,11 @@ public sealed partial class App : Application
         };
 
         window.Content = root;
+#if __DESKTOP__
+        // The desktop head opens at the iPhone-like portrait size the iOS screens are laid out for.
+        window.Title = "FNI Slice";
+        window.AppWindow.Resize(new global::Windows.Graphics.SizeInt32(430, 932));
+#endif
         window.Activate();
     }
 
