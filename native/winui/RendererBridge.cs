@@ -919,10 +919,10 @@ public static unsafe partial class WinUIBridge
                 && (prior.Id != n.Id || prior.ViewType != n.ViewType || slot.Child == null))
             {
                 var child = PlatformViews.Create(n.ViewType, n.Id);
-                if (child != null)
+                if (child is FrameworkElement element)
                 {
-                    child.HorizontalAlignment = HorizontalAlignment.Stretch;
-                    child.VerticalAlignment = VerticalAlignment.Stretch;
+                    element.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    element.VerticalAlignment = VerticalAlignment.Stretch;
                 }
                 slot.Child = child;
             }
