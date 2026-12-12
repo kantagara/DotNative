@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FniSlice.Avalonia.Desktop</RootNamespace>
+    <AssemblyName>FniSlice.Avalonia.Desktop</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- NativeAOT on publish (osx-arm64); see publish-macos.sh, which also wraps the output into FNI Slice.app. -->
+    <PublishAot>true</PublishAot>
+    <IsTrimmable>true</IsTrimmable>
+    <StripSymbols>true</StripSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Shared\Bench\ScrollBench.cs" Link="Bench\ScrollBench.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FniSlice.Avalonia\FniSlice.Avalonia.csproj" />
+  </ItemGroup>
+</Project>
