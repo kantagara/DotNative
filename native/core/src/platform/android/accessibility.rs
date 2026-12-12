@@ -4,17 +4,41 @@
 use super::{Registry, M, VM};
 use crate::{
     accessibility::{self as a11y, Request},
-    Engine, Error, Result,
+    Engine, Error, PresentDelta, Result,
 };
 use jni::{
     objects::{JObject, JValue},
     JNIEnv,
 };
 
-pub(super) fn plan(registry: &Registry, engine: &Engine) -> a11y::Plan {
-    let recycled = super::super::row_recycling::plan(&registry.applied, engine);
+pub(super) fn plan(
+    registry: &Registry,
+    engine: &Engine,
+    delta: &PresentDelta,
+    recycled: &[(u32, u32)],
+) -> a11y::Plan {
     // Android announces live-region changes natively.
-    a11y::plan(&registry.applied, engine, &recycled, |_, _, _| false, false)
+    if delta.full {
+        return a11y::plan(&registry.applied, engine, recycled, |_, _, _| false, false);
+    }
+    // A node outside created and changed is pointer-identical to its predecessor.
+    let ids: Vec<u32> = delta
+        .created
+        .iter()
+        .chain(delta.changed.iter())
+        .copied()
+        .collect();
+    a11y::plan_scoped(
+        &registry.applied,
+        engine,
+        recycled,
+        |_, _, _| false,
+        false,
+        Some(a11y::Candidates {
+            ids: &ids,
+            any_semantics: !registry.semantic.is_empty(),
+        }),
+    )
 }
 
 fn views<'local>(

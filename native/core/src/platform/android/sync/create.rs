@@ -2,18 +2,26 @@
 use crate::platform::android::{
     log, native_kind, Bridge, Registry, LOG_ERROR, M, MAX_ANDROID_VIEWS,
 };
-use crate::{Engine, Error, Kind, Node, Result};
+use crate::{Engine, Error, Kind, Node, PresentDelta, Result};
 use jni::{objects::JValue, JNIEnv};
 use std::collections::{hash_map::Entry, HashSet};
 
 impl Registry {
-    pub(super) fn check_capacity(&self, e: &Engine) -> Result<()> {
+    pub(super) fn check_capacity(&self, e: &Engine, delta: &PresentDelta) -> Result<()> {
         // Hard guard for anything the pre-commit estimate missed: never create the
         // GlobalRef that would push the process towards ART's table overflow abort.
-        let creating = e
-            .nodes()
-            .filter(|(id, _)| !self.views.contains_key(id))
-            .count();
+        // Only created nodes can lack a view (views of unchanged nodes survive).
+        let creating = if delta.full {
+            e.nodes()
+                .filter(|(id, _)| !self.views.contains_key(id))
+                .count()
+        } else {
+            delta
+                .created
+                .iter()
+                .filter(|id| !self.views.contains_key(id))
+                .count()
+        };
         if self.views.len() + creating > MAX_ANDROID_VIEWS {
             log(
                 LOG_ERROR,

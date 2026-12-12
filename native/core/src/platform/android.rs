@@ -45,6 +45,9 @@ struct Registry {
     applied: imbl::HashMap<u32, std::sync::Arc<crate::Node>>,
     window_background: [u8; 4],
     frames: HashMap<u32, crate::engine::Frame>,
+    /// Live nodes that carry accessibility semantics or actions; rebuilt on a
+    /// full present and otherwise maintained from the delta.
+    semantic: std::collections::HashSet<u32>,
     root: u32,
 }
 thread_local! {static REGISTRY:RefCell<Option<Registry>>=const{RefCell::new(None)};}
@@ -98,6 +101,7 @@ fn initialize(env: &mut JNIEnv, host: &JObject) -> Result<()> {
             applied: imbl::HashMap::new(),
             window_background: [0; 4],
             frames: HashMap::new(),
+            semantic: Default::default(),
             root: 0,
         })
     });
@@ -108,9 +112,21 @@ impl Presenter for Registry {
     fn before_commit(&mut self, engine: &Engine, commands: &[Command<'_>]) -> Result<()> {
         budget::check_view_budget(engine, commands)
     }
-    fn present(&mut self, e: &mut Engine, _delta: &crate::PresentDelta) -> Result<()> {
-        let plan = accessibility::plan(self, e);
-        self.sync(e)?;
+    fn present(&mut self, e: &mut Engine, delta: &crate::PresentDelta) -> Result<()> {
+        self.update_semantic(e, delta);
+        // Recycling needs a row that disappeared and one that appeared in the same
+        // commit, so without both in the delta the plan is empty by construction.
+        // Only lists whose own node or document node changed can recycle. Computed
+        // once: the accessibility plan and the rebind phase share it.
+        let recycled = if delta.full {
+            super::row_recycling::plan(&self.applied, e)
+        } else if !delta.created.is_empty() && !delta.removed.is_empty() {
+            super::row_recycling::plan_lists(&self.applied, e, sync::touched_lists(e, delta))
+        } else {
+            Vec::new()
+        };
+        let plan = accessibility::plan(self, e, delta, &recycled);
+        self.sync(e, delta, &recycled)?;
         accessibility::apply(self, e, plan)?;
         let actions = e.take_actions();
         if actions.is_empty() {
@@ -119,6 +135,33 @@ impl Presenter for Registry {
         let vm = VM.get().ok_or(Error::Tree("Android VM unavailable"))?;
         let mut env = vm.get_env()?;
         self.run_actions(&mut env, actions)
+    }
+}
+impl Registry {
+    /// Keeps `semantic` in line with the committed tree (see `accessibility::plan`).
+    fn update_semantic(&mut self, e: &Engine, delta: &crate::PresentDelta) {
+        use crate::accessibility::has_semantics;
+        if delta.full {
+            self.semantic = e
+                .nodes()
+                .filter(|(_, n)| has_semantics(n))
+                .map(|(id, _)| id)
+                .collect();
+            return;
+        }
+        for id in &delta.removed {
+            self.semantic.remove(id);
+        }
+        for id in delta.created.iter().chain(delta.changed.iter()) {
+            match e.node(*id) {
+                Some(n) if has_semantics(n) => {
+                    self.semantic.insert(*id);
+                }
+                _ => {
+                    self.semantic.remove(id);
+                }
+            }
+        }
     }
 }
 pub(crate) fn flush(bytes: &[u8]) -> Result<()> {
