@@ -19,9 +19,7 @@ pub(crate) fn intern(bytes: &[u8]) -> Arc<[u8]> {
     if bytes.is_empty() {
         return Arc::from([]);
     }
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    bytes.hash(&mut hasher);
-    let key = hasher.finish();
+    let key = sample_hash(bytes);
     RECENT.with(|recent| {
         let mut recent = recent.borrow_mut();
         // The hash only narrows the search; the payload comparison makes a
@@ -39,6 +37,29 @@ pub(crate) fn intern(bytes: &[u8]) -> Arc<[u8]> {
         recent.push((key, shared.clone()));
         shared
     })
+}
+
+/// Hashes the length and a bounded sample of `bytes` (both ends plus evenly
+/// spaced words). A row scrolled into a list re-sends hundreds of kilobytes of
+/// thumbnails; hashing all of it cost more than the comparison that follows a
+/// match and decides alone whether two payloads are the same.
+fn sample_hash(bytes: &[u8]) -> u64 {
+    const EDGE: usize = 64;
+    const WORDS: usize = 64;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    bytes.len().hash(&mut hasher);
+    if bytes.len() <= 2 * EDGE + 8 * WORDS {
+        bytes.hash(&mut hasher);
+    } else {
+        bytes[..EDGE].hash(&mut hasher);
+        bytes[bytes.len() - EDGE..].hash(&mut hasher);
+        let step = (bytes.len() - 2 * EDGE) / WORDS;
+        for word in 0..WORDS {
+            let at = EDGE + word * step;
+            bytes[at..at + 8].hash(&mut hasher);
+        }
+    }
+    hasher.finish()
 }
 
 /// Distinct payload ids remembered; an evicted payload simply gets a fresh id
@@ -130,6 +151,23 @@ mod tests {
         assert!(!Arc::ptr_eq(&a, &c));
         assert_eq!(&*c, &[1, 2, 4]);
         assert!(intern(&[]).is_empty());
+    }
+
+    #[test]
+    fn large_payloads_differing_outside_the_hashed_sample_stay_distinct() {
+        let a = vec![7u8; 100_000];
+        let mut b = a.clone();
+        // Byte 1000 is in neither edge nor any sampled word (the first word is
+        // at 64..72 and the next more than a kilobyte later).
+        b[1000] = 8;
+        assert_eq!(super::sample_hash(&a), super::sample_hash(&b));
+        let (first, second, again) = (intern(&a), intern(&b), intern(&a));
+        assert!(!Arc::ptr_eq(&first, &second));
+        assert!(Arc::ptr_eq(&first, &again));
+        assert_eq!(&*second, &b[..]);
+        let mut c = a.clone();
+        c.push(7);
+        assert_ne!(super::sample_hash(&a), super::sample_hash(&c));
     }
 
     #[test]
