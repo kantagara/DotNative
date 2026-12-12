@@ -70,6 +70,9 @@ struct Registry {
     applied: imbl::HashMap<u32, std::sync::Arc<Node>>,
     frames: HashMap<u32, crate::engine::Frame>,
     root: u32,
+    index: sync::Index,
+    /// Keys of the accessibility state of views the last sync dropped.
+    dropped_views: Vec<usize>,
     mtm: MainThreadMarker,
 }
 thread_local! {static REGISTRY:RefCell<Option<Registry>>=const {RefCell::new(None)};}
@@ -111,6 +114,8 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
             applied: imbl::HashMap::new(),
             frames: HashMap::new(),
             root: 0,
+            index: Default::default(),
+            dropped_views: Vec::new(),
             mtm,
         });
         0
@@ -124,10 +129,12 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
 /// The registry is the AppKit half of the shared flush: after the engine
 /// commits a batch and reports layouts, the views are brought in line.
 impl crate::session::Presenter for Registry {
-    fn present(&mut self, engine: &mut Engine, _delta: &crate::PresentDelta) -> Result<()> {
-        let plan = accessibility::plan(self, engine);
-        self.sync(engine)?;
-        accessibility::apply(self, engine, plan);
+    fn present(&mut self, engine: &mut Engine, delta: &crate::PresentDelta) -> Result<()> {
+        self.update_index(engine, delta);
+        let recycled = self.recycled_rows(engine, delta);
+        let plan = accessibility::plan(self, engine, delta, &recycled);
+        self.sync(engine, delta, &recycled)?;
+        accessibility::apply(self, engine, plan, delta.full);
         controls::perform(engine.take_actions(), &self.host);
         Ok(())
     }

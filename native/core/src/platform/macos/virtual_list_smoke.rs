@@ -23,6 +23,8 @@ pub fn run_virtual_list_smoke() {
         applied: imbl::HashMap::new(),
         frames: HashMap::new(),
         root: 0,
+        index: Default::default(),
+        dropped_views: Vec::new(),
         mtm,
     };
     let mut checked_measurements = false;
@@ -48,11 +50,21 @@ pub fn run_virtual_list_smoke() {
             checked_measurements = true;
         }
         engine.report_layouts().unwrap();
-        let transfers: Vec<_> = crate::platform::row_recycling::plan(&registry.applied, &engine)
-            .into_iter()
-            .map(|(old, new)| (new, Retained::as_ptr(&registry.entries[&old].view) as usize))
+        // Present exactly as the flush does: from the delta since the last sync.
+        let delta = engine.take_present_delta();
+        registry.update_index(&engine, &delta);
+        let recycled = registry.recycled_rows(&engine, &delta);
+        // The delta-scoped plan must equal the whole-tree plan.
+        let mut whole = crate::platform::row_recycling::plan(&registry.applied, &engine);
+        let mut scoped = recycled.clone();
+        whole.sort_unstable();
+        scoped.sort_unstable();
+        assert_eq!(scoped, whole, "delta-scoped row recycling plan");
+        let transfers: Vec<_> = recycled
+            .iter()
+            .map(|(old, new)| (*new, Retained::as_ptr(&registry.entries[old].view) as usize))
             .collect();
-        registry.sync(&engine).unwrap();
+        registry.sync(&engine, &delta, &recycled).unwrap();
         for (new, pointer) in transfers {
             assert_eq!(
                 Retained::as_ptr(&registry.entries[&new].view) as usize,

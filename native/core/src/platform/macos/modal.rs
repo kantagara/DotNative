@@ -3,12 +3,16 @@
 //! "dismiss on drag" maps to Escape (cancelOperation:), detents choose the sheet
 //! height, and event 39 is never reported.
 use super::FlippedView;
+use crate::PresentDelta;
 use crate::{protocol::ModalOptions, Engine, Kind};
 use block2::RcBlock;
 use objc2::{define_class, msg_send, rc::Retained, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSView, NSWindow};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use std::{cell::Cell, collections::HashMap};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+};
 
 pub(super) struct SheetIvars {
     id: u32,
@@ -119,26 +123,58 @@ fn parent(host: &NSView) -> Option<Retained<NSWindow>> {
     Some(window)
 }
 
+/// Presents, resizes and dismisses the sheets of modal hosts. A host's sheet
+/// depends on its node and frame, so only created, changed and moved hosts are
+/// visited (every host on a full present), plus `retry`: presented hosts that
+/// found no window to attach to.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn sync(
     sheets: &mut HashMap<u32, Retained<SheetWindow>>,
+    retry: &mut HashSet<u32>,
     engine: &Engine,
+    delta: &PresentDelta,
+    touched: &[u32],
     entries: &HashMap<u32, super::Entry>,
     host: &NSView,
     mtm: MainThreadMarker,
 ) {
-    let removed: Vec<u32> = sheets
-        .keys()
-        .copied()
+    let stale: Vec<u32> = if delta.full {
+        sheets.keys().copied().collect()
+    } else {
+        delta
+            .removed
+            .iter()
+            .chain(delta.changed.iter())
+            .copied()
+            .filter(|id| sheets.contains_key(id))
+            .collect()
+    };
+    for id in stale
+        .into_iter()
         .filter(|id| engine.node(*id).is_none_or(|n| n.kind != Kind::ModalHost))
-        .collect();
-    for id in removed {
+    {
+        retry.remove(&id);
         if let Some(sheet) = sheets.remove(&id) {
             if sheet.ivars().presented.get() {
                 sheet.end(false);
             }
         }
     }
-    for (id, node) in engine.nodes().filter(|(_, n)| n.kind == Kind::ModalHost) {
+    let hosts: HashSet<u32> = if delta.full {
+        touched.iter().copied().collect()
+    } else {
+        touched
+            .iter()
+            .chain(delta.moved.iter())
+            .chain(retry.iter())
+            .copied()
+            .collect()
+    };
+    for (id, node) in hosts
+        .into_iter()
+        .filter_map(|id| Some((id, engine.node(id)?)))
+        .filter(|(_, n)| n.kind == Kind::ModalHost)
+    {
         let Some(root) = entries.get(&id).map(|entry| &entry.view) else {
             continue;
         };
@@ -151,9 +187,14 @@ pub(super) fn sync(
         }
         if !node.modal.presented() {
             sheet.ivars().requested.set(false);
+            retry.remove(&id);
         }
         if node.modal.presented() && !sheet.ivars().requested.get() {
-            let Some(parent) = parent(host) else { continue };
+            let Some(parent) = parent(host) else {
+                retry.insert(id);
+                continue;
+            };
+            retry.remove(&id);
             sheet.ivars().presented.set(true);
             sheet.ivars().requested.set(true);
             sheet.ivars().report.set(false);

@@ -355,22 +355,56 @@ fn focus(element: &NSView) {
 }
 
 /// Compute the presentation plan before `Registry::sync` replaces `applied`.
-pub(super) fn plan(registry: &Registry, engine: &Engine) -> a11y::Plan {
-    let recycled = super::super::row_recycling::plan(&registry.applied, engine);
-    a11y::plan(
+pub(super) fn plan(
+    registry: &Registry,
+    engine: &Engine,
+    delta: &crate::PresentDelta,
+    recycled: &[(u32, u32)],
+) -> a11y::Plan {
+    // A password toggle replaces the NSTextField with a new control.
+    let force = |_: u32, node: &Node, old: Option<&Node>| {
+        node.kind == Kind::TextField
+            && old.is_some_and(|old| old.text_input.password() != node.text_input.password())
+    };
+    if delta.full {
+        return a11y::plan(&registry.applied, engine, recycled, force, true);
+    }
+    // Every node outside `created` and `changed` is pointer-identical to `applied`.
+    let ids: Vec<u32> = delta
+        .created
+        .iter()
+        .chain(delta.changed.iter())
+        .copied()
+        .collect();
+    a11y::plan_scoped(
         &registry.applied,
         engine,
-        &recycled,
-        // A password toggle replaces the NSTextField with a new control.
-        |_, node, old| {
-            node.kind == Kind::TextField
-                && old.is_some_and(|old| old.text_input.password() != node.text_input.password())
-        },
+        recycled,
+        force,
         true,
+        Some(a11y::Candidates {
+            ids: &ids,
+            any_semantics: !registry.index.semantic.is_empty(),
+        }),
     )
 }
 
-pub(super) fn apply(registry: &Registry, engine: &Engine, plan: a11y::Plan) {
+/// The accessibility state keys of a view that is being dropped.
+pub(super) fn state_keys(entry: &Entry) -> impl Iterator<Item = usize> + '_ {
+    std::iter::once(key(&entry.view)).chain(entry.document.as_deref().map(key))
+}
+
+pub(super) fn apply(registry: &Registry, engine: &Engine, plan: a11y::Plan, full: bool) {
+    if !full {
+        // Only views dropped by this sync can have lost their node. Forget them first:
+        // a new view may reuse a dropped view's address.
+        STATE.with(|state| {
+            let mut state = state.borrow_mut();
+            for dropped in &registry.dropped_views {
+                state.remove(dropped);
+            }
+        });
+    }
     let get = |id: u32| engine.node(id);
     for id in &plan.nodes {
         let (Some(node), Some(entry)) = (engine.node(*id), registry.entries.get(id)) else {
@@ -407,9 +441,11 @@ pub(super) fn apply(registry: &Registry, engine: &Engine, plan: a11y::Plan) {
             }
         }
     }
-    STATE.with(|state| {
-        state
-            .borrow_mut()
-            .retain(|_, view| engine.node(view.id).is_some())
-    });
+    if full {
+        STATE.with(|state| {
+            state
+                .borrow_mut()
+                .retain(|_, view| engine.node(view.id).is_some())
+        });
+    }
 }
