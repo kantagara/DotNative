@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Authors>DotNative</Authors>
+    <Description>DotNative declarative UI and binary command runtime.</Description>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DotNative.Tests" />
+    <InternalsVisibleTo Include="DotNative.DevHost" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../THIRD_PARTY_NOTICES" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.8" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <!--
+    Typed contract generator: the package ships it as an analyzer (analyzers/dotnet/cs) together
+    with the build assets that feed it dotnative/contracts.lock. Only 'dotnet pack' builds it, so
+    ordinary project and solution builds of the framework are unaffected.
+  -->
+  <ItemGroup>
+    <None
+      Include="../../eng/DotNative.Contracts.Common.targets"
+      Pack="true"
+      PackagePath="buildTransitive/DotNative.targets"
+    />
+  </ItemGroup>
+  <ItemGroup Condition="'$(_IsPacking)' == 'true'">
+    <ProjectReference
+      Include="../DotNative.Contracts.Generator/DotNative.Contracts.Generator.csproj"
+      ReferenceOutputAssembly="false"
+      PrivateAssets="all"
+    />
+    <None
+      Include="../DotNative.Contracts.Generator/bin/$(Configuration)/netstandard2.0/DotNative.Contracts.Generator.dll"
+      Pack="true"
+      PackagePath="analyzers/dotnet/cs"
+      Visible="false"
+    />
+  </ItemGroup>
+</Project>

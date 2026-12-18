@@ -1,0 +1,593 @@
+---
+title: "Core API · Q–S"
+---
+
+Declared members of `DotNative.dll`. Inherited members are listed on the base type. Use the search box to find a method or type.
+
+## `RadioButton`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `IStateStyled`, `IInteractive`, `IVisualBox`, `ILayoutable`, `ITextFlow`, `ITextual`, `IPaddable`, `IEquatable<RadioButton>`
+
+```csharp
+RadioButton(string label, bool isSelected, Action onSelected)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(RadioButton? left, RadioButton? right)
+static bool operator ==(RadioButton? left, RadioButton? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(RadioButton? other)
+protected override Type EqualityContract { get; }
+string Label { get; }
+bool IsSelected { get; }
+Action OnSelected { get; }
+```
+
+## `RadioGroup<T>`
+
+`DotNative` · Class
+
+Extends or implements `Component`
+
+```csharp
+RadioGroup(T value, Action<T> onChanged, params RadioOption<T>[] options)
+override Element Build(BuildContext context)
+Axis Orientation { get; init; }
+```
+
+## `RadioOption<T>`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<RadioOption<T>>`
+
+```csharp
+RadioOption(T Value, string Label)
+override string ToString()
+static bool operator !=(RadioOption<T>? left, RadioOption<T>? right)
+static bool operator ==(RadioOption<T>? left, RadioOption<T>? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(RadioOption<T>? other)
+void Deconstruct(out T Value, out string Label)
+T Value { get; init; }
+string Label { get; init; }
+```
+
+## `ReactiveSource`
+
+`DotNative` · Class
+
+```csharp
+protected void TrackRead()
+protected void VerifyCanWrite()
+protected void PublishChange()
+IDisposable Listen(Action onChange)
+protected ReactiveSource()
+```
+
+## `RenderHost`
+
+`DotNative` · Class
+
+Extends or implements `IDisposable`
+
+```csharp
+IReadOnlyDictionary<uint, string> GetAccessibilityLabels()
+IReadOnlyDictionary<uint, AccessibilitySemantics> GetAccessibilitySemantics()
+void Announce(string message, AccessibilityLiveRegion priority = Polite)
+void MoveAccessibilityFocus(AccessibilityFocusTarget target)
+void SetSystemAccessibility(AccessibilityPreferences preferences)
+RenderHost(Component root, IUiDispatcher dispatcher, ICommandTransport transport, TimeProvider? clock = null)
+void SetViewport(float width, float height)
+void SetWindowInsets(float top, float bottom, float keyboard)
+void RequestRebuild()
+void RenderNow()
+bool DispatchClick(uint nodeId)
+void DispatchInput(uint id, NativeEventKind kind, float number, string text)
+void Dispose()
+void AdvanceAnimationFrame()
+long AccessibilityRevision { get; }
+LocalizationService Localization { get; set; }
+bool ReducedMotion { get; set; }
+```
+
+## `RotationGesture`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<RotationGesture>`
+
+```csharp
+RotationGesture()
+RotationGesture(GestureState State, float Radians, float Velocity, Vector2 Location)
+override string ToString()
+static bool operator !=(RotationGesture left, RotationGesture right)
+static bool operator ==(RotationGesture left, RotationGesture right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(RotationGesture other)
+void Deconstruct(out GestureState State, out float Radians, out float Velocity, out Vector2 Location)
+GestureState State { get; init; }
+float Radians { get; init; }
+float Velocity { get; init; }
+Vector2 Location { get; init; }
+```
+
+## `RouteContext`
+
+`DotNative` · Class
+
+```csharp
+T GetArguments<T>()
+RouteMatch? Match { get; }
+string? Location { get; }
+object? Arguments { get; }
+```
+
+## `RouteDefinition`
+
+`DotNative` · Class
+
+```csharp
+string Pattern { get; }
+Type ScreenType { get; }
+string? Title { get; }
+Func<RouteMatch, object?>? Arguments { get; }
+```
+
+## `RouteMatch`
+
+`DotNative` · Class
+
+```csharp
+T Get<T>(string name)
+bool TryGet<T>(string name, out T value)
+RouteDefinition Route { get; }
+string Location { get; }
+IReadOnlyDictionary<string, object> Values { get; }
+IReadOnlyDictionary<string, string> Query { get; }
+```
+
+## `RouteTable`
+
+`DotNative` · Class
+
+```csharp
+RouteTable Map<TScreen>(string pattern, string? title = null, Func<RouteMatch, object?>? arguments = null)
+RouteTable Map(string pattern, Type screenType, string? title = null, Func<RouteMatch, object?>? arguments = null)
+bool TryMatch(string location, out RouteMatch? match)
+bool TryResolveStack(string uri, out IReadOnlyList<RouteMatch>? stack)
+RouteTable()
+IReadOnlyList<RouteDefinition> Routes { get; }
+ISet<string> Schemes { get; }
+ISet<string> Hosts { get; }
+```
+
+## `Scaffold`
+
+`DotNative` · Class
+
+Extends or implements `Component`
+
+```csharp
+Scaffold(Element body)
+override Element Build(BuildContext context)
+Element Body { get; }
+BottomNavigationBar? BottomNavigationBar { get; init; }
+bool BottomBarVisible { get; init; }
+TimeSpan Duration { get; init; }
+TransitionEasing Easing { get; init; }
+float BottomInset { get; init; }
+```
+
+## `ScreenOptions`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<ScreenOptions>`
+
+```csharp
+override string ToString()
+static bool operator !=(ScreenOptions? left, ScreenOptions? right)
+static bool operator ==(ScreenOptions? left, ScreenOptions? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(ScreenOptions? other)
+ScreenOptions()
+string? Title { get; init; }
+NavigationTitleDisplay TitleDisplay { get; init; }
+float HeaderBackgroundOpacity { get; init; }
+bool HeaderVisible { get; init; }
+bool BackButtonVisible { get; init; }
+NavigationTransition Transition { get; init; }
+IReadOnlyList<ToolbarAction> Leading { get; init; }
+IReadOnlyList<ToolbarAction> Trailing { get; init; }
+Func<ValueTask<bool>>? PopGuard { get; init; }
+```
+
+## `ScrollController`
+
+`DotNative` · Class
+
+Extends or implements `ReactiveSource`
+
+```csharp
+void JumpTo(float offset)
+ScrollController()
+float Offset { get; }
+float ViewportExtent { get; }
+```
+
+## `ScrollMetrics`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<ScrollMetrics>`
+
+```csharp
+ScrollMetrics()
+ScrollMetrics(float Offset, float ViewportExtent)
+override string ToString()
+static bool operator !=(ScrollMetrics left, ScrollMetrics right)
+static bool operator ==(ScrollMetrics left, ScrollMetrics right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(ScrollMetrics other)
+void Deconstruct(out float Offset, out float ViewportExtent)
+float Offset { get; init; }
+float ViewportExtent { get; init; }
+```
+
+## `ScrollView`
+
+`DotNative` · Class
+
+Extends or implements `ContainerNode`, `IEquatable<ScrollView>`
+
+```csharp
+ScrollView(Element child)
+ScrollView WithRefresh(Func<Task> handler)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(ScrollView? left, ScrollView? right)
+static bool operator ==(ScrollView? left, ScrollView? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(ContainerNode? other)
+bool Equals(ScrollView? other)
+protected override Type EqualityContract { get; }
+Axis ScrollAxis { get; init; }
+ScrollController? Controller { get; init; }
+Action<ScrollMetrics>? OnScrolled { get; init; }
+Action<float>? OnTapped { get; init; }
+Action<bool>? OnDraggingChanged { get; init; }
+Action<float>? OnFling { get; init; }
+NestedScrollMode NestedScrolling { get; init; }
+Func<Task>? OnRefresh { get; init; }
+```
+
+## `SelfAlignment`
+
+`DotNative` · Enum
+
+```csharp
+Auto = 0
+Stretch = 1
+Start = 2
+Center = 3
+End = 4
+```
+
+## `SheetDetent`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<SheetDetent>`
+
+```csharp
+SheetDetent()
+SheetDetent(SheetDetentKind Kind, float Height = 0)
+static SheetDetent Fixed(float height)
+override string ToString()
+static bool operator !=(SheetDetent left, SheetDetent right)
+static bool operator ==(SheetDetent left, SheetDetent right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(SheetDetent other)
+void Deconstruct(out SheetDetentKind Kind, out float Height)
+SheetDetentKind Kind { get; init; }
+float Height { get; init; }
+static SheetDetent Medium { get; }
+static SheetDetent Large { get; }
+```
+
+## `SheetDetentKind`
+
+`DotNative` · Enum
+
+```csharp
+Medium = 0
+Large = 1
+Height = 2
+```
+
+## `SideDock`
+
+`DotNative` · Class
+
+Extends or implements `Component`
+
+```csharp
+SideDock(Element content, IEnumerable<DockItem> items, bool isOpen, Action<bool> onOpenChanged)
+override Element Build(BuildContext context)
+DesktopNavigationPresentation Presentation { get; init; }
+ThemeMode? Appearance { get; init; }
+string Title { get; init; }
+int CurrentIndex { get; init; }
+float ExpandedWidth { get; init; }
+TimeSpan Duration { get; init; }
+TransitionEasing Easing { get; init; }
+float BottomInset { get; init; }
+```
+
+## `SizedBox`
+
+`DotNative` · Class
+
+Extends or implements `ContainerNode`, `IEquatable<SizedBox>`
+
+```csharp
+SizedBox(float? width = null, float? height = null, Element? child = null)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(SizedBox? left, SizedBox? right)
+static bool operator ==(SizedBox? left, SizedBox? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(ContainerNode? other)
+bool Equals(SizedBox? other)
+protected override Type EqualityContract { get; }
+```
+
+## `Slider`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `IStateStyled`, `IInteractive`, `IVisualBox`, `ILayoutable`, `IEquatable<Slider>`
+
+```csharp
+Slider(float value, Action<float> onChanged, float minimum = 0, float maximum = 1)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(Slider? left, Slider? right)
+static bool operator ==(Slider? left, Slider? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(Slider? other)
+protected override Type EqualityContract { get; }
+float Value { get; }
+float Minimum { get; }
+float Maximum { get; }
+Action<float> OnChanged { get; }
+```
+
+## `Spacer`
+
+`DotNative` · Class
+
+Extends or implements `ContainerNode`, `IEquatable<Spacer>`
+
+```csharp
+Spacer(float flex = 1)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(Spacer? left, Spacer? right)
+static bool operator ==(Spacer? left, Spacer? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(ContainerNode? other)
+bool Equals(Spacer? other)
+protected override Type EqualityContract { get; }
+```
+
+## `State<T>`
+
+`DotNative` · Class
+
+Extends or implements `ReactiveSource`
+
+```csharp
+State(T value)
+T Value { get; set; }
+```
+
+## `StringCatalog`
+
+`DotNative` · Class
+
+```csharp
+static StringCatalog.Builder CreateBuilder(string defaultLanguage = "en")
+static StringCatalog FromEmbeddedResources(Assembly assembly, string defaultLanguage = "en", string prefix = "DotNative.Strings.")
+bool TryGet(string language, string key, out LocalizedString value)
+string Match(IEnumerable<string> preferred)
+static StringCatalog Empty { get; }
+string DefaultLanguage { get; }
+IReadOnlyCollection<string> Languages { get; }
+```
+
+## `StringCatalog.Builder`
+
+`DotNative` · Class
+
+```csharp
+StringCatalog.Builder Add(string language, string key, string value)
+StringCatalog.Builder Add(string language, string key, LocalizedString value)
+StringCatalog.Builder Add(string language, IEnumerable<KeyValuePair<string, string>> strings)
+StringCatalog.Builder AddJson(string language, ReadOnlySpan<byte> utf8)
+StringCatalog.Builder AddJson(string language, string json)
+StringCatalog Build()
+```
+
+## `Style`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<Style>`
+
+```csharp
+Style()
+Style(float Padding = 0, Color Background = default(Color), float CornerRadius = 0, Color Foreground = default(Color), float FontSize = 17)
+override string ToString()
+static bool operator !=(Style left, Style right)
+static bool operator ==(Style left, Style right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(Style other)
+void Deconstruct(out float Padding, out Color Background, out float CornerRadius, out Color Foreground, out float FontSize)
+float Padding { get; init; }
+Color Background { get; init; }
+float CornerRadius { get; init; }
+Color Foreground { get; init; }
+float FontSize { get; init; }
+```
+
+## `StyleTransition`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<StyleTransition>`
+
+```csharp
+StyleTransition(TimeSpan duration, TransitionProperties properties = All, TransitionEasing easing = EaseInOut)
+override string ToString()
+static bool operator !=(StyleTransition? left, StyleTransition? right)
+static bool operator ==(StyleTransition? left, StyleTransition? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(StyleTransition? other)
+TimeSpan Duration { get; }
+TransitionProperties Properties { get; }
+TransitionEasing Easing { get; }
+```
+
+## `Styling`
+
+`DotNative` · Class
+
+```csharp
+static T WithKey<T>(this T node, string key)
+static T Padding<T>(this T node, float value)
+static T Padding<T>(this T node, float horizontal, float vertical)
+static T Padding<T>(this T node, float left, float top, float right, float bottom)
+static T Padding<T>(this T node, EdgeInsets value)
+static T BackgroundColor<T>(this T node, Color value)
+static T CornerRadius<T>(this T node, float value)
+static T ForegroundColor<T>(this T node, Color value)
+static T FontSize<T>(this T node, float value)
+static T TextColor<T>(this T node, Color value)
+static T TintColor<T>(this T node, Color value)
+```
+
+## `SwipeAction`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<SwipeAction>`
+
+```csharp
+SwipeAction(string title, Action onInvoked)
+static SwipeAction Delete(Action onInvoked, string title = "Delete")
+override string ToString()
+static bool operator !=(SwipeAction? left, SwipeAction? right)
+static bool operator ==(SwipeAction? left, SwipeAction? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(SwipeAction? other)
+string Title { get; }
+Action OnInvoked { get; }
+Color Background { get; init; }
+Color Foreground { get; init; }
+bool IsDestructive { get; init; }
+```
+
+## `SwipeDirection`
+
+`DotNative` · Enum
+
+```csharp
+None = 0
+Right = 1
+Left = 2
+Up = 4
+Down = 8
+Horizontal = Right | Left
+Vertical = Up | Down
+All = Horizontal | Vertical
+```
+
+## `SwipeGesture`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<SwipeGesture>`
+
+```csharp
+SwipeGesture()
+SwipeGesture(SwipeDirection Direction, Vector2 Location)
+override string ToString()
+static bool operator !=(SwipeGesture left, SwipeGesture right)
+static bool operator ==(SwipeGesture left, SwipeGesture right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(SwipeGesture other)
+void Deconstruct(out SwipeDirection Direction, out Vector2 Location)
+SwipeDirection Direction { get; init; }
+Vector2 Location { get; init; }
+```
+
+## `Switch`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `IStateStyled`, `IInteractive`, `IVisualBox`, `ILayoutable`, `IEquatable<Switch>`
+
+```csharp
+Switch(bool value, Action<bool> onChanged)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(Switch? left, Switch? right)
+static bool operator ==(Switch? left, Switch? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(Switch? other)
+protected override Type EqualityContract { get; }
+bool Value { get; }
+Action<bool> OnChanged { get; }
+```
+
+## `SystemLocale`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<SystemLocale>`
+
+```csharp
+SystemLocale(string Locale, IReadOnlyList<string> PreferredLanguages, FlowDirection Direction)
+static SystemLocale FromCurrentCulture()
+bool Equals(SystemLocale? other)
+override int GetHashCode()
+override string ToString()
+static bool operator !=(SystemLocale? left, SystemLocale? right)
+static bool operator ==(SystemLocale? left, SystemLocale? right)
+override bool Equals(object? obj)
+void Deconstruct(out string Locale, out IReadOnlyList<string> PreferredLanguages, out FlowDirection Direction)
+string Locale { get; init; }
+IReadOnlyList<string> PreferredLanguages { get; init; }
+FlowDirection Direction { get; init; }
+```

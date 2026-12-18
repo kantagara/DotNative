@@ -1,0 +1,86 @@
+# DotNative website
+
+Serve the static files from the repository root with
+`python3 web/serve.py`.
+Open http://127.0.0.1:4187. The interactive counter is a JavaScript preview
+of the adjacent C# component. The Rust excerpt comes from
+`native/core/src/engine/build.rs`.
+
+The two timer views share a browser clock. The theme follows the OS until a visitor toggles it.
+
+The template version and release link follow the release commit through
+`scripts/check-versions.py --set`. Deploy again after a release.
+
+## Azure Static Web Apps
+
+Use an isolated Free app. From an authenticated Azure CLI session, check
+`az account show` and install the Static Web Apps CLI with
+`npm install -g @azure/static-web-apps-cli@2.1.0`. Provision once in your chosen subscription.
+
+```sh
+export DOTNATIVE_TENANT_ID='<personal tenant UUID>'
+export DOTNATIVE_SUBSCRIPTION_ID='<personal subscription UUID>'
+export AZURE_RESOURCE_GROUP=rg-dotnative-web
+export AZURE_APP_NAME=dotnative-web
+(source web/azure-target.sh &&
+az group create --subscription "$DOTNATIVE_SUBSCRIPTION_ID" -n "$AZURE_RESOURCE_GROUP" -l westeurope &&
+az staticwebapp create --subscription "$DOTNATIVE_SUBSCRIPTION_ID" -n "$AZURE_APP_NAME" -g "$AZURE_RESOURCE_GROUP" -l westeurope --sku Free)
+```
+
+To publish an update, run `web/deploy.sh` with the same variables.
+To pin both scripts to one subscription locally, put the two DOTNATIVE IDs
+in the ignored `web/.env.azure` file as plain KEY=UUID lines without quotes
+or export. Conflicting environment IDs stop the scripts before any Azure call.
+The script uploads `public/` and the managed function under `api/`. The script retrieves the deployment
+token for that process. Keep shell tracing disabled and never commit a token.
+
+## Assets
+
+[Inter](public/inter-license.txt) is bundled under the SIL Open Font License.
+Android, Apple, GitHub, iOS and Linux marks come from [Simple Icons](https://simpleicons.org/).
+Product marks belong to their respective owners.
+
+## Documentation
+
+Mintlify publishes `mintlify/docs.json` and the MDX pages on `main` to
+[docs.dotnative.dev](https://docs.dotnative.dev). Edit the guides in `docs/`
+and the seven hand-written pages listed in `manual` in `scripts/build-docs.py`
+at their source. The reference pages come from the compiled DotNative assembly.
+
+From the repository root, run the following with the .NET SDK and Mintlify CLI installed.
+
+```sh
+python3 scripts/build-docs.py
+python3 scripts/check-versions.py
+cd mintlify
+mint validate
+mint broken-links
+```
+
+Review the generated diff before committing it with the source changes.
+
+## Website analytics
+
+Only dotnative.dev and www.dotnative.dev count traffic. Each document load
+makes one empty POST to /api/view without credentials or a referrer. The
+function returns 204. It stores no data. In Azure Monitor, select dotnative-web
+and chart FunctionHits (Sum). Run web/views.sh for the last 24 hours.
+This is an approximate count of JS-enabled loads, including reloads and bots,
+not unique users. It assumes this is the only API endpoint.
+
+For a rough daily estimate, take GA4 Total users and Views for the same
+completed day, limited to the landing page. With Python 3.9+ run, for example,
+`web/views.sh --day 2026-12-15 --ga4 80 100`. These are illustrative numbers.
+The report multiplies Azure loads by the consenting sample's users per view.
+It never identifies visitors who decline. It assumes similar reload rates
+in both groups. Skip days with missing data, deployments, substantial bot
+traffic or too few consenting visitors. The estimate is not a unique count.
+
+The landing page loads Google Analytics 4 after opt-in. The footer lets visitors
+change their choice. A missing or invalid ga4 meta tag disables the integration.
+The GA4 Measurement ID is public. Never put an API secret in web/public.
+
+In GA4 Realtime look for page_view, visit_github, visit_docs, view_install
+and copy_install. The last event means a successful clipboard write. It does
+not prove installation. Register platform_name and renderer as event-scoped
+custom dimensions to break copies down by target platform and renderer.

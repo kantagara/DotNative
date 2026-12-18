@@ -1,0 +1,6 @@
+{
+  "id": "DotNative.ContractSample",
+  "kind": "native",
+  "entry": "ContractSamplePlugin",
+  "kotlinPackage": "com.dotnative.contractsample"
+}

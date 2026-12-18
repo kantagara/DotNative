@@ -1,0 +1,35 @@
+<!-- Analyzer: never AOT/RID-specific, even when an app restore passes -p:PublishAot=true globally. -->
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="PublishAot;RuntimeIdentifier;SelfContained">
+  <PropertyGroup>
+    <PublishAot>false</PublishAot>
+    <RuntimeIdentifier></RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>DotNative.Contracts</RootNamespace>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);RS2008</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" PrivateAssets="all" />
+  </ItemGroup>
+  <!-- Source stubs the CLI compiles when the plugin project cannot see the DotNative runtime. -->
+  <ItemGroup>
+    <Compile Remove="Stubs/**" />
+    <EmbeddedResource
+      Include="Stubs/Section7Declarations.stub"
+      LogicalName="Section7Declarations.cs"
+    />
+    <EmbeddedResource
+      Include="../DotNative/Plugins/Contracts/ContractAttributes.cs"
+      LogicalName="ContractAttributes.cs"
+      Link="Stubs/ContractAttributes.cs"
+    />
+  </ItemGroup>
+</Project>

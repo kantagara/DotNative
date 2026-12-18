@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>DotNative.Runtime.$(NativeTarget)</PackageId>
+    <Description>Prebuilt DotNative CLI renderers for $(NativeTarget).</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <IsPackable Condition="'$(NativeTarget)' == ''">false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../artifacts/renderers/$(NativeTarget)/*" Pack="true" PackagePath="native/" />
+    <None Include="../../LICENSE;../../THIRD_PARTY_NOTICES" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

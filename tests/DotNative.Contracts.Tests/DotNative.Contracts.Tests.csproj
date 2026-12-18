@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DotNative/DotNative.csproj" />
+    <ProjectReference Include="../../src/DotNative.Contracts.Generator/DotNative.Contracts.Generator.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Kotlin/KotlinTortureContract.txt" LogicalName="KotlinTorture.cs" />
+    <EmbeddedResource Include="Kotlin/KotlinTortureCheck.kt" LogicalName="KotlinTortureCheck.kt" />
+    <EmbeddedResource
+      Include="../contracts/ReferenceContract.cs"
+      LogicalName="ReferenceContract.cs"
+    />
+  </ItemGroup>
+</Project>

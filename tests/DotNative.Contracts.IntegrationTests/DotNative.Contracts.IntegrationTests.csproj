@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    End-to-end tests of the typed channel contracts on the C# side: the real Roslyn generator (wired
+    in through eng/DotNative.Contracts.targets, exactly like a plugin project) generates the
+    client of tests/contracts/ReferenceContract.cs, which runs against a loopback fake native side
+    over both an in-process-style and a remote-style transport.
+
+    dotnative/contracts.lock is produced by the CLI. After changing a contract (ReferenceContract.cs,
+    ExtraContracts.cs, or anything that alters generated hashes) regenerate it with one command from
+    the repository root: bash tests/DotNative.Contracts.IntegrationTests/regenerate-lock.sh
+    (it runs 'plugin generate' of tools/DotNative.Cli on this directory).
+
+    The CLI reads this project's *.cs files and the linked ReferenceContract.cs; when native
+    emitters write files for platform directories that exist here, they appear in the same lock.
+    The build check (DNCH100) compares contract hashes only, never file lines.
+
+    IsAotCompatible turns on the trim, AOT and single-file analyzers, and warnings are errors, so
+    any IL2xxx/IL3xxx warning in generated code or ContractValue fails the build.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DotNative/DotNative.csproj" />
+    <Compile Include="../contracts/ReferenceContract.cs" Link="Contracts/ReferenceContract.cs" />
+  </ItemGroup>
+  <Import Project="../../eng/DotNative.Contracts.targets" />
+</Project>

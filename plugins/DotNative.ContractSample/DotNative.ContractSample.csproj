@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Proof plugin for typed channel contracts (docs/plugin-channels.md). The contract is the
+    shared reference contract, linked from tests/contracts so the generator snapshots, the native
+    goldens and this plugin cannot drift. After changing it run:
+      dotnative plugin generate (project plugins/DotNative.ContractSample)
+    Not published: it exists to run the contract runtime against the real Rust core and devices.
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <DotNativePluginKind>Native</DotNativePluginKind>
+    <DotNativePluginEntry>ContractSamplePlugin</DotNativePluginEntry>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DotNative/DotNative.csproj" />
+    <Compile
+      Include="../../tests/contracts/ReferenceContract.cs"
+      Link="Contracts/ReferenceContract.cs"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Platform/**/*;buildTransitive/**/*" Pack="true" PackagePath="%(Identity)" />
+    <None Update="dotnative/plugin.json" Pack="true" PackagePath="dotnative/plugin.json" />
+  </ItemGroup>
+  <Import Project="../../eng/DotNative.Contracts.targets" />
+</Project>

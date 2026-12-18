@@ -1,0 +1,356 @@
+name: Release
+
+# Manual release (Actions -> Release -> Run workflow). The workflow computes the
+# next SemVer version from the existing v* tags (scripts/next-version.py), builds
+# and attests every package with that version, smoke-tests the packed template
+# on iOS and Android, then, after approval in the "nuget" environment,
+# publishes to nuget.org with Trusted Publishing (OIDC, no API key), commits the
+# version bump to the default branch, tags v<version> and creates a GitHub
+# Release with the packages, SBOMs and checksums.
+#
+# One-time setup: a nuget.org trusted publishing policy for this repository,
+# workflow file "release.yml", environment "nuget"; the repository variable
+# NUGET_USER (the nuget.org account that owns the policy).
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "prerelease = next number of the current line; patch/minor/major raise the base; release drops the label"
+        type: choice
+        options: [prerelease, patch, minor, major, release]
+        default: prerelease
+      pre:
+        description: "Prerelease label (none for a stable version)"
+        type: choice
+        options: [beta, rc, alpha, none]
+        default: beta
+      publish:
+        description: "Publish to nuget.org, tag and create the GitHub Release (off = dry run)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # all v* tags
+      - name: Compute the next version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+          PRE: ${{ inputs.pre }}
+        run: |
+          python3 scripts/check-versions.py
+          version="$(python3 scripts/next-version.py --bump "$BUMP" --pre "$PRE")"
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "Tag v$version already exists." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "### Releasing v$version" >> "$GITHUB_STEP_SUMMARY"
+
+  native-apple:
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          dotnet: "false"
+      - name: Build Rust core for iOS, iOS Simulator and macOS
+        run: |
+          for target in aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin; do
+            cargo build --locked --release --manifest-path native/core/Cargo.toml --target "$target"
+            bash scripts/build-renderers.sh "$target"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: renderers-apple
+          path: artifacts/renderers/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-apple
+          path: native/core/target/*/release/libcore.a
+          if-no-files-found: error
+          retention-days: 7
+
+  native-android:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NDK_VERSION: 29.0.14206865
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          dotnet: "false"
+      - name: Install Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Build Rust core for Android
+        run: |
+          source eng/android-ndk.sh
+          dotnative_android_ndk
+          cargo build --locked --release --manifest-path native/core/Cargo.toml --target aarch64-linux-android
+          bash scripts/build-renderers.sh aarch64-linux-android
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: renderers-android
+          path: artifacts/renderers/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-android
+          path: native/core/target/*/release/libcore.a
+          if-no-files-found: error
+          retention-days: 7
+
+  desktop-renderers:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc }
+          - { os: windows-2025, target: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          dotnet: "false"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev
+      - shell: bash
+        run: |
+          rustup target add "${{ matrix.target }}"
+          bash scripts/build-renderers.sh "${{ matrix.target }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: renderers-${{ matrix.target }}
+          path: artifacts/renderers/
+          if-no-files-found: error
+          retention-days: 7
+
+  pack:
+    needs: [version, native-apple, native-android, desktop-renderers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # Sigstore signing for build provenance
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # SourceLink and repository commit metadata
+      - uses: ./.github/actions/setup-toolchains
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*
+          path: native/core/target
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: renderers-*
+          path: artifacts/renderers
+          merge-multiple: true
+      - name: Apply release version
+        run: python3 scripts/check-versions.py --set "${{ needs.version.outputs.version }}"
+      - name: Pack (deterministic, SourceLink, embedded PDBs) and verify layout
+        # GITHUB_ACTIONS=true turns on ContinuousIntegrationBuild in Directory.Build.props.
+        run: |
+          python3 scripts/pack-renderers.py artifacts/packages
+          bash scripts/pack.sh artifacts/packages
+      - name: Generate CycloneDX SBOMs
+        run: bash scripts/sbom.sh artifacts/sbom
+      - name: Checksums
+        run: |
+          cd artifacts
+          sha256sum packages/*.nupkg sbom/*.json > SHA256SUMS
+          cat SHA256SUMS
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            artifacts/packages/*.nupkg
+            artifacts/sbom/*.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-packages
+          path: |
+            artifacts/packages/*.nupkg
+            artifacts/sbom/*.json
+            artifacts/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
+  # Release gate: the packed template must build on all listed targets from the
+  # local feed alone, outside the repository.
+  template-smoke:
+    needs: [version, pack]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-24.04
+          - platform: mac
+            os: macos-15
+          - platform: ios
+            os: macos-15
+          - platform: android
+            os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      NDK_VERSION: 29.0.14206865
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          rust: "false"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: "17"
+          # Maven Central rate-limits shared runner IPs (HTTP 429); cached
+          # Gradle dependencies avoid most downloads.
+          cache: gradle
+          cache-dependency-path: |
+            templates/DotNative.App/Platform/Android/**/*.gradle*
+            Samples/Counter/Platform/Android/**/*.gradle*
+            **/gradle-wrapper.properties
+      - name: Install Android NDK
+        if: matrix.platform == 'android'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-packages
+          path: release
+      - name: Apply release version
+        run: python3 scripts/check-versions.py --set "${{ needs.version.outputs.version }}"
+      - name: Build a new template app from the packed feed
+        run: bash scripts/ci/template-smoke.sh release/packages ${{ matrix.platform }}
+
+  publish:
+    needs: [version, pack, template-smoke]
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Required reviewers on this environment gate the release; the nuget.org
+    # trusted publishing policy is bound to it.
+    environment: nuget
+    permissions:
+      contents: write # version bump commit, tag and GitHub Release
+      attestations: read
+      id-token: write # NuGet Trusted Publishing exchanges the OIDC token for a short-lived key
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-packages
+          path: release
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Verify provenance of every package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          for package in release/packages/*.nupkg; do
+            gh attestation verify "$package" --repo "$REPOSITORY"
+          done
+          (cd release && sha256sum --check SHA256SUMS)
+      - name: Exchange OIDC token for a short-lived NuGet API key
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "release/packages/*.nupkg" \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --skip-duplicate
+      # After nuget.org accepted the packages: a rerun of this job reuses the
+      # same version (--skip-duplicate) and only finishes the git side.
+      - name: Commit version bump and tag
+        env:
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            echo "v$VERSION is already tagged."
+            exit 0
+          fi
+          python3 scripts/check-versions.py --set "$VERSION"
+          git commit -am "Release v$VERSION"
+          git tag -a "v$VERSION" -m "DotNative $VERSION"
+          git push origin "v$VERSION"
+          # The bump is a few version strings; replay it if the branch moved.
+          for attempt in 1 2 3; do
+            git push origin "HEAD:$BRANCH" && exit 0
+            git fetch origin "$BRANCH"
+            git rebase "origin/$BRANCH" || { git rebase --abort; break; }
+          done
+          echo "::warning::Tagged v$VERSION but could not push the bump to $BRANCH; run python3 scripts/check-versions.py --set $VERSION there."
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "Release v$VERSION already exists."
+            exit 0
+          fi
+          prerelease=()
+          [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
+          gh release create "v$VERSION" "${prerelease[@]}" --verify-tag --generate-notes \
+            --title "DotNative $VERSION" \
+            release/packages/*.nupkg release/sbom/*.json release/SHA256SUMS

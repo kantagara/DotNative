@@ -1,0 +1,356 @@
+name: CI
+
+# Cheap Linux checks run on every PR and push to main. macOS, Windows and
+# mobile jobs run only when paths they cover change (or on manual dispatch),
+# to keep hosted-runner minutes proportional to the change.
+#
+# Job bodies live in scripts/ci/jobs/*.sh; scripts/ci-local.sh runs the same
+# jobs (and reads these path filters) on a developer machine. Set the repository
+# variable DOTNATIVE_SELF_HOSTED=true to run on a self-hosted runner labelled
+# `dotnative` instead of hosted runners (docs/local-ci.md).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  changes:
+    # A self-hosted runner executes code from the PR on your machine: never
+    # take pull requests from forks there.
+    if: >-
+      vars.DOTNATIVE_SELF_HOSTED != 'true' || github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      core: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.core == 'true' }}
+      rust: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.rust == 'true' }}
+      apple: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.apple == 'true' }}
+      android: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.android == 'true' }}
+      desktop: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.desktop == 'true' }}
+      desktop_publish: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.desktop_publish == 'true' }}
+      fni: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.fni == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            build: &build
+              - global.json
+              - rust-toolchain.toml
+              - Directory.Build.props
+              - .config/**
+              - .github/workflows/ci.yml
+              - .github/actions/**
+            core:
+              - *build
+              - src/**
+              - tests/**
+              - tools/**
+              - templates/**
+              - packaging/**
+              - plugins/**
+              - native/core/**
+              - eng/**
+              - scripts/**
+              - Samples/Counter/**
+              - Samples/WidgetSamples/**
+            rust:
+              - *build
+              - deny.toml
+              - native/*/Cargo.toml
+              - native/*/Cargo.lock
+            apple:
+              - *build
+              - native/**
+              - eng/**
+              - packaging/**
+              - plugins/**
+              - src/DotNative/**
+              - templates/**
+              - tools/DotNative.Cli/**
+              - tools/DotNative.NativeBuild/**
+              - tests/native/**
+              - tests/AppleDependencies.Tests/**
+              - Samples/Counter/**
+              - scripts/ci/**
+            android:
+              - *build
+              - native/core/**
+              - eng/**
+              - packaging/DotNative.App/**
+              - packaging/DotNative.Native.Android/**
+              - src/DotNative/**
+              - plugins/DotNative.DeviceInfo/**
+              - templates/**
+              - Samples/Counter/**
+              - scripts/ci/**
+            desktop:
+              - *build
+              - native/core/**
+              - native/winui/**
+              - tools/DotNative.DevHost/**
+              - tests/native/**
+            # `dotnative publish windows|linux` end to end. Separate from
+            # `desktop` so the CLI, packaging and sample paths do not also
+            # trigger the older WinUI/GTK jobs.
+            desktop_publish:
+              - *build
+              - eng/**
+              - tools/DotNative.Cli/**
+              - packaging/DotNative.App/**
+              - src/DotNative/**
+              - Samples/Counter/**
+              - Samples/WidgetSamples/**
+              - plugins/DotNative.FilePicker/**
+              - plugins/DotNative.BindingsProbe/**
+              - scripts/ci/jobs/desktop-publish.sh
+              - tests/native/**
+              - native/core/**
+              - native/winui/**
+            fni:
+              - *build
+              - src/DotNative/**
+              - plugins/**
+              - Samples/FaliNamIgrac/**
+              - tests/FniFeatures.Tests/**
+              - tests/FaliNamIgrac.Tests/**
+              - tools/fni/**
+              - tools/DotNative.Cli/**
+
+  core:
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+      - run: bash scripts/ci/jobs/core.sh
+
+  fni-features:
+    needs: changes
+    if: needs.changes.outputs.fni == 'true'
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          rust: "false"
+      - run: bash scripts/ci/jobs/fni.sh
+        env:
+          FNI_TEST_LOGS: ${{ runner.temp }}/fni-evidence
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fni-evidence
+          path: ${{ runner.temp }}/fni-evidence
+
+  cargo-deny:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          dotnet: "false"
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-deny@0.22.3
+      - run: bash scripts/ci/jobs/deny.sh
+
+  apple-desktop:
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'macos-15' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+      - run: bash scripts/ci/jobs/apple.sh
+
+  ios-build:
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'macos-15' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+      - run: bash scripts/ci/jobs/ios.sh
+
+  android-build:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      NDK_VERSION: 29.0.14206865
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          # Maven Central rate-limits shared runner IPs (HTTP 429); cached
+          # Gradle dependencies avoid most downloads.
+          cache: gradle
+          cache-dependency-path: |
+            templates/DotNative.App/Platform/Android/**/*.gradle*
+            Samples/Counter/Platform/Android/**/*.gradle*
+            **/gradle-wrapper.properties
+      # Hosted runners need the NDK installed; a self-hosted Mac uses its own
+      # Android SDK, which eng/android-ndk.sh discovers.
+      - name: Install Android NDK
+        if: vars.DOTNATIVE_SELF_HOSTED != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - run: bash scripts/ci/jobs/android.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: counter-android-debug-apk
+          path: Samples/Counter/Platform/Android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+
+  # Windows and GTK need their own OS. With a self-hosted Mac they run only on
+  # manual dispatch (hosted minutes), or not at all when no such runner exists.
+  windows-core:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true' && (vars.DOTNATIVE_SELF_HOSTED != 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          dotnet: "false"
+      - run: bash scripts/ci/jobs/windows.sh
+
+  linux-input:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true' && (vars.DOTNATIVE_SELF_HOSTED != 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+      - name: Install GTK and system-input test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev xvfb xauth dbus-x11 at-spi2-core python3-pyatspi python3-pil xdotool imagemagick
+      - run: bash scripts/ci/jobs/linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gtk-input-evidence
+          path: ${{ runner.temp }}/gtk-input
+          if-no-files-found: ignore
+
+  # Published desktop applications: `dotnative publish windows|linux` builds
+  # in-process NativeAOT apps (Rust core next to the executable) that are then
+  # driven through the accessibility tree. x64 is required; arm64 runners are
+  # best effort until their images are proven stable.
+  desktop-publish:
+    name: Desktop publish (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.desktop_publish == 'true' && (vars.DOTNATIVE_SELF_HOSTED != 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, runner: ubuntu-24.04, os: linux, arch: x64, experimental: false }
+          - { name: windows-x64, runner: windows-latest, os: windows, arch: x64, experimental: false }
+          - { name: linux-arm64, runner: ubuntu-24.04-arm, os: linux, arch: arm64, experimental: true }
+          - { name: windows-arm64, runner: windows-11-arm, os: windows, arch: arm64, experimental: true }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+      - name: Install GTK, NativeAOT and accessibility test dependencies
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev clang zlib1g-dev libx11-6 xvfb xauth dbus-x11 at-spi2-core python3-pyatspi python3-gi gir1.2-atspi-2.0 xdotool imagemagick
+      # cl.exe and lib.exe for NativeAOT linking and the /MT C++ plugin fixture.
+      - name: Configure MSVC
+        if: matrix.os == 'windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: ${{ matrix.arch }}
+      - run: bash scripts/ci/jobs/desktop-publish.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-publish-evidence-${{ matrix.name }}
+          path: ${{ runner.temp }}/desktop-publish/evidence
+          if-no-files-found: ignore
+
+  # Single required status for branch protection: succeeds when every job that
+  # the path filter selected succeeded (skipped jobs count as success). The
+  # path filter itself must succeed, so a skipped run is never green.
+  ci-passed:
+    needs: [changes, core, fni-features, cargo-deny, apple-desktop, ios-build, android-build, windows-core, linux-input, desktop-publish]
+    if: always()
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      - name: Check job results
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "changes=$CHANGES; $RESULTS"
+          [ "$CHANGES" = success ] || exit 1
+          for result in $RESULTS; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done

@@ -1,0 +1,557 @@
+---
+title: "Core API · D–G"
+---
+
+Declared members of `DotNative.dll`. Inherited members are listed on the base type. Use the search box to find a method or type.
+
+## `DatePicker`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `IStateStyled`, `IInteractive`, `IVisualBox`, `ILayoutable`, `IEquatable<DatePicker>`
+
+```csharp
+static DatePicker ForDate(DateOnly value, Action<DateOnly> onChanged, DateOnly? minimum = null, DateOnly? maximum = null)
+static DatePicker ForTime(TimeOnly value, Action<TimeOnly> onChanged, TimeOnly? minimum = null, TimeOnly? maximum = null)
+static DatePicker ForDateTime(DateTimeOffset value, Action<DateTimeOffset> onChanged, DateTimeOffset? minimum = null, DateTimeOffset? maximum = null)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(DatePicker? left, DatePicker? right)
+static bool operator ==(DatePicker? left, DatePicker? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(DatePicker? other)
+protected override Type EqualityContract { get; }
+DatePickerMode Mode { get; }
+DatePickerStyle Presentation { get; init; }
+DateOnly? DateValue { get; }
+TimeOnly? TimeValue { get; }
+DateTimeOffset? DateTimeValue { get; }
+```
+
+## `DatePickerMode`
+
+`DotNative` · Enum
+
+```csharp
+Date = 0
+Time = 1
+DateTime = 2
+```
+
+## `DatePickerStyle`
+
+`DotNative` · Enum
+
+```csharp
+Automatic = 0
+Inline = 1
+Wheels = 2
+```
+
+## `DesktopNavigationPresentation`
+
+`DotNative` · Enum
+
+```csharp
+Automatic = 0
+Composed = 1
+```
+
+## `DialogButton`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<DialogButton>`
+
+```csharp
+DialogButton(string Label, DialogButtonRole Role = Default)
+override string ToString()
+static bool operator !=(DialogButton? left, DialogButton? right)
+static bool operator ==(DialogButton? left, DialogButton? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(DialogButton? other)
+void Deconstruct(out string Label, out DialogButtonRole Role)
+string Label { get; init; }
+DialogButtonRole Role { get; init; }
+```
+
+## `DialogButtonRole`
+
+`DotNative` · Enum
+
+```csharp
+Default = 0
+Cancel = 1
+Destructive = 2
+```
+
+## `DialogRequest`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<DialogRequest>`
+
+```csharp
+override string ToString()
+static bool operator !=(DialogRequest? left, DialogRequest? right)
+static bool operator ==(DialogRequest? left, DialogRequest? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(DialogRequest? other)
+DialogRequest()
+DialogStyle Style { get; init; }
+string Title { get; init; }
+string Message { get; init; }
+IReadOnlyList<DialogButton> Buttons { get; init; }
+bool HasTextInput { get; init; }
+bool SecureTextInput { get; init; }
+string Placeholder { get; init; }
+string InitialText { get; init; }
+string? AnchorKey { get; init; }
+```
+
+## `DialogResult`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<DialogResult>`
+
+```csharp
+DialogResult(int ButtonIndex, DialogButton? Button, string? Text)
+override string ToString()
+static bool operator !=(DialogResult? left, DialogResult? right)
+static bool operator ==(DialogResult? left, DialogResult? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(DialogResult? other)
+void Deconstruct(out int ButtonIndex, out DialogButton? Button, out string? Text)
+int ButtonIndex { get; init; }
+DialogButton? Button { get; init; }
+string? Text { get; init; }
+bool IsCancelled { get; }
+```
+
+## `DialogStyle`
+
+`DotNative` · Enum
+
+```csharp
+Alert = 0
+ActionSheet = 1
+```
+
+## `Dialogs`
+
+`DotNative` · Class
+
+```csharp
+static Task<DialogResult> Show(DialogRequest request, CancellationToken cancellation = default(CancellationToken))
+static Task Alert(string title, string? message = null, string ok = "OK", CancellationToken cancellation = default(CancellationToken))
+static Task<bool> Confirm(string title, string? message = null, string accept = "OK", string cancel = "Cancel", bool destructive = false, CancellationToken cancellation = default(CancellationToken))
+static Task<string?> Prompt(string title, string? message = null, string initialText = "", string placeholder = "", bool secure = false, string accept = "OK", string cancel = "Cancel", CancellationToken cancellation = default(CancellationToken))
+static Task<DialogButton?> ActionSheet(string? title, string? message, IReadOnlyList<DialogButton> buttons, string? anchorKey = null, CancellationToken cancellation = default(CancellationToken))
+static TimeSpan PresentationTimeout { get; set; }
+```
+
+## `DispatcherSynchronizationContext`
+
+`DotNative.Hosting` · Class
+
+Extends or implements `SynchronizationContext`
+
+```csharp
+DispatcherSynchronizationContext(IUiDispatcher dispatcher)
+override void Post(SendOrPostCallback callback, object? state)
+override SynchronizationContext CreateCopy()
+override void Send(SendOrPostCallback callback, object? state)
+void Run(Action action)
+```
+
+## `DockItem`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<DockItem>`
+
+```csharp
+DockItem(string Title, Action OnClick, string? Icon = null)
+override string ToString()
+static bool operator !=(DockItem? left, DockItem? right)
+static bool operator ==(DockItem? left, DockItem? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(DockItem? other)
+void Deconstruct(out string Title, out Action OnClick, out string? Icon)
+string Title { get; init; }
+Action OnClick { get; init; }
+string? Icon { get; init; }
+string? MacOSSymbol { get; init; }
+string? WindowsGlyph { get; init; }
+```
+
+## `DotNativeApplication`
+
+`DotNative` · Class
+
+Extends or implements `IDisposable`, `IAsyncDisposable`
+
+```csharp
+static DotNativeApplicationBuilder CreateBuilder()
+void Run<T>()
+ValueTask DisposeAsync()
+void Dispose()
+IServiceProvider Services { get; }
+Task Initialization { get; }
+CancellationToken Stopping { get; }
+```
+
+## `DotNativeApplicationBuilder`
+
+`DotNative` · Class
+
+```csharp
+DotNativeApplicationBuilder()
+DotNativeApplication Build()
+IServiceCollection Services { get; }
+```
+
+## `Easings`
+
+`DotNative` · Class
+
+```csharp
+static float Linear(float progress)
+static float EaseInOut(float progress)
+static float EaseOut(float progress)
+static Func<float, float> CubicBezier(float x1, float y1, float x2, float y2)
+static float EaseOutCubic(float progress)
+```
+
+## `EdgeInsets`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<EdgeInsets>`
+
+```csharp
+EdgeInsets()
+EdgeInsets(float Left, float Top, float Right, float Bottom)
+EdgeInsets(float all)
+EdgeInsets(float horizontal, float vertical)
+override string ToString()
+static bool operator !=(EdgeInsets left, EdgeInsets right)
+static bool operator ==(EdgeInsets left, EdgeInsets right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(EdgeInsets other)
+void Deconstruct(out float Left, out float Top, out float Right, out float Bottom)
+float Left { get; init; }
+float Top { get; init; }
+float Right { get; init; }
+float Bottom { get; init; }
+```
+
+## `Element`
+
+`DotNative` · Interface
+
+## `ErrorBoundary`
+
+`DotNative` · Class
+
+Extends or implements `Element`
+
+```csharp
+ErrorBoundary(Element child, Func<Exception, Element> fallback)
+void Reset()
+Element Child { get; }
+Func<Exception, Element> Fallback { get; }
+Action<Exception>? OnError { get; init; }
+```
+
+## `EventChannel`
+
+`DotNative.Plugins` · Class
+
+```csharp
+EventChannel(IPlatformChannels channels, string name)
+EventChannel(IPlatformChannels channels, string name, uint version)
+EventChannel(IPlatformChannels channels, ChannelId id)
+IAsyncEnumerable<object?> ReadAllAsync(object? arguments = null, CancellationToken cancellationToken = default(CancellationToken))
+```
+
+## `FlexWrap`
+
+`DotNative` · Enum
+
+```csharp
+NoWrap = 0
+Wrap = 1
+WrapReverse = 2
+```
+
+## `FlowDirection`
+
+`DotNative` · Enum
+
+```csharp
+Inherit = 0
+LeftToRight = 1
+RightToLeft = 2
+```
+
+## `FocusNode`
+
+`DotNative` · Class
+
+Extends or implements `ReactiveSource`
+
+```csharp
+void RequestFocus()
+void Unfocus()
+FocusNode()
+```
+
+## `FontAxis`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<FontAxis>`
+
+```csharp
+FontAxis()
+FontAxis(string Tag, float Value)
+override string ToString()
+static bool operator !=(FontAxis left, FontAxis right)
+static bool operator ==(FontAxis left, FontAxis right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(FontAxis other)
+void Deconstruct(out string Tag, out float Value)
+string Tag { get; init; }
+float Value { get; init; }
+```
+
+## `FontSource`
+
+`DotNative` · Class
+
+```csharp
+static FontSource FromResource(Assembly assembly, string family, string resourceName)
+byte[] ToArray()
+static FontSource FromBytes(string family, ReadOnlySpan<byte> encoded)
+static FontSource FromCollectionBytes(string family, ReadOnlySpan<byte> encoded, int faceIndex)
+static Task<FontSource> FromCollectionFileAsync(string family, string path, int faceIndex, CancellationToken cancellation = default(CancellationToken))
+static Task<FontSource> FromCollectionStreamAsync(string family, Stream stream, int faceIndex, CancellationToken cancellation = default(CancellationToken))
+static Task<FontSource> FromFileAsync(string family, string path, CancellationToken cancellation = default(CancellationToken))
+static Task<FontSource> FromStreamAsync(string family, Stream stream, CancellationToken cancellation = default(CancellationToken))
+string Family { get; }
+```
+
+## `FontVariationSettings`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<FontVariationSettings>`
+
+```csharp
+FontVariationSettings(params FontAxis[] axes)
+bool Equals(FontVariationSettings? other)
+override bool Equals(object? other)
+override int GetHashCode()
+IReadOnlyList<FontAxis> Axes { get; }
+```
+
+## `FontWeight`
+
+`DotNative` · Enum
+
+```csharp
+Thin = 100
+ExtraLight = 200
+Light = 300
+Normal = 400
+Medium = 500
+SemiBold = 600
+Bold = 700
+ExtraBold = 800
+Black = 900
+```
+
+## `GestureExtensions`
+
+`DotNative` · Class
+
+```csharp
+static T OnTap<T>(this T node, Action handler, int count = 1)
+static T OnTap<T>(this T node, Action<TapGesture> handler, int count = 1)
+static T OnLongPress<T>(this T node, Action handler, TimeSpan? minimumDuration = null)
+static T OnLongPress<T>(this T node, Action<LongPressGesture> handler, TimeSpan? minimumDuration = null)
+static T OnPan<T>(this T node, Action<PanGesture> handler, PanAxis axis = Free, bool simultaneousWithScroll = false)
+static T OnPinch<T>(this T node, Action<PinchGesture> handler)
+static T OnRotate<T>(this T node, Action<RotationGesture> handler)
+static T OnSwipe<T>(this T node, SwipeDirection directions, Action<SwipeGesture> handler)
+static T OnSwipe<T>(this T node, SwipeDirection directions, Action handler)
+static T ClearGestures<T>(this T node)
+static T SwipeActions<T>(this T node, IReadOnlyList<SwipeAction>? leading = null, IReadOnlyList<SwipeAction>? trailing = null)
+```
+
+## `GestureState`
+
+`DotNative` · Enum
+
+```csharp
+Began = 1
+Changed = 2
+Ended = 3
+Cancelled = 4
+```
+
+## `Gradient`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<Gradient>`
+
+```csharp
+static Gradient Linear(GradientPoint start, GradientPoint end, params GradientStop[] stops)
+static Gradient Radial(GradientPoint center, float radius, params GradientStop[] stops)
+static Gradient Conic(GradientPoint center, params GradientStop[] stops)
+bool Equals(Gradient? other)
+override bool Equals(object? other)
+override int GetHashCode()
+GradientKind Kind { get; }
+GradientPoint Start { get; }
+GradientPoint End { get; }
+IReadOnlyList<GradientStop> Stops { get; }
+```
+
+## `GradientKind`
+
+`DotNative` · Enum
+
+```csharp
+Linear = 0
+Radial = 1
+Conic = 2
+```
+
+## `GradientPoint`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<GradientPoint>`
+
+```csharp
+GradientPoint()
+GradientPoint(float X, float Y)
+override string ToString()
+static bool operator !=(GradientPoint left, GradientPoint right)
+static bool operator ==(GradientPoint left, GradientPoint right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(GradientPoint other)
+void Deconstruct(out float X, out float Y)
+float X { get; init; }
+float Y { get; init; }
+```
+
+## `GradientStop`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<GradientStop>`
+
+```csharp
+GradientStop()
+GradientStop(float Offset, Color Color)
+override string ToString()
+static bool operator !=(GradientStop left, GradientStop right)
+static bool operator ==(GradientStop left, GradientStop right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(GradientStop other)
+void Deconstruct(out float Offset, out Color Color)
+float Offset { get; init; }
+Color Color { get; init; }
+```
+
+## `GradientStyling`
+
+`DotNative` · Class
+
+```csharp
+static T BackgroundGradient<T>(this T node, Gradient? value)
+```
+
+## `Grid`
+
+`DotNative` · Class
+
+Extends or implements `ContainerNode`, `IEquatable<Grid>`
+
+```csharp
+Grid(GridDefinition definition, params Element[] children)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(Grid? left, Grid? right)
+static bool operator ==(Grid? left, Grid? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(ContainerNode? other)
+bool Equals(Grid? other)
+protected override Type EqualityContract { get; }
+```
+
+## `GridDefinition`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<GridDefinition>`
+
+```csharp
+GridDefinition(IEnumerable<GridTrack> columns, IEnumerable<GridTrack>? rows = null)
+bool Equals(GridDefinition? other)
+override bool Equals(object? other)
+override int GetHashCode()
+IReadOnlyList<GridTrack> Columns { get; }
+IReadOnlyList<GridTrack> Rows { get; }
+```
+
+## `GridTrack`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<GridTrack>`
+
+```csharp
+GridTrack()
+GridTrack(GridTrackUnit Unit, float Value = 0)
+static GridTrack Points(float value)
+static GridTrack Percent(float value)
+static GridTrack Fraction(float value = 1)
+override string ToString()
+static bool operator !=(GridTrack left, GridTrack right)
+static bool operator ==(GridTrack left, GridTrack right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(GridTrack other)
+void Deconstruct(out GridTrackUnit Unit, out float Value)
+GridTrackUnit Unit { get; init; }
+float Value { get; init; }
+static GridTrack Auto { get; }
+```
+
+## `GridTrackUnit`
+
+`DotNative` · Enum
+
+```csharp
+Auto = 0
+Points = 1
+Percent = 2
+Fraction = 3
+```

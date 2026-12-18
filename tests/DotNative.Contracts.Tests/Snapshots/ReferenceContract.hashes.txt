@@ -1,0 +1,46 @@
+dotnative.contract-sample v1 45efeb0992b0c1a3
+---
+generator 1
+channel dotnative.contract-sample v1
+method add sync main (a:i32,b:i32)->i32 throws[sample.not_found]
+method reset sync main ()->void throws[sample.not_found]
+method describe sync main (point:Point,shade:Shade="Shade.Dark",precision:i32?="null",prefix:string="\"p\"")->string throws[sample.not_found]
+method echoScalars sync main (value:Scalars)->Scalars throws[sample.not_found]
+method echoNullables sync main (value:Nullables)->Nullables throws[sample.not_found]
+method echoCollections sync main (value:Collections)->Collections throws[sample.not_found]
+method threadName sync main ()->string throws[sample.not_found]
+method failSync sync main (code:string)->i32 throws[sample.not_found,sample.rejected]
+method callbackSum sync main (a:i32,b:i32)->i32 throws[sample.not_found]
+method ping async main ()->void throws[sample.not_found]
+method roundTripScalars async main cancellable (value:Scalars)->Scalars throws[sample.not_found]
+method roundTripCollections async main (value:Collections?)->Collections? throws[sample.not_found]
+method delay async main cancellable (milliseconds:i32)->i32 throws[sample.not_found]
+method wasCancelled async main ()->bool throws[sample.not_found]
+method backgroundThreadName async background ()->string throws[sample.not_found]
+method fail async main (code:string,message:string)->void throws[sample.not_found]
+method callbackRoundTrip async main (text:string)->string throws[sample.not_found]
+method callbackError async main (code:string)->string throws[sample.not_found]
+method callbackThreadKind async main ()->string throws[sample.not_found]
+method count stream main cancellable (total:i32,intervalMilliseconds:i32)->Progress throws[sample.not_found]
+method failingStream stream main cancellable (failAfter:i32)->i32 throws[sample.not_found]
+record Collections class {numbers:list<i32>,names:list<string>,points:list<Point>,optional:list<string?>,counts:map<string,i64>,labels:map<i32,string>,nested:map<string,list<Point>>,tree:Tree?}
+record Nullables class {flag:bool?,i32:i32?,u64:u64?,f64:f64?,money:decimal?,text:string?,blob:bytes?,when:datetime?,elapsed:duration?,id:guid?,link:uri?,shade:Shade?,point:Point?,scalars:Scalars?}
+record Point struct {x:f64,y:f64}
+enum Priority:u8 {Low=0,High=200}
+record Progress class {step:i32,total:i32,msg:string="\"\""}
+record Scalars class {flag:bool,i8:i8,i16:i16,i32:i32,i64:i64,u8:u8,u16:u16,u32:u32,u64:u64,f32:f32,f64:f64,money:decimal,text:string,blob:bytes,memory:bytes,when:datetime,elapsed:duration,id:guid,link:uri,shade:Shade,priority:Priority}
+enum Shade:i32 {Light=0,Dark=1}
+record Tree class {name:string,children:list<Tree>}
+error sample.not_found SampleNotFoundException
+error sample.rejected SampleRejectedException
+
+dotnative.contract-sample.host v1 6901a07a9c0951ac
+---
+generator 1
+callback dotnative.contract-sample.host v1
+method add sync main (a:i32,b:i32)->i32 throws[]
+method threadKind sync background ()->string throws[]
+method decorate async main cancellable (text:string)->string throws[]
+method fail async main (code:string)->void throws[]
+method midpoint async main (a:Point,b:Point)->Point throws[]
+record Point struct {x:f64,y:f64}

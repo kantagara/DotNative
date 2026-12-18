@@ -1,0 +1,40 @@
+---
+title: Components and state
+description: Decide which state belongs to a component, a screen or a shared service.
+---
+## Start with the owner
+
+A field on a component survives repeated calls to `Build()`. A variable constructed inside that method starts over on each build. Keep the editable value in a field and derive any display text from it.
+
+```csharp
+using DotNative;
+
+public sealed class SearchBox : Component
+{
+    private readonly State<string> query = new("");
+
+    public override Element Build() =>
+        new VStack(
+            new TextField(query.Value, value => query.Value = value),
+            new Text($"Searching for {query.Value.Trim()}"),
+            new Button("Clear", () => query.Value = "")
+        ).Spacing(12).Padding(16);
+}
+```
+
+Try typing a word, then pressing **Clear**. Both controls read the same value. There is no second copy to synchronize.
+
+## Choose a lifetime
+
+| What must survive? | Where to put it |
+|---|---|
+| Rebuilding the component | A field on the component |
+| Navigating to another detail page and back | State owned by the retained screen |
+| Two independent screens editing the same data | A shared service registered at startup |
+| Terminating the process | An explicit persistence layer |
+
+Use [startup and dependency injection](/startup-and-di) for application services. For screen results and back guards, follow [navigation](/navigation).
+
+## Keep builds repeatable
+
+Start requests from an explicit action or a lifecycle hook. Starting them inside `Build()` can issue another request every time the result changes. Cancel long-running work when its owner disappears and marshal UI updates onto the UI dispatcher. Use [incremental rendering](/incremental-rendering) to investigate unexpected rebuilds.

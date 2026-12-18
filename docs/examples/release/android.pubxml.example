@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <AndroidSigningKeyStore>../signing/upload.keystore</AndroidSigningKeyStore>
+    <AndroidSigningKeyAlias>upload</AndroidSigningKeyAlias>
+    <AndroidSigningStorePass>file:../signing/store-password.txt</AndroidSigningStorePass>
+    <AndroidSigningKeyPass>file:../signing/key-password.txt</AndroidSigningKeyPass>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+  </PropertyGroup>
+</Project>

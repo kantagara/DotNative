@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <DotNativeStartupType>AppName.App</DotNativeStartupType>
+    <ApplicationId>com.example.dotnativeapp</ApplicationId>
+    <DotNativeRenderer>DOTNATIVE_RENDERER_CHOICE</DotNativeRenderer>
+    <DotNativeRuntime Condition="'$(DotNativeRenderer)' == 'skia'">managed</DotNativeRuntime>
+    <TargetFramework>net10.0</TargetFramework>
+    <_DesktopHost
+      Condition="$([MSBuild]::IsOSPlatform('Windows')) and ('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'win-x64')"
+      >windows</_DesktopHost>
+    <_DesktopHost
+      Condition="$([MSBuild]::IsOSPlatform('Linux')) and ('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64')"
+      >linux</_DesktopHost>
+    <PublishAot Condition="'$(_DesktopHost)' == ''">true</PublishAot>
+    <PublishAotUsingRuntimePack
+      Condition="'$(_DesktopHost)' == '' and '$(RuntimeIdentifier)' != 'osx-arm64'"
+      >true</PublishAotUsingRuntimePack>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(_DesktopHost)' == ''"
+      >iossimulator-arm64</RuntimeIdentifier>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <!-- The desktop CLI builds the native renderer and the managed hot-reload host.
+       Its inner build supplies the framework reference and must not launch another CLI. -->
+  <PropertyGroup Condition="'$(_DesktopHost)' != '' and '$(DotNativeDevelopment)' != 'true'">
+    <RunCommand Condition="'$(_DesktopHost)' == 'linux'">dotnet</RunCommand>
+    <RunCommand Condition="'$(_DesktopHost)' == 'windows'">cmd.exe</RunCommand>
+    <RunWorkingDirectory>$(MSBuildProjectDirectory)</RunWorkingDirectory>
+    <_DesktopCli>DotNative.Cli@0.1.0-rc.5</_DesktopCli>
+    <RunArguments Condition="'$(_DesktopHost)' == 'linux'"
+      >tool exec $(_DesktopCli) -- run linux --hot-reload --project .</RunArguments>
+    <RunArguments Condition="'$(_DesktopHost)' == 'windows'"
+      >/d /c Platform\Windows\run.cmd $(_DesktopCli)</RunArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.cs" Exclude="bin/**;obj/**;artifacts/**;Platform/**;.dotnative/**" />
+    <PackageReference
+      Condition="'$(DotNativeDevelopment)' != 'true' and '$(_DesktopHost)' == ''"
+      Include="DotNative.App"
+      Version="0.1.0-rc.5"
+    />
+    <PackageReference
+      Condition="'$(DotNativeDevelopment)' != 'true' and '$(_DesktopHost)' != ''"
+      Include="DotNative"
+      Version="0.1.0-rc.5"
+    />
+  </ItemGroup>
+</Project>

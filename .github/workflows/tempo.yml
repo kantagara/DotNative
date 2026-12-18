@@ -1,0 +1,57 @@
+name: Tempo screenshots
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Samples/Tempo/App.cs', '.github/workflows/tempo.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, platform: windows }
+          - { os: ubuntu-24.04, platform: linux }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev clang zlib1g-dev xvfb xauth dbus-x11 at-spi2-core python3-pyatspi python3-gi gir1.2-atspi-2.0 xdotool imagemagick
+      - name: Publish the sample and exercise its native toggle
+        run: |
+          unset Platform
+          repo="$PWD"
+          version=$(python3 scripts/check-versions.py --print)
+          cd "$RUNNER_TEMP"
+          dotnet new install "DotNative.Templates@$version"
+          dotnet new dotnative -n Tempo --bundleId dev.dotnative.tempo
+          cp "$repo/Samples/Tempo/App.cs" Tempo/App.cs
+          cd Tempo
+          dotnet tool exec "DotNative.Cli@$version" -- publish --output ../dist
+          cd ..
+          if [[ ${{ matrix.platform }} == linux ]]; then
+            bash "$repo/tests/native/run-linux-standalone.sh" dist/Tempo/Tempo evidence Tempo --wide-window --tap Time --expect-after "191 min"
+          else
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo/tests/native/windows-standalone-smoke.ps1" -Executable "$RUNNER_TEMP/dist/Tempo/Tempo.exe" -OutputDirectory "$RUNNER_TEMP/evidence" -Title Tempo -VisibleFrame -Tap Time -ExpectAfter "191 min"
+          fi
+          test -s evidence/started.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: tempo-${{ matrix.platform }}
+          path: ${{ runner.temp }}/evidence

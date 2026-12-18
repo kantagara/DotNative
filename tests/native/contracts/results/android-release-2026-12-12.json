@@ -1,0 +1,199 @@
+{
+  "platform": "android",
+  "mode": "release",
+  "timestamp": "2026-12-12T20:39:54.3708810+00:00",
+  "runtime": ".NET 10.0.16",
+  "summary": {
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0
+  },
+  "scenarios": [
+    {
+      "name": "setup",
+      "pass": true,
+      "ms": 0,
+      "detail": "mode=release, thread=1"
+    },
+    {
+      "name": "sync.ui-thread",
+      "pass": true,
+      "ms": 5,
+      "detail": "Add, Reset, ThreadName=main"
+    },
+    {
+      "name": "sync.ui-thread-no-tick",
+      "pass": true,
+      "ms": 13,
+      "detail": "posted work did not run during the sync call"
+    },
+    {
+      "name": "sync.background-thread",
+      "pass": true,
+      "ms": 64,
+      "detail": "native handler still ran on the UI thread"
+    },
+    {
+      "name": "sync.optional-defaults",
+      "pass": true,
+      "ms": 3,
+      "detail": "defaults and explicit values agree"
+    },
+    {
+      "name": "sync.roundtrip-random",
+      "pass": true,
+      "ms": 78,
+      "detail": "25 seeded random values + boundaries (sync); decimals compared by value"
+    },
+    {
+      "name": "async.roundtrip-random",
+      "pass": true,
+      "ms": 1701,
+      "detail": "25 seeded random values + boundaries (async); decimals compared by value"
+    },
+    {
+      "name": "async.ping-and-null",
+      "pass": true,
+      "ms": 100,
+      "detail": "PingAsync, null and non-null collections"
+    },
+    {
+      "name": "errors.typed-and-undeclared",
+      "pass": true,
+      "ms": 99,
+      "detail": "interface-level, method-level and undeclared codes map as declared"
+    },
+    {
+      "name": "async.delay-and-cancel",
+      "pass": true,
+      "ms": 250,
+      "detail": "cancelled; native hook ran after 32 ms"
+    },
+    {
+      "name": "async.background-method",
+      "pass": true,
+      "ms": 52,
+      "detail": "native handler ran off the UI thread"
+    },
+    {
+      "name": "stream.complete",
+      "pass": true,
+      "ms": 332,
+      "detail": "5 items, ended"
+    },
+    {
+      "name": "stream.cancel-midway",
+      "pass": true,
+      "ms": 401,
+      "detail": "cancelled after 3 items; stream usable again"
+    },
+    {
+      "name": "stream.failing",
+      "pass": true,
+      "ms": 233,
+      "detail": "3 items then stream failed after 3"
+    },
+    {
+      "name": "stream.second-consumer-busy",
+      "pass": true,
+      "ms": 113,
+      "detail": "second consumer rejected with busy"
+    },
+    {
+      "name": "callback.sync-ui",
+      "pass": true,
+      "ms": 1,
+      "detail": "native called C# inline and re-entrantly"
+    },
+    {
+      "name": "callback.sync-background",
+      "pass": true,
+      "ms": 31,
+      "detail": "result 3"
+    },
+    {
+      "name": "callback.async-roundtrip",
+      "pass": true,
+      "ms": 134,
+      "detail": "native awaited the C# handler"
+    },
+    {
+      "name": "callback.error-codes",
+      "pass": true,
+      "ms": 99,
+      "detail": "error codes reached native"
+    },
+    {
+      "name": "callback.thread-kind",
+      "pass": true,
+      "ms": 50,
+      "detail": "handler ran on a native background thread"
+    },
+    {
+      "name": "callback.missing-handler",
+      "pass": true,
+      "ms": 50,
+      "detail": "missing_callback reported"
+    },
+    {
+      "name": "contract.mismatch",
+      "pass": true,
+      "ms": 33,
+      "detail": "dotnative.contract-sample: C# contract is v1 (hash deadbeefdeadbeef), native implementation is v1 (hash 45efeb0992b0c1a3). Run 'dotnative plugin generate' and rebuild the native plugin."
+    },
+    {
+      "name": "limits.collection-and-payload",
+      "pass": true,
+      "ms": 83,
+      "detail": "limits ok; over-limit errors: NativeChannelException / NativeChannelException / NativeChannelException"
+    },
+    {
+      "name": "async.cancel-edges",
+      "pass": true,
+      "ms": 66,
+      "detail": "pre-cancelled, late and immediate cancellation"
+    },
+    {
+      "name": "stream.break-early",
+      "pass": true,
+      "ms": 401,
+      "detail": "break released the stream"
+    },
+    {
+      "name": "stream.fast-producer",
+      "pass": true,
+      "ms": 3349,
+      "detail": "60-event burst delivered in order; 300-event burst fails with overflow: Native event buffer exceeded 64 events"
+    },
+    {
+      "name": "stress.parallel-sync",
+      "pass": true,
+      "ms": 3351,
+      "detail": "8 threads x 100 sync calls"
+    },
+    {
+      "name": "stress.parallel-sync-callbacks",
+      "pass": true,
+      "ms": 682,
+      "detail": "8 threads x 20 sync calls that call back into C# synchronously"
+    },
+    {
+      "name": "stress.concurrent-async-callbacks",
+      "pass": true,
+      "ms": 64,
+      "detail": "100 concurrent async callback round trips"
+    },
+    {
+      "name": "stress.mixed-sync-and-async-callbacks",
+      "pass": true,
+      "ms": 3683,
+      "detail": "8 threads x 100 sync calls (+80 sync callbacks) alongside 100 async callback round trips"
+    },
+    {
+      "name": "perf.sync-and-concurrent",
+      "pass": true,
+      "ms": 83,
+      "detail": "1000 sequential sync calls: 51.7 ms (51.7 us/call); 200 concurrent async calls: 31.3 ms"
+    }
+  ]
+}

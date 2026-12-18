@@ -1,0 +1,41 @@
+---
+title: Widget gallery
+description: Try the interactions here, then use the C# snippets in a component.
+---
+import { Controls } from '/snippets/controls.jsx';
+
+<Controls />
+
+The interactive preview above simulates the state changes in your browser. Run the C# on a device to see its native controls, keyboard and accessibility behavior.
+
+```csharp
+public sealed class SettingsPanel : Component
+{
+    private readonly State<bool> enabled = new(true);
+    private readonly State<float> level = new(40);
+    private readonly State<string> name = new("Studio");
+
+    public override Element Build() =>
+        new VStack(
+            new TextField(name.Value, value => name.Value = value),
+            new Switch(enabled.Value, value => enabled.Value = value),
+            new Slider(level.Value, value => level.Value = value, 0, 100),
+            new Text($"{name.Value} · {(enabled.Value ? level.Value : 0):0}%"),
+            new Button("Reset", () =>
+            {
+                name.Value = "Studio";
+                enabled.Value = true;
+                level.Value = 40;
+            })
+        ).Spacing(12).Padding(20);
+}
+```
+
+<CardGroup cols={2}>
+  <Card title="Input and focus" icon="keyboard" href="/text-input">Control the keyboard, password entry and submission.</Card>
+  <Card title="Pickers and dialogs" icon="calendar" href="/native-controls">Select a value or date, show an alert or embed web content.</Card>
+  <Card title="Lists" icon="list" href="/virtual-lists">Keep visible rows stable while the data changes.</Card>
+  <Card title="Gestures" icon="hand" href="/gestures">Add swipes, taps and pull-to-refresh.</Card>
+  <Card title="Navigation" icon="compass" href="/adaptive-navigation">Choose a sidebar or bottom bar for the available width.</Card>
+  <Card title="Wheel picker" icon="sliders" href="/wheel-picker">Use a shared picker in an overlay.</Card>
+</CardGroup>

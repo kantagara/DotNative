@@ -1,0 +1,128 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "DotNative",
+  "colors": {
+    "primary": "#2855E9",
+    "light": "#8DA9FF",
+    "dark": "#2044BF"
+  },
+  "favicon": "/assets/mark.svg",
+  "logo": {
+    "light": "/assets/light.svg",
+    "dark": "/assets/dark.svg",
+    "href": "https://www.dotnative.dev"
+  },
+  "appearance": {
+    "default": "system"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "NuGet",
+        "href": "https://www.nuget.org/packages/DotNative"
+      }
+    ],
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/kantagara/DotNative"
+    }
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Start here",
+        "pages": [
+          "index",
+          "quickstart",
+          "packages",
+          "migration",
+          "platform-support"
+        ]
+      },
+      {
+        "group": "Build an app",
+        "pages": [
+          "components",
+          "startup-and-di",
+          "navigation",
+          "adaptive-navigation",
+          "navigation-headers",
+          "hot-reload"
+        ]
+      },
+      {
+        "group": "Widgets",
+        "pages": [
+          "gallery",
+          "native-controls",
+          "text-input",
+          "wheel-picker",
+          "virtual-lists",
+          "nested-scrolling",
+          "gestures"
+        ]
+      },
+      {
+        "group": "Design",
+        "pages": [
+          "theming",
+          "styling-capabilities",
+          "accessibility-semantics",
+          "localization"
+        ]
+      },
+      {
+        "group": "Platforms",
+        "pages": [
+          "platforms",
+          "desktop-preview",
+          "platform-bindings",
+          "skia-renderer"
+        ]
+      },
+      {
+        "group": "Plugins",
+        "pages": [
+          "plugin-authoring",
+          "plugin-channels",
+          "plugin-permissions",
+          "native-plugin-packages"
+        ]
+      },
+      {
+        "group": "Ship and test",
+        "pages": [
+          "mobile-release",
+          "crash-symbolication",
+          "runtime-interaction-tests",
+          "local-ci"
+        ]
+      },
+      {
+        "group": "Under the hood",
+        "pages": [
+          "architecture",
+          "incremental-rendering",
+          "protocol"
+        ]
+      },
+      {
+        "group": "C# reference",
+        "pages": [
+          "reference/a-c",
+          "reference/d-g",
+          "reference/h-l",
+          "reference/m-p",
+          "reference/q-s",
+          "reference/t-z"
+        ]
+      }
+    ]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/kantagara/DotNative"
+    }
+  }
+}

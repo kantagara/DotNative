@@ -1,0 +1,41 @@
+---
+title: "Which NuGet packages do I need?"
+sidebarTitle: "NuGet packages"
+description: "Start with the template. See which packages the project and CLI restore for each target."
+---
+
+**Install [DotNative.Templates](/quickstart) to create a new app.** The template writes the project references for you. You can run the starter without adding any DotNative package by hand.
+
+Install `DotNative.Cli` as a .NET tool if you want the `dotnative` command on your PATH. The Windows and Linux starters invoke the matching CLI through `dotnet tool exec` automatically.
+
+## Project dependencies
+
+| Package | How it gets into your app |
+| --- | --- |
+| `DotNative` | Core C# API and contract generator. The desktop starter references it directly on Windows and Linux. On Apple and Android targets it comes through `DotNative.App`. |
+| `DotNative.App` | The template selects this build integration for macOS, iOS and Android. Its dependencies include all three native packages below. |
+| `DotNative.Native.Mac` | Static Apple Silicon library for macOS. |
+| `DotNative.Native.iOS` | Static ARM64 libraries for devices and the iOS Simulator. |
+| `DotNative.Native.Android` | Static ARM64 library for Android. |
+| `DotNative.Essentials` | Plugin collection included by `DotNative.App`. |
+| `DotNative.DeviceInfo` | Device information service included by `DotNative.Essentials`. |
+| `DotNative.FilePicker` | Optional plugin. Add it only if you need a file picker. See [plugin setup](/plugin-authoring#connect-a-plugin-to-an-app). |
+
+NuGet can cache libraries for several platforms during restore. The build uses the appropriate native library for the chosen target. To see the references and their dependencies, run `dotnet package list --include-transitive` in the app directory after restore.
+
+## Prebuilt renderers
+
+**Leave all eight `DotNative.Runtime.*` packages out of your project file.** When the released CLI needs a prebuilt renderer, it downloads the matching version for the target, verifies its SHA-256 checksum and caches it separately. Source builds and builds linking static plugins can compile the renderer locally instead.
+
+| Package | Target |
+| --- | --- |
+| `DotNative.Runtime.x86_64-pc-windows-msvc` | Windows x64 |
+| `DotNative.Runtime.aarch64-pc-windows-msvc` | Windows ARM64 |
+| `DotNative.Runtime.x86_64-unknown-linux-gnu` | Linux x64 with glibc |
+| `DotNative.Runtime.aarch64-unknown-linux-gnu` | Linux ARM64 with glibc |
+| `DotNative.Runtime.aarch64-apple-darwin` | macOS on Apple Silicon |
+| `DotNative.Runtime.aarch64-apple-ios` | iOS device |
+| `DotNative.Runtime.aarch64-apple-ios-sim` | iOS Simulator on Apple Silicon |
+| `DotNative.Runtime.aarch64-linux-android` | Android ARM64 |
+
+These suffixes are Rust target names. `x86_64` means x64 and `aarch64` means ARM64. The Windows suffix `msvc` identifies the Microsoft Visual C++ toolchain. The package contains the renderer DLL. You still need the [platform build tools](/quickstart#launch-the-counter) for development.

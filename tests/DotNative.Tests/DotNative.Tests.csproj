@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource
+      Include="../../native/core/tests/fixtures/DotNativeTest.ttc"
+      LogicalName="DotNativeTest.ttc"
+    />
+    <EmbeddedResource
+      Include="../../native/core/tests/fixtures/DotNativeTest.otc"
+      LogicalName="DotNativeTest.otc"
+    />
+    <EmbeddedResource Include="Strings/*.json" LogicalName="DotNative.Strings.%(Filename).json" />
+    <ProjectReference Include="../../plugins/DotNative.FilePicker/DotNative.FilePicker.csproj" />
+    <ProjectReference Include="../../src/DotNative/DotNative.csproj" />
+  </ItemGroup>
+</Project>

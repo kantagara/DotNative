@@ -1,0 +1,165 @@
+// Torture contract for the Kotlin emitter: every type-table row in every position, every default
+// kind, keyword and glue-name collisions, overrides, thread attributes, errors, streams, enums with
+// all underlying types. Compiled in memory by KotlinEmitterTests (never by the test project).
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using DotNative.Plugins;
+
+namespace Torture;
+
+public enum Mode : sbyte { Off = -1, On = 1, Auto = 100, @object = 7 }
+public enum Big : ulong { Zero = 0, Max = 18446744073709551615 }
+public enum Wide : long { Min = -9223372036854775808, Max = 9223372036854775807 }
+public enum Small : ushort { A = 0, B = 65535 }
+public enum Flags : uint { None = 0, All = 4294967295 }
+public enum Tiny : byte { Nothing = 0 }
+public enum Narrow : short { Down = -32768, Up = 32767 }
+public enum Plain { First, Second }
+public enum Clash : byte { Unknown = 0, Companion = 1, Unknown_ = 2, Raw = 3 }
+
+public readonly record struct Pair(int Left, int Right);
+public readonly record struct Zeroes(bool Flag, long Count, ulong Total, float F, double D, decimal M, Mode Mode, Pair Inner, string Text, byte[] Blob, DateTimeOffset When, TimeSpan Span, Guid Id, int? Maybe, IReadOnlyList<int> List, Dictionary<string, int> Map);
+public sealed record Empty();
+
+public sealed record Everything(
+    bool Flag, sbyte I8, short I16, int I32, long I64, byte U8, ushort U16, uint U32, ulong U64,
+    float F32, double F64, decimal Money, string Text, byte[] Blob, ReadOnlyMemory<byte> Memory,
+    DateTimeOffset When, TimeSpan Elapsed, Guid Id, Uri Link,
+    Mode Mode, Big Big, Wide Wide, Small Small, Flags Flags, Tiny Tiny, Narrow Narrow, Plain Plain, Pair Pair);
+
+public sealed record Keywords(int As, string Fun, bool In, long Val, string When, int Object, int Class,
+    string Typeof, [property: NativeName("is")] string IsValue, [property: NativeName("odd-name.x")] int Odd,
+    [property: NativeName("9lives")] int Lives, [property: NativeName("_")] int Underscore, int Null = 0);
+
+public sealed record Matrix(
+    IReadOnlyList<IReadOnlyList<double>> Rows, Dictionary<string, List<Pair>> ByName,
+    IDictionary<long, string> ByLong, IReadOnlyDictionary<ulong, Mode> ByBig,
+    IReadOnlyDictionary<sbyte, int> BySByte, IReadOnlyDictionary<short, int> ByShort,
+    IReadOnlyDictionary<ushort, int> ByUShort, IReadOnlyDictionary<uint, int> ByUInt,
+    IReadOnlyDictionary<byte, int> ByByte, IEnumerable<Guid> Ids, IReadOnlyCollection<Uri> Links,
+    IList<DateTimeOffset?> Times, Dictionary<string, TimeSpan?> Spans, byte[][] Chunks,
+    Pair?[] MaybePairs, Dictionary<string, Dictionary<int, List<decimal?>>> Deep,
+    Dictionary<string, Plain> Plains, IReadOnlyList<Big?> Bigs, Everything? Nested);
+
+public sealed record WithDefaults(
+    int Count = 3, long Huge = 9000000000, uint U = 4000000000, ulong UL = 18446744073709551615,
+    byte B = 255, ushort US = 65535, sbyte SB = -128, short S = -32768, int Min = int.MinValue,
+    long LMin = long.MinValue, float F = 1.5f, float Minute = 1e-5f, double D = 0.25,
+    double Nan = double.NaN, double Inf = double.PositiveInfinity, float NegInf = float.NegativeInfinity,
+    decimal M = 12.50m, bool Yes = true,
+    string Text = "a\"b\\c$d${e}\n\t\u0001\u00e9\u2028", string? Nothing = null, Mode Mode = Mode.Auto,
+    Pair Pair = default, DateTimeOffset When = default, TimeSpan Span = default, Guid Id = default,
+    string Blank = "", byte[]? Blob = null, int? MaybeInt = 5, Mode? MaybeMode = Mode.On,
+    double Neg = -2, float Whole = 3, Plain PlainDefault = Plain.Second, Zeroes Zero = default,
+    Flags FlagsDefault = Flags.All, Big BigDefault = Big.Max, Wide WideDefault = Wide.Min,
+    Mode ObjectDefault = Mode.@object, string? NullableText = "x", string Dollar = "$");
+
+[NativeError("t.not_found")] public sealed partial class NotFoundException : NativeChannelException;
+[NativeError("t.denied")] public sealed partial class DeniedException : NativeChannelException;
+
+[NativeChannel("vendor.torture", Version = 3)]
+[NativeThrows(typeof(NotFoundException))]
+public interface ITorture
+{
+    // Every scalar row as parameter and return.
+    bool Bool(bool v); sbyte I8(sbyte v); short I16(short v); int I32(int v); long I64(long v);
+    byte U8(byte v); ushort U16(ushort v); uint U32(uint v); ulong U64(ulong v);
+    float F32(float v); double F64(double v); decimal Money(decimal v); string Text(string v);
+    byte[] Blob(byte[] v); ReadOnlyMemory<byte> Memory(ReadOnlyMemory<byte> v);
+    DateTimeOffset When(DateTimeOffset v); TimeSpan Elapsed(TimeSpan v); Guid Id(Guid v); Uri Link(Uri v);
+    Clash EchoClash(Clash v = Clash.Unknown);
+    Mode EchoMode(Mode v); Big EchoBig(Big v); Wide EchoWide(Wide v); Small EchoSmall(Small v); Flags EchoFlags(Flags v);
+    Tiny EchoTiny(Tiny v); Narrow EchoNarrow(Narrow v); Plain EchoPlain(Plain v); Pair EchoPair(Pair v);
+    Everything EchoEverything(Everything v); Empty EchoEmpty(Empty v); Zeroes EchoZeroes(Zeroes v);
+    // Nullable, list and map positions.
+    int? NullableInt(int? v); Pair? NullablePair(Pair? v); Mode? NullableMode(Mode? v);
+    string? NullableText(string? v); byte[]? NullableBlob(byte[]? v); ulong? NullableUlong(ulong? v);
+    IReadOnlyList<int> Numbers(IReadOnlyList<int> v); string[] Names(string[] v);
+    List<Pair> Pairs(List<Pair> v); IReadOnlyList<string?> OptionalNames(IReadOnlyList<string?> v);
+    Dictionary<string, int> Counts(Dictionary<string, int> v); IDictionary<long, string> Labels(IDictionary<long, string> v);
+    IReadOnlyDictionary<ulong, Mode> ByBig(IReadOnlyDictionary<ulong, Mode> v);
+    Dictionary<string, IReadOnlyList<Pair>> Nested(Dictionary<string, IReadOnlyList<Pair>> v);
+    Matrix EchoMatrix(Matrix v); Keywords EchoKeywords(Keywords v);
+    WithDefaults EchoWithDefaults(WithDefaults v);
+    // Zero parameters, void.
+    void Nothing(); int Zero(); string? ZeroNullable();
+    // Keyword and glue-name parameters.
+    string KeywordParameters(int @as, string @fun, bool @in, long @val, string @when, int @object,
+        string @class, string @this, string @typeof, [NativeName("is")] int isValue, int @null, int @true);
+    int GlueNames(int contract, int result, int sink, int callback, [NativeName("_impl")] int impl,
+        [NativeName("_args")] int args, [NativeName("_arguments")] int arguments, [NativeName("_reply")] int reply);
+    [NativeMethod("do")] int DoSomething(int x);
+    [NativeMethod("odd.method-name")] int OddName(int x);
+    [NativeMethod("while")] void While();
+    // Every default kind.
+    string Defaults(int count = 3, long huge = 9000000000, uint u = 4000000000, ulong ul = 18446744073709551615,
+        byte b = 255, ushort us = 65535, sbyte sb = -128, short s = -32768, int min = int.MinValue,
+        long lmin = long.MinValue, float f = 1.5f, float minute = 1e-5f, double d = 0.25, double nan = double.NaN,
+        double inf = double.PositiveInfinity, float negInf = float.NegativeInfinity, decimal m = 12.50m,
+        bool yes = true, string text = "a\"b\\c$d${e}\n\t\u0001\u00e9", string? nothing = null,
+        Mode mode = Mode.Auto, Pair pair = default, DateTimeOffset when = default, TimeSpan span = default,
+        Guid id = default, int? maybeInt = 5, Mode? maybeMode = Mode.On, Plain plain = Plain.Second,
+        Big big2 = Big.Max, Wide wide = Wide.Min, Mode keyword = Mode.@object, string? blank = "");
+    // Async shapes.
+    Task Ping1Async(); Task<int> Ping2Async(); ValueTask Ping3Async(); ValueTask<string> Ping4Async();
+    Task<Pair?> Ping5Async(Pair? v, CancellationToken cancellationToken = default);
+    ValueTask<IReadOnlyList<Mode>> Ping6Async(CancellationToken cancellationToken);
+    Task<Dictionary<string, Pair>> Ping7Async(int x = 1, string s = "q");
+    [NativeThrows(typeof(DeniedException))] Task<Everything> Ping8Async(Everything v);
+    [Background] Task BackgroundAsync(int x);
+    [Background] ValueTask<Pair> BackgroundValueAsync(Pair v, string[] names, CancellationToken cancellationToken = default);
+    [MainThread] Task<int> ExplicitMainAsync();
+    Task<int> ResultNamesAsync(int result, int sink, int callback);
+    // Streams.
+    IAsyncEnumerable<Pair> PairStreamAsync(int count, CancellationToken cancellationToken = default);
+    IAsyncEnumerable<int?> MaybeStreamAsync();
+    IAsyncEnumerable<IReadOnlyList<string>> ListStreamAsync(string sink, int result);
+    IAsyncEnumerable<Mode> ModeStreamAsync(Mode start = Mode.On, CancellationToken cancellationToken = default);
+    [Background] IAsyncEnumerable<Everything> BackgroundStreamAsync(CancellationToken cancellationToken = default);
+}
+
+// Shares DTOs and errors with ITorture; interface-level [Background] with a [MainThread] override.
+[NativeChannel("vendor.torture.two", Version = 1)]
+[Background]
+[NativeThrows(typeof(DeniedException))]
+[NativeThrows(typeof(NotFoundException))]
+public interface ITortureTwo
+{
+    Task<Pair> MidpointAsync(Pair a, Pair b);
+    [MainThread] Task<Mode> OnMainAsync(Mode mode);
+    int SyncStaysMain(int x);
+    IAsyncEnumerable<Plain> PlainsAsync();
+}
+
+// Native calls C#.
+[NativeCallback("vendor.torture.host", Version = 3)]
+[NativeThrows(typeof(NotFoundException))]
+public interface ITortureHost
+{
+    int Add(int a, int b);
+    void Reset();
+    [Background] string ThreadKind();
+    [MainThread] long Explicit(long v);
+    Everything Echo(Everything value);
+    Mode? MaybeMode(Mode? mode);
+    IReadOnlyList<Pair> Pairs(IReadOnlyList<Pair> pairs);
+    string KeywordHost(int @class, string @fun, int contract);
+    Task<string> DecorateAsync(string text, CancellationToken cancellationToken = default);
+    Task FailAsync(string code);
+    ValueTask<Pair> MidpointAsync(Pair a, Pair b = default, int weight = 2);
+    ValueTask<Pair?> MaybeAsync();
+    Task<int> CallbackNamesAsync(int callback, int result);
+    [NativeMethod("shutdown")] ValueTask StopAsync();
+}
+
+[NativeCallback("vendor.torture.background", Version = 1)]
+[Background]
+public interface ITortureBackgroundHost
+{
+    int Tick(int x);
+    [MainThread] int OnMain(int x);
+    Task<int> TockAsync(int x);
+}

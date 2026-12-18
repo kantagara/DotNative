@@ -1,0 +1,32 @@
+---
+title: Bring an existing app
+description: Port one complete interaction before moving your navigation stack.
+---
+## Pick a test case
+
+Choose a list with a text filter, a detail page and a back action. Record what happens to the filter, scroll position, focus and selected item. Keep the data source unchanged so differences point to the UI.
+
+<Tabs>
+<Tab title=".NET MAUI">
+Keep plain C# models and services that do not depend on MAUI controls. Move registrations from the app builder to [DotNative startup](/startup-and-di). Replace a XAML page with a component and map command handlers to callbacks. Start with one `TextField` wired to [shared state](/components).
+
+Review custom handlers individually. A platform service can often become a [typed plugin](/plugin-authoring). A native control that owns its own view needs a platform integration. Test macOS separately because the native adapter uses AppKit.
+</Tab>
+<Tab title="Flutter">
+Map a widget's build method to `Component.Build()`. Keep mutable values in `State<T>` fields and change them in callbacks. Map rows and columns to `HStack` and `VStack`. Start with [the template](/quickstart) to see the native projects beside your app.
+
+Port Dart business logic or expose a shared native library through a plugin. Review text measurement, safe areas and scrolling on each OS before matching screenshots.
+</Tab>
+<Tab title="Avalonia">
+Keep UI-independent .NET services. Replace AXAML bindings with reads of reactive values and map event handlers to component callbacks. Review custom drawing, styling and window management separately.
+
+Try [Windows and Linux desktop](/desktop-preview) before moving any installer pipeline. Windows and Linux can be published as standalone one-process application folders (`dotnative publish windows|linux`), but there is no installer, MSIX, code signing, AppImage or Flatpak yet.
+</Tab>
+</Tabs>
+
+## Check the result
+
+1. Filter the list, open a detail, then return using system Back.
+2. Repeat with a hardware keyboard and a screen reader.
+3. Background and reopen the app, then test a full process restart separately.
+4. Verify startup and memory on your target device.

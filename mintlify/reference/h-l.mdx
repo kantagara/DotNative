@@ -1,0 +1,579 @@
+---
+title: "Core API · H–L"
+---
+
+Declared members of `DotNative.dll`. Inherited members are listed on the base type. Use the search box to find a method or type.
+
+## `HStack`
+
+`DotNative` · Class
+
+Extends or implements `ContainerNode`, `IEquatable<HStack>`
+
+```csharp
+HStack(params Element[] children)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(HStack? left, HStack? right)
+static bool operator ==(HStack? left, HStack? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(ContainerNode? other)
+bool Equals(HStack? other)
+protected override Type EqualityContract { get; }
+```
+
+## `HotReload`
+
+`DotNative` · Class
+
+```csharp
+static void UpdateApplication(Type[]? updatedTypes)
+```
+
+## `IAccessibilityService`
+
+`DotNative` · Interface
+
+```csharp
+void Announce(string message, AccessibilityLiveRegion priority = Polite)
+void MoveFocus(AccessibilityFocusTarget target)
+```
+
+## `IApplicationActivations`
+
+`DotNative` · Interface
+
+```csharp
+IReadOnlyList<ApplicationActivation> ReadPending()
+Action<ApplicationActivation>? Opened
+```
+
+## `IApplicationInitializer`
+
+`DotNative` · Interface
+
+```csharp
+Task InitializeAsync(CancellationToken stopping)
+```
+
+## `IApplicationLifecycle`
+
+`DotNative` · Interface
+
+```csharp
+ApplicationActivity Activity { get; }
+Action<ApplicationActivity>? Changed
+```
+
+## `ICommandTransport`
+
+`DotNative` · Interface
+
+```csharp
+void Flush(ReadOnlySpan<byte> commands)
+PresentationTarget Target { get; }
+```
+
+## `IInteractive`
+
+`DotNative` · Interface
+
+## `ILayoutable`
+
+`DotNative` · Interface
+
+## `INavigationScreen`
+
+`DotNative` · Interface
+
+```csharp
+ScreenOptions BuildOptions(BuildContext context)
+```
+
+## `IOverlayPresenter`
+
+`DotNative` · Interface
+
+```csharp
+Task<T> ShowAsync<T>(Func<Action<T>, Element> content, CancellationToken cancellationToken = default(CancellationToken))
+```
+
+## `IPaddable`
+
+`DotNative` · Interface
+
+Extends or implements `ILayoutable`
+
+## `IPlatformChannels`
+
+`DotNative.Plugins` · Interface
+
+```csharp
+MethodChannel Get(ChannelId id)
+```
+
+## `IPluginTransport`
+
+`DotNative.Plugins` · Interface
+
+```csharp
+void SendPlugin(ReadOnlySpan<byte> message)
+bool TryPumpReplies(PlatformChannels channels)
+void Attach(PlatformChannels channels)
+void Detach(PlatformChannels channels)
+```
+
+## `IPopGuard`
+
+`DotNative` · Interface
+
+```csharp
+ValueTask<bool> CanPopAsync()
+```
+
+## `IStateStyled`
+
+`DotNative` · Interface
+
+Extends or implements `IInteractive`, `IVisualBox`, `ILayoutable`
+
+## `ISystemAccessibility`
+
+`DotNative` · Interface
+
+```csharp
+AccessibilityPreferences Preferences { get; }
+```
+
+## `ISystemAppearance`
+
+`DotNative` · Interface
+
+```csharp
+ThemeMode Theme { get; }
+```
+
+## `ITextFlow`
+
+`DotNative` · Interface
+
+Extends or implements `ITextual`
+
+## `ITextual`
+
+`DotNative` · Interface
+
+## `IThemeData`
+
+`DotNative` · Interface
+
+```csharp
+ThemeMode Mode { get; }
+Color Primary { get; }
+Color OnPrimary { get; }
+Color Background { get; }
+Color Foreground { get; }
+Color Surface { get; }
+Color SecondaryBackground { get; }
+Color MutedForeground { get; }
+Color Error { get; }
+Color ErrorSurface { get; }
+Color Success { get; }
+TextTheme Text { get; }
+float FontSize { get; }
+float CornerRadius { get; }
+```
+
+## `ITintable`
+
+`DotNative` · Interface
+
+## `IUiDispatcher`
+
+`DotNative` · Interface
+
+```csharp
+bool CheckAccess()
+void Post(Action action)
+```
+
+## `IVisualBox`
+
+`DotNative` · Interface
+
+Extends or implements `ILayoutable`
+
+## `Icon`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `ILayoutable`, `IVisualBox`, `ITintable`, `IEquatable<Icon>`
+
+```csharp
+Icon(IconName name)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(Icon? left, Icon? right)
+static bool operator ==(Icon? left, Icon? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(Icon? other)
+protected override Type EqualityContract { get; }
+IconName Name { get; }
+bool MirrorsInRtl { get; }
+```
+
+## `IconName`
+
+`DotNative` · Enum
+
+```csharp
+Star = 0
+Check = 1
+Info = 2
+```
+
+## `Image`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `ILayoutable`, `IVisualBox`, `IEquatable<Image>`
+
+```csharp
+Image(ImageSource Source)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(Image? left, Image? right)
+static bool operator ==(Image? left, Image? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(Image? other)
+void Deconstruct(out ImageSource Source)
+protected override Type EqualityContract { get; }
+ImageSource Source { get; init; }
+ImageFit ImageFit { get; }
+Color? ImageTint { get; }
+bool MirrorsInRtl { get; }
+```
+
+## `ImageFit`
+
+`DotNative` · Enum
+
+```csharp
+Contain = 0
+Cover = 1
+Fill = 2
+None = 3
+ScaleDown = 4
+```
+
+## `ImageSource`
+
+`DotNative` · Class
+
+```csharp
+static ImageSource FromBytes(ReadOnlySpan<byte> encoded)
+static Task<ImageSource> FromFileAsync(string path, CancellationToken cancellation = default(CancellationToken))
+```
+
+## `ImageStyling`
+
+`DotNative` · Class
+
+```csharp
+static Image TintColor(this Image image, Color? value)
+static Image Fit(this Image image, ImageFit value)
+```
+
+## `Inject<T>`
+
+`DotNative` · Class
+
+Extends or implements `Component`
+
+```csharp
+override Element Build(BuildContext context)
+Inject()
+```
+
+## `InteractionState`
+
+`DotNative` · Enum
+
+```csharp
+None = 0
+Hovered = 1
+Focused = 2
+Pressed = 4
+Disabled = 8
+Selected = 16
+```
+
+## `InteractionStyle`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<InteractionStyle>`
+
+```csharp
+InteractionStyle(Color? Background = null, Color? Foreground = null, float? Opacity = null, float? BorderWidth = null, Color? BorderColor = null, float? CornerRadius = null, BoxShadow? Shadow = null, float? TranslationX = null, float? TranslationY = null, float? ScaleX = null, float? ScaleY = null, float? Rotation = null)
+override string ToString()
+static bool operator !=(InteractionStyle? left, InteractionStyle? right)
+static bool operator ==(InteractionStyle? left, InteractionStyle? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(InteractionStyle? other)
+void Deconstruct(out Color? Background, out Color? Foreground, out float? Opacity, out float? BorderWidth, out Color? BorderColor, out float? CornerRadius, out BoxShadow? Shadow, out float? TranslationX, out float? TranslationY, out float? ScaleX, out float? ScaleY, out float? Rotation)
+Color? Background { get; init; }
+Color? Foreground { get; init; }
+float? Opacity { get; init; }
+float? BorderWidth { get; init; }
+Color? BorderColor { get; init; }
+float? CornerRadius { get; init; }
+BoxShadow? Shadow { get; init; }
+float? TranslationX { get; init; }
+float? TranslationY { get; init; }
+float? ScaleX { get; init; }
+float? ScaleY { get; init; }
+float? Rotation { get; init; }
+```
+
+## `InteractionStyling`
+
+`DotNative` · Class
+
+```csharp
+static T Enabled<T>(this T node, bool enabled = true)
+static T OnState<T>(this T node, InteractionState state, InteractionStyle style)
+static T ClearStateStyles<T>(this T node)
+```
+
+## `JavaScriptException`
+
+`DotNative` · Class
+
+Extends or implements `Exception`
+
+```csharp
+JavaScriptException(string message)
+```
+
+## `LanguageTag`
+
+`DotNative` · Class
+
+```csharp
+static string? Normalize(string? tag)
+static bool IsRightToLeft(string tag)
+static CultureInfo Culture(string tag)
+```
+
+## `LayoutBehavior`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<LayoutBehavior>`
+
+```csharp
+LayoutBehavior()
+LayoutBehavior(float? WidthPercent = null, float? HeightPercent = null, float? AspectRatio = null, PositionMode Position = Relative, Visibility Visibility = Visible, PositionInsets Insets = default(PositionInsets))
+override string ToString()
+static bool operator !=(LayoutBehavior left, LayoutBehavior right)
+static bool operator ==(LayoutBehavior left, LayoutBehavior right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(LayoutBehavior other)
+void Deconstruct(out float? WidthPercent, out float? HeightPercent, out float? AspectRatio, out PositionMode Position, out Visibility Visibility, out PositionInsets Insets)
+float? WidthPercent { get; init; }
+float? HeightPercent { get; init; }
+float? AspectRatio { get; init; }
+PositionMode Position { get; init; }
+Visibility Visibility { get; init; }
+PositionInsets Insets { get; init; }
+```
+
+## `LayoutExtensions`
+
+`DotNative` · Class
+
+```csharp
+static T Grow<T>(this T node, float value = 1)
+static T Margin<T>(this T node, float all)
+static T Margin<T>(this T node, float horizontal, float vertical)
+static T Margin<T>(this T node, float left, float top, float right, float bottom)
+static T Margin<T>(this T node, EdgeInsets value)
+static T FlexBasis<T>(this T node, float? value)
+static T MinWidth<T>(this T node, float? value)
+static T MinHeight<T>(this T node, float? value)
+static T MaxWidth<T>(this T node, float? value)
+static T MaxHeight<T>(this T node, float? value)
+static T AlignSelf<T>(this T node, SelfAlignment value)
+static T Wrap<T>(this T node, FlexWrap value = Wrap)
+static T AutoWidth<T>(this T node)
+static T AutoHeight<T>(this T node)
+static T Shrink<T>(this T node, float value = 1)
+static T Width<T>(this T node, float value)
+static T Height<T>(this T node, float value)
+static T Spacing<T>(this T node, float value)
+static T MainAlignment<T>(this T node, MainAxisAlignment value)
+static T CrossAlignment<T>(this T node, CrossAxisAlignment value)
+```
+
+## `LayoutStyle`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<LayoutStyle>`
+
+```csharp
+LayoutStyle()
+LayoutStyle(float? Width = null, float? Height = null, float Gap = 0, float FlexGrow = 0, Axis Direction = Vertical, MainAxisAlignment MainAlignment = Start, CrossAxisAlignment CrossAlignment = Stretch, float FlexShrink = 0, EdgeInsets Margin = default(EdgeInsets), float? MinWidth = null, float? MinHeight = null, float? MaxWidth = null, float? MaxHeight = null, float? FlexBasis = null, FlexWrap Wrap = NoWrap, SelfAlignment AlignSelf = Auto, EdgeInsets? PaddingEdges = null, LayoutBehavior Behavior = default(LayoutBehavior))
+override string ToString()
+static bool operator !=(LayoutStyle left, LayoutStyle right)
+static bool operator ==(LayoutStyle left, LayoutStyle right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(LayoutStyle other)
+void Deconstruct(out float? Width, out float? Height, out float Gap, out float FlexGrow, out Axis Direction, out MainAxisAlignment MainAlignment, out CrossAxisAlignment CrossAlignment, out float FlexShrink, out EdgeInsets Margin, out float? MinWidth, out float? MinHeight, out float? MaxWidth, out float? MaxHeight, out float? FlexBasis, out FlexWrap Wrap, out SelfAlignment AlignSelf, out EdgeInsets? PaddingEdges, out LayoutBehavior Behavior)
+float? Width { get; init; }
+float? Height { get; init; }
+float Gap { get; init; }
+float FlexGrow { get; init; }
+Axis Direction { get; init; }
+MainAxisAlignment MainAlignment { get; init; }
+CrossAxisAlignment CrossAlignment { get; init; }
+float FlexShrink { get; init; }
+EdgeInsets Margin { get; init; }
+float? MinWidth { get; init; }
+float? MinHeight { get; init; }
+float? MaxWidth { get; init; }
+float? MaxHeight { get; init; }
+float? FlexBasis { get; init; }
+FlexWrap Wrap { get; init; }
+SelfAlignment AlignSelf { get; init; }
+EdgeInsets? PaddingEdges { get; init; }
+LayoutBehavior Behavior { get; init; }
+```
+
+## `ListView<T>`
+
+`DotNative` · Class
+
+Extends or implements `Component`
+
+```csharp
+ListView(IReadOnlyList<T> items, Func<T, Node> item, Func<T, string> key)
+ListView(IReadOnlyList<T> items, Func<T, Node> item, Func<T, string> key, float itemExtent)
+ListView(IReadOnlyList<T> items, Func<T, Node> item, Func<T, string> key, Func<T, float> itemExtent)
+void SetItems(IReadOnlyList<T> items)
+void ScrollToIndex(int index)
+void ScrollToEnd()
+override Element Build(BuildContext context)
+ScrollController Controller { get; }
+float Height { get; init; }
+int Overscan { get; init; }
+float? CacheExtent { get; init; }
+bool FillAvailableHeight { get; init; }
+bool KeepEndVisible { get; init; }
+NestedScrollMode NestedScrolling { get; init; }
+Func<Task>? OnRefresh { get; init; }
+```
+
+## `LocaleScope`
+
+`DotNative` · Class
+
+Extends or implements `Component`
+
+```csharp
+LocaleScope(string languageTag, Element child)
+override Element Build(BuildContext context)
+```
+
+## `LocalizationExtensions`
+
+`DotNative` · Class
+
+```csharp
+static Image MirrorInRtl(this Image image, bool value = true)
+static Icon MirrorInRtl(this Icon icon, bool value = true)
+static IServiceCollection AddStringCatalog(this IServiceCollection services, StringCatalog strings)
+```
+
+## `LocalizationService`
+
+`DotNative` · Class
+
+```csharp
+LocalizationService()
+void SetLanguage(string? languageTag)
+void SetDirection(FlowDirection direction)
+void ReportSystemLocale(SystemLocale locale)
+Localizer Current { get; }
+bool ApplyToCurrentThread { get; set; }
+StringCatalog Strings { get; set; }
+SystemLocale System { get; }
+string? SelectedLanguage { get; }
+Action<Localizer>? Changed
+```
+
+## `LocalizedString`
+
+`DotNative` · Class
+
+```csharp
+LocalizedString(string value)
+LocalizedString(IReadOnlyDictionary<PluralCategory, string> forms)
+override string ToString()
+bool IsPlural { get; }
+string this[PluralCategory category] { get; }
+```
+
+## `Localizer`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<Localizer>`
+
+```csharp
+static Localizer Of(BuildContext context)
+string Format(string key, params object?[] args)
+string Plural(string key, decimal count, params object?[] args)
+string Plural(string key, int count, params object?[] args)
+bool Contains(string key)
+Localizer WithLanguage(string languageTag)
+bool Equals(Localizer? other)
+override bool Equals(object? obj)
+override int GetHashCode()
+static Localizer Default { get; }
+StringCatalog Strings { get; }
+string Language { get; }
+CultureInfo Culture { get; }
+FlowDirection Direction { get; }
+bool IsRightToLeft { get; }
+string this[string key] { get; }
+```
+
+## `LongPressGesture`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<LongPressGesture>`
+
+```csharp
+LongPressGesture()
+LongPressGesture(GestureState State, Vector2 Location)
+override string ToString()
+static bool operator !=(LongPressGesture left, LongPressGesture right)
+static bool operator ==(LongPressGesture left, LongPressGesture right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(LongPressGesture other)
+void Deconstruct(out GestureState State, out Vector2 Location)
+GestureState State { get; init; }
+Vector2 Location { get; init; }
+```

@@ -1,0 +1,780 @@
+---
+title: "Core API · A–C"
+---
+
+Declared members of `DotNative.dll`. Inherited members are listed on the base type. Use the search box to find a method or type.
+
+## `AccessibilityCheckedState`
+
+`DotNative` · Enum
+
+```csharp
+NotCheckable = 0
+Unchecked = 1
+Checked = 2
+Mixed = 3
+```
+
+## `AccessibilityExpandedState`
+
+`DotNative` · Enum
+
+```csharp
+NotExpandable = 0
+Collapsed = 1
+Expanded = 2
+```
+
+## `AccessibilityFocusTarget`
+
+`DotNative` · Class
+
+```csharp
+AccessibilityFocusTarget()
+```
+
+## `AccessibilityLiveRegion`
+
+`DotNative` · Enum
+
+```csharp
+Off = 0
+Polite = 1
+Assertive = 2
+```
+
+## `AccessibilityModifiers`
+
+`DotNative` · Class
+
+```csharp
+static T Semantics<T>(this T node, AccessibilityRole? role = null, string? label = null, string? hint = null, string? value = null, int? headingLevel = null, bool? selected = null, AccessibilityCheckedState? isChecked = null, AccessibilityExpandedState? expanded = null, bool? disabled = null, bool? busy = null, AccessibilityLiveRegion? liveRegion = null, float? sortKey = null)
+static T Semantics<T>(this T node, AccessibilitySemantics semantics)
+static T AccessibilityHeading<T>(this T node, int level = 1)
+static T AccessibilityHidden<T>(this T node, bool hidden = true)
+static T AccessibilityGroup<T>(this T node, bool merge = true)
+static T AccessibilitySortKey<T>(this T node, float? sortKey)
+static T AccessibilityLiveRegion<T>(this T node, AccessibilityLiveRegion politeness = Polite)
+static T AccessibilityAction<T>(this T node, string name, Action handler)
+static T OnAccessibilityActivate<T>(this T node, Action handler)
+static T AccessibilityAdjustable<T>(this T node, Action increment, Action decrement)
+static T OnAccessibilityFocusChanged<T>(this T node, Action<bool> handler)
+static T AccessibilityFocusTarget<T>(this T node, AccessibilityFocusTarget target)
+```
+
+## `AccessibilityPreferences`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<AccessibilityPreferences>`
+
+```csharp
+AccessibilityPreferences(bool ReduceMotion = false, float FontScale = 1, bool HighContrast = false)
+AccessibilityPreferences()
+override string ToString()
+static bool operator !=(AccessibilityPreferences left, AccessibilityPreferences right)
+static bool operator ==(AccessibilityPreferences left, AccessibilityPreferences right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(AccessibilityPreferences other)
+void Deconstruct(out bool ReduceMotion, out float FontScale, out bool HighContrast)
+bool ReduceMotion { get; init; }
+float FontScale { get; init; }
+bool HighContrast { get; init; }
+static AccessibilityPreferences Default { get; }
+```
+
+## `AccessibilityRole`
+
+`DotNative` · Enum
+
+```csharp
+Auto = 0
+Button = 1
+Header = 2
+Link = 3
+Image = 4
+Text = 5
+Checkbox = 6
+Switch = 7
+RadioButton = 8
+Slider = 9
+Tab = 10
+List = 11
+ListItem = 12
+ProgressBar = 13
+Alert = 14
+None = 15
+```
+
+## `AccessibilitySemantics`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<AccessibilitySemantics>`
+
+```csharp
+override string ToString()
+static bool operator !=(AccessibilitySemantics? left, AccessibilitySemantics? right)
+static bool operator ==(AccessibilitySemantics? left, AccessibilitySemantics? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(AccessibilitySemantics? other)
+AccessibilitySemantics()
+static AccessibilitySemantics Default { get; }
+AccessibilityRole Role { get; init; }
+int HeadingLevel { get; init; }
+string Hint { get; init; }
+string Value { get; init; }
+bool IsSelected { get; init; }
+AccessibilityCheckedState Checked { get; init; }
+AccessibilityExpandedState Expanded { get; init; }
+bool IsDisabled { get; init; }
+bool IsBusy { get; init; }
+bool IsHidden { get; init; }
+bool MergesDescendants { get; init; }
+float? SortKey { get; init; }
+AccessibilityLiveRegion LiveRegion { get; init; }
+```
+
+## `AccessibilityStyling`
+
+`DotNative` · Class
+
+```csharp
+static T FontScaling<T>(this T node, bool enabled = true)
+```
+
+## `AdvancedLayoutExtensions`
+
+`DotNative` · Class
+
+```csharp
+static T ZIndex<T>(this T node, int value)
+static T FlowDirection<T>(this T node, FlowDirection value)
+static T RowGap<T>(this T node, float? value)
+static T ColumnGap<T>(this T node, float? value)
+static T AlignContent<T>(this T node, ContentAlignment value)
+static T Reverse<T>(this T node, bool value = true)
+static T MarginInline<T>(this T node, float? start, float? end)
+static T PaddingInline<T>(this T node, float? start, float? end)
+static T InsetInline<T>(this T node, float? start, float? end)
+static T GridColumn<T>(this T node, int column, int span = 1)
+static T GridRow<T>(this T node, int row, int span = 1)
+```
+
+## `AdvancedLayoutStyle`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<AdvancedLayoutStyle>`
+
+```csharp
+AdvancedLayoutStyle(FlowDirection FlowDirection = Inherit, float? RowGap = null, float? ColumnGap = null, ContentAlignment AlignContent = Default, bool Reverse = false, float? MarginStart = null, float? MarginEnd = null, float? PaddingStart = null, float? PaddingEnd = null, float? InsetStart = null, float? InsetEnd = null, GridDefinition? Grid = null, int GridColumn = 0, int ColumnSpan = 1, int GridRow = 0, int RowSpan = 1)
+AdvancedLayoutStyle()
+override string ToString()
+static bool operator !=(AdvancedLayoutStyle left, AdvancedLayoutStyle right)
+static bool operator ==(AdvancedLayoutStyle left, AdvancedLayoutStyle right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(AdvancedLayoutStyle other)
+void Deconstruct(out FlowDirection FlowDirection, out float? RowGap, out float? ColumnGap, out ContentAlignment AlignContent, out bool Reverse, out float? MarginStart, out float? MarginEnd, out float? PaddingStart, out float? PaddingEnd, out float? InsetStart, out float? InsetEnd, out GridDefinition? Grid, out int GridColumn, out int ColumnSpan, out int GridRow, out int RowSpan)
+FlowDirection FlowDirection { get; init; }
+float? RowGap { get; init; }
+float? ColumnGap { get; init; }
+ContentAlignment AlignContent { get; init; }
+bool Reverse { get; init; }
+float? MarginStart { get; init; }
+float? MarginEnd { get; init; }
+float? PaddingStart { get; init; }
+float? PaddingEnd { get; init; }
+float? InsetStart { get; init; }
+float? InsetEnd { get; init; }
+GridDefinition? Grid { get; init; }
+int GridColumn { get; init; }
+int ColumnSpan { get; init; }
+int GridRow { get; init; }
+int RowSpan { get; init; }
+static AdvancedLayoutStyle Default { get; }
+```
+
+## `AnimationController`
+
+`DotNative` · Class
+
+Extends or implements `ReactiveSource`, `IDisposable`
+
+```csharp
+AnimationController(IUiDispatcher dispatcher, float initialValue = 0, TimeProvider? clock = null)
+Task AnimateToAsync(float target, TimeSpan duration, Func<float, float>? easing = null, CancellationToken cancellationToken = default(CancellationToken))
+void SnapTo(float value)
+void Stop()
+void Dispose()
+float Value { get; }
+bool IsAnimating { get; }
+```
+
+## `AppAssets`
+
+`DotNative` · Class
+
+```csharp
+static bool Exists(Assembly assembly, string name)
+static Stream Open(Assembly assembly, string name)
+static Stream? TryOpen(Assembly assembly, string name)
+static byte[] ReadAllBytes(Assembly assembly, string name)
+```
+
+## `ApplicationActivation`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<ApplicationActivation>`
+
+```csharp
+ApplicationActivation(ApplicationActivationKind Kind, string Payload)
+override string ToString()
+static bool operator !=(ApplicationActivation? left, ApplicationActivation? right)
+static bool operator ==(ApplicationActivation? left, ApplicationActivation? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(ApplicationActivation? other)
+void Deconstruct(out ApplicationActivationKind Kind, out string Payload)
+ApplicationActivationKind Kind { get; init; }
+string Payload { get; init; }
+```
+
+## `ApplicationActivationKind`
+
+`DotNative` · Enum
+
+```csharp
+Uri = 0
+Notification = 1
+```
+
+## `ApplicationActivity`
+
+`DotNative` · Enum
+
+```csharp
+Active = 0
+Inactive = 1
+Background = 2
+Stopping = 3
+```
+
+## `ApplicationSession`
+
+`DotNative.Hosting` · Class
+
+Extends or implements `IDisposable`, `IAsyncDisposable`
+
+```csharp
+static ApplicationSession Begin(Func<Task> main, IUiDispatcher dispatcher, ICommandTransport transport, float width, float height, ThemeMode systemTheme = Light, AccessibilityPreferences? accessibility = null)
+static ApplicationSession Start(Action main, IUiDispatcher dispatcher, ICommandTransport transport, float width, float height)
+void Resize(float width, float height)
+void SetWindowInsets(float top, float bottom, float keyboard)
+void SetSystemAccessibility(AccessibilityPreferences preferences)
+void SetSystemTheme(ThemeMode theme)
+void SetActivity(ApplicationActivity activity)
+ValueTask DisposeAsync()
+void Dispose()
+PlatformChannels Channels { get; }
+Task Startup { get; }
+RenderHost? MountedHost { get; }
+RenderHost Host { get; }
+```
+
+## `AssetTypography`
+
+`DotNative` · Class
+
+```csharp
+static T FontSource<T>(this T node, FontSource? source)
+```
+
+## `Axis`
+
+`DotNative` · Enum
+
+```csharp
+Vertical = 0
+Horizontal = 1
+```
+
+## `BackgroundAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+BackgroundAttribute()
+```
+
+## `BackgroundImages`
+
+`DotNative` · Class
+
+```csharp
+static T BackgroundImage<T>(this T node, ImageSource? source, ImageFit fit = Cover)
+```
+
+## `BorderLineStyle`
+
+`DotNative` · Enum
+
+```csharp
+Solid = 0
+Dashed = 1
+Dotted = 2
+```
+
+## `BorderSide`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<BorderSide>`
+
+```csharp
+BorderSide()
+BorderSide(float Width, Color Color, BorderLineStyle LineStyle = Solid)
+override string ToString()
+static bool operator !=(BorderSide left, BorderSide right)
+static bool operator ==(BorderSide left, BorderSide right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(BorderSide other)
+void Deconstruct(out float Width, out Color Color, out BorderLineStyle LineStyle)
+float Width { get; init; }
+Color Color { get; init; }
+BorderLineStyle LineStyle { get; init; }
+static BorderSide None { get; }
+```
+
+## `BottomNavigationBar`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `ILayoutable`, `IVisualBox`, `IInteractive`, `IEquatable<BottomNavigationBar>`
+
+```csharp
+BottomNavigationBar(IEnumerable<BottomNavigationBarItem> items, int currentIndex, Action<int> onTap)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(BottomNavigationBar? left, BottomNavigationBar? right)
+static bool operator ==(BottomNavigationBar? left, BottomNavigationBar? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(BottomNavigationBar? other)
+protected override Type EqualityContract { get; }
+IReadOnlyList<BottomNavigationBarItem> Items { get; }
+int CurrentIndex { get; }
+Action<int> OnTap { get; }
+```
+
+## `BottomNavigationBarItem`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<BottomNavigationBarItem>`
+
+```csharp
+BottomNavigationBarItem(string Label, BottomNavigationIcon Icon = Home)
+override string ToString()
+static bool operator !=(BottomNavigationBarItem? left, BottomNavigationBarItem? right)
+static bool operator ==(BottomNavigationBarItem? left, BottomNavigationBarItem? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(BottomNavigationBarItem? other)
+void Deconstruct(out string Label, out BottomNavigationIcon Icon)
+string Label { get; init; }
+BottomNavigationIcon Icon { get; init; }
+```
+
+## `BottomNavigationIcon`
+
+`DotNative` · Enum
+
+```csharp
+Home = 0
+Search = 1
+Favorites = 2
+Profile = 3
+Settings = 4
+```
+
+## `BoxDecoration`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<BoxDecoration>`
+
+```csharp
+BoxDecoration()
+BoxDecoration(CornerRadii? Corners = null, BorderSide? Left = null, BorderSide? Top = null, BorderSide? Right = null, BorderSide? Bottom = null)
+override string ToString()
+static bool operator !=(BoxDecoration left, BoxDecoration right)
+static bool operator ==(BoxDecoration left, BoxDecoration right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(BoxDecoration other)
+void Deconstruct(out CornerRadii? Corners, out BorderSide? Left, out BorderSide? Top, out BorderSide? Right, out BorderSide? Bottom)
+CornerRadii? Corners { get; init; }
+BorderSide? Left { get; init; }
+BorderSide? Top { get; init; }
+BorderSide? Right { get; init; }
+BorderSide? Bottom { get; init; }
+```
+
+## `BoxDecorationExtensions`
+
+`DotNative` · Class
+
+```csharp
+static T CornerRadius<T>(this T node, float topLeft, float topRight, float bottomRight, float bottomLeft)
+static T CornerRadii<T>(this T node, CornerRadii? value)
+static T BorderLeft<T>(this T node, BorderSide? value)
+static T BorderTop<T>(this T node, BorderSide? value)
+static T BorderRight<T>(this T node, BorderSide? value)
+static T BorderBottom<T>(this T node, BorderSide? value)
+static T Border<T>(this T node, float width, Color color, BorderLineStyle style)
+```
+
+## `BoxShadow`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<BoxShadow>`
+
+```csharp
+BoxShadow()
+BoxShadow(Color Color, float Blur = 0, float OffsetX = 0, float OffsetY = 0)
+override string ToString()
+static bool operator !=(BoxShadow left, BoxShadow right)
+static bool operator ==(BoxShadow left, BoxShadow right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(BoxShadow other)
+void Deconstruct(out Color Color, out float Blur, out float OffsetX, out float OffsetY)
+Color Color { get; init; }
+float Blur { get; init; }
+float OffsetX { get; init; }
+float OffsetY { get; init; }
+```
+
+## `BuildContext`
+
+`DotNative` · Class
+
+```csharp
+T Get<T>()
+bool TryGet<T>(out T value)
+```
+
+## `Builder`
+
+`DotNative` · Class
+
+Extends or implements `Component`
+
+```csharp
+Builder(Func<BuildContext, Element> build)
+override Element Build(BuildContext context)
+```
+
+## `Button`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `IStateStyled`, `IInteractive`, `IVisualBox`, `ILayoutable`, `IPaddable`, `ITextFlow`, `ITextual`, `IEquatable<Button>`
+
+```csharp
+Button(string title, Action onClick)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(Button? left, Button? right)
+static bool operator ==(Button? left, Button? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(Button? other)
+protected override Type EqualityContract { get; }
+string Title { get; }
+Action OnClick { get; }
+```
+
+## `ChannelId`
+
+`DotNative.Plugins` · Struct
+
+Extends or implements `IEquatable<ChannelId>`
+
+```csharp
+ChannelId()
+ChannelId(uint Value)
+override string ToString()
+static bool operator !=(ChannelId left, ChannelId right)
+static bool operator ==(ChannelId left, ChannelId right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(ChannelId other)
+void Deconstruct(out uint Value)
+uint Value { get; init; }
+```
+
+## `Color`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<Color>`
+
+```csharp
+Color()
+Color(byte R, byte G, byte B, byte A = 255)
+override string ToString()
+static bool operator !=(Color left, Color right)
+static bool operator ==(Color left, Color right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(Color other)
+void Deconstruct(out byte R, out byte G, out byte B, out byte A)
+byte R { get; init; }
+byte G { get; init; }
+byte B { get; init; }
+byte A { get; init; }
+static Color Black { get; }
+static Color Red { get; }
+static Color Blue { get; }
+static Color White { get; }
+static Color Transparent { get; }
+```
+
+## `CommandBuffer`
+
+`DotNative` · Class
+
+```csharp
+const ushort ProtocolVersion = 3
+const int HeaderSize = 16
+const int MaximumBytes = 16777216
+CommandBuffer(int initialCapacity = 4096)
+void Reset()
+void Create(uint id, NodeKind kind)
+void SetText(uint id, string value)
+void SetPlatformView(uint id, string viewType)
+void SetStyle(uint id, Style style)
+void SetVisualStyle(uint id, VisualStyle style)
+void SetProjection(uint id, Matrix4x4 matrix)
+void SetTypography(uint id, TypographyStyle style)
+void SetAdvancedLayout(uint id, AdvancedLayoutStyle style)
+void SetFontSource(uint id, FontSource? source)
+void SetFontVariations(uint id, FontVariationSettings? settings)
+void SetTextRuns(uint id, IReadOnlyList<TextRun> runs)
+void SetEnabled(uint id, bool enabled)
+void SetBoxDecoration(uint id, BoxDecoration value)
+void SetImageTint(uint id, Color? value)
+void SetImageFit(uint id, ImageFit value)
+void SetZIndex(uint id, int value)
+void SetGradient(uint id, Gradient? gradient)
+void SetLayout(uint id, LayoutStyle layout)
+void SetChildren(uint parent, ReadOnlySpan<uint> children)
+void SetRoot(uint id)
+void Delete(uint id)
+void SetViewport(float width, float height)
+void SetLayoutDirection(uint target, FlowDirection direction)
+void SetMirrorInRtl(uint id, bool mirror)
+void SetAccessibilitySemantics(uint id, string? label, AccessibilitySemantics semantics)
+void SetAccessibilityActions(uint id, byte standard, IReadOnlyList<string> names)
+void Announce(uint node, string message, bool assertive)
+void FocusAccessibility(uint id)
+bool IsEmpty { get; }
+ReadOnlySpan<byte> WrittenSpan { get; }
+```
+
+## `Component`
+
+`DotNative` · Class
+
+Extends or implements `Element`
+
+```csharp
+virtual Element Build()
+virtual Element Build(BuildContext context)
+protected Component()
+```
+
+## `Container`
+
+`DotNative` · Class
+
+Extends or implements `ContainerNode`, `IEquatable<Container>`
+
+```csharp
+Container(Element? child = null)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(Container? left, Container? right)
+static bool operator ==(Container? left, Container? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(ContainerNode? other)
+bool Equals(Container? other)
+protected override Type EqualityContract { get; }
+```
+
+## `ContainerNode`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `ILayoutable`, `IVisualBox`, `IPaddable`, `IEquatable<ContainerNode>`
+
+```csharp
+protected ContainerNode(params Element[] children)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(ContainerNode? left, ContainerNode? right)
+static bool operator ==(ContainerNode? left, ContainerNode? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+virtual bool Equals(ContainerNode? other)
+protected ContainerNode(ContainerNode original)
+protected override Type EqualityContract { get; }
+IReadOnlyList<Element> Children { get; }
+```
+
+## `ContentAlignment`
+
+`DotNative` · Enum
+
+```csharp
+Default = 0
+Start = 1
+Center = 2
+End = 3
+Stretch = 4
+SpaceBetween = 5
+SpaceAround = 6
+SpaceEvenly = 7
+```
+
+## `ContextScope<T>`
+
+`DotNative` · Class
+
+Extends or implements `Element`
+
+```csharp
+ContextScope(T value, Element child)
+T Value { get; }
+Element Child { get; }
+```
+
+## `ContractValue`
+
+`DotNative.Plugins` · Class
+
+```csharp
+static string Child(string path, string name)
+static string Index(string path, int index)
+static IReadOnlyDictionary<string, object?> ReadRecord(object? value, string path)
+static object? RequiredMember(IReadOnlyDictionary<string, object?> map, string name, string path)
+static object? RequiredArgument(IReadOnlyDictionary<string, object?> arguments, string name, string path)
+static bool ReadBool(object? value, string path)
+static sbyte ReadI8(object? value, string path)
+static short ReadI16(object? value, string path)
+static int ReadI32(object? value, string path)
+static long ReadI64(object? value, string path)
+static byte ReadU8(object? value, string path)
+static ushort ReadU16(object? value, string path)
+static uint ReadU32(object? value, string path)
+static ulong ReadU64(object? value, string path)
+static float ReadF32(object? value, string path)
+static double ReadF64(object? value, string path)
+static decimal ReadDecimal(object? value, string path)
+static string ReadString(object? value, string path)
+static byte[] ReadBytes(object? value, string path)
+static ReadOnlyMemory<byte> ReadMemory(object? value, string path)
+static Guid ReadGuid(object? value, string path)
+static Uri ReadUri(object? value, string path)
+static DateTimeOffset ReadDateTime(object? value, string path)
+static TimeSpan ReadDuration(object? value, string path)
+static List<T> ReadList<T>(object? value, string path, Func<object?, string, T> element)
+static T[] ReadArray<T>(object? value, string path, Func<object?, string, T> element)
+static Dictionary<string, T> ReadStringMap<T>(object? value, string path, Func<object?, string, T> element)
+static Dictionary<TKey, TValue> ReadMap<TKey, TValue>(object? value, string path, Func<string, string, TKey> key, Func<object?, string, TValue> element)
+static sbyte ReadKeyI8(string key, string path)
+static short ReadKeyI16(string key, string path)
+static int ReadKeyI32(string key, string path)
+static long ReadKeyI64(string key, string path)
+static byte ReadKeyU8(string key, string path)
+static ushort ReadKeyU16(string key, string path)
+static uint ReadKeyU32(string key, string path)
+static ulong ReadKeyU64(string key, string path)
+static object WriteBool(bool value)
+static object WriteI8(sbyte value)
+static object WriteI16(short value)
+static object WriteI32(int value)
+static object WriteI64(long value)
+static object WriteU8(byte value)
+static object WriteU16(ushort value)
+static object WriteU32(uint value)
+static object WriteU64(ulong value)
+static object WriteF32(float value)
+static object WriteF64(double value)
+static object WriteDecimal(decimal value)
+static object WriteString(string value)
+static object WriteBytes(byte[] value)
+static object WriteMemory(ReadOnlyMemory<byte> value)
+static object WriteGuid(Guid value)
+static object WriteUri(Uri value)
+static object WriteDateTime(DateTimeOffset value)
+static object WriteDuration(TimeSpan value)
+static object WriteList<T>(IEnumerable<T> source, Func<T, object?> element)
+static object WriteStringMap<T>(IEnumerable<KeyValuePair<string, T>> source, Func<T, object?> element)
+static object WriteMap<TKey, TValue>(IEnumerable<KeyValuePair<TKey, TValue>> source, Func<TKey, string> key, Func<TValue, object?> element)
+static string WriteKeyI8(sbyte key)
+static string WriteKeyI16(short key)
+static string WriteKeyI32(int key)
+static string WriteKeyI64(long key)
+static string WriteKeyU8(byte key)
+static string WriteKeyU16(ushort key)
+static string WriteKeyU32(uint key)
+static string WriteKeyU64(ulong key)
+```
+
+## `CornerRadii`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<CornerRadii>`
+
+```csharp
+CornerRadii()
+CornerRadii(float TopLeft, float TopRight, float BottomRight, float BottomLeft)
+override string ToString()
+static bool operator !=(CornerRadii left, CornerRadii right)
+static bool operator ==(CornerRadii left, CornerRadii right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(CornerRadii other)
+void Deconstruct(out float TopLeft, out float TopRight, out float BottomRight, out float BottomLeft)
+float TopLeft { get; init; }
+float TopRight { get; init; }
+float BottomRight { get; init; }
+float BottomLeft { get; init; }
+```
+
+## `CrossAxisAlignment`
+
+`DotNative` · Enum
+
+```csharp
+Stretch = 0
+Start = 1
+Center = 2
+End = 3
+```

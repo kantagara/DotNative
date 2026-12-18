@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="DotNative.Tooling" />
+    <ProjectReference Include="../../tools/DotNative.Tooling/DotNative.Tooling.csproj" />
+    <ProjectReference Include="../../src/DotNative.Contracts.Generator/DotNative.Contracts.Generator.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+    <EmbeddedResource
+      Include="../../Samples/FaliNamIgrac/Platform/Android/app/build.gradle"
+      LogicalName="FniApp.gradle"
+    />
+    <EmbeddedResource
+      Include="../contracts/ReferenceContract.cs"
+      LogicalName="ReferenceContract.cs"
+    />
+    <EmbeddedResource
+      Include="../native/contracts/golden/Contracts.g.kt"
+      LogicalName="Contracts.g.kt"
+    />
+    <Compile Include="../../tools/DotNative.Cli/ContractGenerate.cs" Link="ContractGenerate.cs" />
+    <Compile
+      Include="../../tools/DotNative.Cli/MobilePublishProfile.cs"
+      Link="MobilePublishProfile.cs"
+    />
+    <Compile Include="../../tools/DotNative.Cli/ManagedSources.cs" Link="ManagedSources.cs" />
+    <Compile Include="../../tools/DotNative.Cli/RendererSelection.cs" Link="RendererSelection.cs" />
+    <Compile Include="../../tools/DotNative.Cli/PluginExample.cs" Link="PluginExample.cs" />
+    <Compile
+      Include="../../tools/DotNative.Cli/DependencyRevision.cs"
+      Link="DependencyRevision.cs"
+    />
+    <Compile
+      Include="../../tools/DotNative.Cli/AndroidLibraryGradle.cs"
+      Link="AndroidLibraryGradle.cs"
+    />
+    <Compile
+      Include="../../tools/DotNative.Cli/AndroidManifestFragments.cs"
+      Link="AndroidManifestFragments.cs"
+    />
+    <Compile Include="../../tools/DotNative.Cli/Devices.cs" Link="Devices.cs" />
+    <Compile Include="../../tools/DotNative.Cli/DesktopTarget.cs" Link="DesktopTarget.cs" />
+    <Compile
+      Include="../../tools/DotNative.Cli/DesktopPublishTarget.cs"
+      Link="DesktopPublishTarget.cs"
+    />
+    <Compile Include="../../tools/DotNative.Cli/PluginScaffold.cs" Link="PluginScaffold.cs" />
+    <Compile Include="../../tools/DotNative.Cli/CommandLine.cs" Link="CommandLine.cs" />
+    <Compile Include="../../tools/DotNative.Cli/BindingsRequest.cs" Link="BindingsRequest.cs" />
+    <Compile Include="../../tools/DotNative.Cli/CliCommands.cs" Link="CliCommands.cs" />
+    <Compile Include="../../tools/DotNative.Cli/CommandText.cs" Link="CommandText.cs" />
+  </ItemGroup>
+</Project>

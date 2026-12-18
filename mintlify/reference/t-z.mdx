@@ -1,0 +1,642 @@
+---
+title: "Core API · T–Z"
+---
+
+Declared members of `DotNative.dll`. Inherited members are listed on the base type. Use the search box to find a method or type.
+
+## `TapGesture`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<TapGesture>`
+
+```csharp
+TapGesture()
+TapGesture(int Count, Vector2 Location)
+override string ToString()
+static bool operator !=(TapGesture left, TapGesture right)
+static bool operator ==(TapGesture left, TapGesture right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(TapGesture other)
+void Deconstruct(out int Count, out Vector2 Location)
+int Count { get; init; }
+Vector2 Location { get; init; }
+```
+
+## `Text`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `ILayoutable`, `IVisualBox`, `IPaddable`, `ITextual`, `ITextFlow`, `IEquatable<Text>`
+
+```csharp
+static Text Rich(params TextRun[] runs)
+Text(string value)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(Text? left, Text? right)
+static bool operator ==(Text? left, Text? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(Text? other)
+protected override Type EqualityContract { get; }
+string Value { get; }
+```
+
+## `TextAlignment`
+
+`DotNative` · Enum
+
+```csharp
+Left = 0
+Center = 1
+Right = 2
+Justify = 3
+Start = 4
+End = 5
+```
+
+## `TextAutofill`
+
+`DotNative` · Enum
+
+```csharp
+None = 0
+Username = 1
+Password = 2
+NewPassword = 3
+Email = 4
+OneTimeCode = 5
+```
+
+## `TextCapitalization`
+
+`DotNative` · Enum
+
+```csharp
+None = 0
+Sentences = 1
+Words = 2
+Characters = 3
+```
+
+## `TextDecoration`
+
+`DotNative` · Enum
+
+```csharp
+None = 0
+Underline = 1
+Strikethrough = 2
+```
+
+## `TextField`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `IStateStyled`, `IInteractive`, `IVisualBox`, `ILayoutable`, `IPaddable`, `ITextual`, `IEquatable<TextField>`
+
+```csharp
+TextField(string value, Action<string> onChanged)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(TextField? left, TextField? right)
+static bool operator ==(TextField? left, TextField? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(TextField? other)
+protected override Type EqualityContract { get; }
+string Value { get; }
+Action<string> OnChanged { get; }
+string Placeholder { get; init; }
+FocusNode? Focus { get; init; }
+Action<bool>? OnFocusChanged { get; init; }
+TextInputOptions Input { get; init; }
+Action<string>? OnSubmitted { get; init; }
+```
+
+## `TextInputAction`
+
+`DotNative` · Enum
+
+```csharp
+Default = 0
+Done = 1
+Next = 2
+Search = 3
+Send = 4
+Go = 5
+```
+
+## `TextInputOptions`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<TextInputOptions>`
+
+```csharp
+override string ToString()
+static bool operator !=(TextInputOptions? left, TextInputOptions? right)
+static bool operator ==(TextInputOptions? left, TextInputOptions? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(TextInputOptions? other)
+TextInputOptions()
+static TextInputOptions Default { get; }
+TextKeyboard Keyboard { get; init; }
+TextInputAction Action { get; init; }
+TextCapitalization Capitalization { get; init; }
+TextAutofill Autofill { get; init; }
+Color? PlaceholderColor { get; init; }
+bool IsPassword { get; init; }
+bool IsMultiline { get; init; }
+bool Autocorrect { get; init; }
+```
+
+## `TextKeyboard`
+
+`DotNative` · Enum
+
+```csharp
+Text = 0
+Email = 1
+Number = 2
+Decimal = 3
+Telephone = 4
+Url = 5
+```
+
+## `TextOverflow`
+
+`DotNative` · Enum
+
+```csharp
+Default = 0
+Wrap = 1
+Clip = 2
+EllipsisStart = 3
+EllipsisMiddle = 4
+EllipsisEnd = 5
+```
+
+## `TextRun`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<TextRun>`
+
+```csharp
+TextRun(string Text, float? FontSize = null, Color? Foreground = null, FontWeight? Weight = null, bool? Italic = null, string? FontFamily = null, TextDecoration? Decoration = null)
+override string ToString()
+static bool operator !=(TextRun? left, TextRun? right)
+static bool operator ==(TextRun? left, TextRun? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(TextRun? other)
+void Deconstruct(out string Text, out float? FontSize, out Color? Foreground, out FontWeight? Weight, out bool? Italic, out string? FontFamily, out TextDecoration? Decoration)
+string Text { get; init; }
+float? FontSize { get; init; }
+Color? Foreground { get; init; }
+FontWeight? Weight { get; init; }
+bool? Italic { get; init; }
+string? FontFamily { get; init; }
+TextDecoration? Decoration { get; init; }
+```
+
+## `TextStyle`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<TextStyle>`
+
+```csharp
+override string ToString()
+static bool operator !=(TextStyle? left, TextStyle? right)
+static bool operator ==(TextStyle? left, TextStyle? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(TextStyle? other)
+TextStyle()
+FontSource? Font { get; init; }
+float Size { get; init; }
+FontWeight Weight { get; init; }
+Color? Foreground { get; init; }
+```
+
+## `TextTheme`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<TextTheme>`
+
+```csharp
+override string ToString()
+static bool operator !=(TextTheme? left, TextTheme? right)
+static bool operator ==(TextTheme? left, TextTheme? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(TextTheme? other)
+TextTheme()
+TextStyle Body { get; init; }
+TextStyle Title { get; init; }
+TextStyle Label { get; init; }
+TextStyle Strong { get; init; }
+TextStyle Icon { get; init; }
+```
+
+## `Theme`
+
+`DotNative` · Class
+
+Extends or implements `ContextScope<IThemeData>`
+
+```csharp
+Theme(IThemeData data, Element child)
+static IThemeData Of(BuildContext context)
+```
+
+## `ThemeData`
+
+`DotNative` · Class
+
+Extends or implements `IThemeData`, `IEquatable<ThemeData>`
+
+```csharp
+override string ToString()
+static bool operator !=(ThemeData? left, ThemeData? right)
+static bool operator ==(ThemeData? left, ThemeData? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(ThemeData? other)
+ThemeData()
+ThemeMode Mode { get; init; }
+Color Primary { get; init; }
+Color OnPrimary { get; init; }
+Color Background { get; init; }
+Color Foreground { get; init; }
+Color Surface { get; init; }
+Color SecondaryBackground { get; init; }
+Color MutedForeground { get; init; }
+Color Error { get; init; }
+Color ErrorSurface { get; init; }
+Color Success { get; init; }
+TextTheme Text { get; init; }
+float FontSize { get; init; }
+float CornerRadius { get; init; }
+static ThemeData Light { get; }
+static ThemeData Dark { get; }
+```
+
+## `ThemeMode`
+
+`DotNative` · Enum
+
+```csharp
+System = 0
+Light = 1
+Dark = 2
+```
+
+## `ThemedTypography`
+
+`DotNative` · Class
+
+```csharp
+static T TextStyle<T>(this T node, TextStyle style)
+```
+
+## `ToolbarAction`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<ToolbarAction>`
+
+```csharp
+ToolbarAction(string Title, Action Execute)
+override string ToString()
+static bool operator !=(ToolbarAction? left, ToolbarAction? right)
+static bool operator ==(ToolbarAction? left, ToolbarAction? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(ToolbarAction? other)
+void Deconstruct(out string Title, out Action Execute)
+string Title { get; init; }
+Action Execute { get; init; }
+```
+
+## `TransitionEasing`
+
+`DotNative` · Enum
+
+```csharp
+Linear = 0
+EaseInOut = 1
+EaseOutCubic = 2
+EaseInCubic = 3
+```
+
+## `TransitionProperties`
+
+`DotNative` · Enum
+
+```csharp
+None = 0
+Opacity = 1
+Transform = 2
+Colors = 4
+Border = 8
+Corners = 16
+Shadow = 32
+All = Opacity | Transform | Colors | Border | Corners | Shadow
+```
+
+## `TransitionStyling`
+
+`DotNative` · Class
+
+```csharp
+static T Transition<T>(this T node, StyleTransition? value)
+```
+
+## `TypedChannel`
+
+`DotNative.Plugins` · Class
+
+```csharp
+static TypedChannel Get(IPlatformChannels channels, NativeContract contract)
+Task VerifyAsync(CancellationToken cancellationToken = default(CancellationToken))
+Task<object?> InvokeAsync(string method, IReadOnlyDictionary<string, object?>? arguments, CancellationToken cancellationToken = default(CancellationToken))
+object? Invoke(string method, IReadOnlyDictionary<string, object?>? arguments)
+IAsyncEnumerable<object?> StreamAsync(string method, IReadOnlyDictionary<string, object?>? arguments, CancellationToken cancellationToken = default(CancellationToken))
+NativeContract Contract { get; }
+```
+
+## `Typography`
+
+`DotNative` · Class
+
+```csharp
+static T FontFamily<T>(this T node, string? value)
+static T FontWeight<T>(this T node, FontWeight value)
+static T Bold<T>(this T node, bool value = true)
+static T Italic<T>(this T node, bool value = true)
+static T TextAlignment<T>(this T node, TextAlignment value)
+static T MaxLines<T>(this T node, int? value)
+static T TextOverflow<T>(this T node, TextOverflow value)
+static T LetterSpacing<T>(this T node, float value)
+static T LineHeight<T>(this T node, float? value)
+static T TextDecoration<T>(this T node, TextDecoration value)
+static T Underline<T>(this T node, bool value = true)
+static T Strikethrough<T>(this T node, bool value = true)
+```
+
+## `TypographyStyle`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<TypographyStyle>`
+
+```csharp
+TypographyStyle(string FontFamily = "", FontWeight Weight = Normal, bool Italic = false, TextAlignment Alignment = Left, int? MaxLines = null, TextOverflow Overflow = Default, float LetterSpacing = 0, float? LineHeight = null, TextDecoration Decoration = None)
+TypographyStyle()
+override string ToString()
+static bool operator !=(TypographyStyle left, TypographyStyle right)
+static bool operator ==(TypographyStyle left, TypographyStyle right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(TypographyStyle other)
+void Deconstruct(out string FontFamily, out FontWeight Weight, out bool Italic, out TextAlignment Alignment, out int? MaxLines, out TextOverflow Overflow, out float LetterSpacing, out float? LineHeight, out TextDecoration Decoration)
+string FontFamily { get; init; }
+FontWeight Weight { get; init; }
+bool Italic { get; init; }
+TextAlignment Alignment { get; init; }
+int? MaxLines { get; init; }
+TextOverflow Overflow { get; init; }
+float LetterSpacing { get; init; }
+float? LineHeight { get; init; }
+TextDecoration Decoration { get; init; }
+static TypographyStyle Default { get; }
+```
+
+## `VStack`
+
+`DotNative` · Class
+
+Extends or implements `ContainerNode`, `IEquatable<VStack>`
+
+```csharp
+VStack(params Element[] children)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(VStack? left, VStack? right)
+static bool operator ==(VStack? left, VStack? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(ContainerNode? other)
+bool Equals(VStack? other)
+protected override Type EqualityContract { get; }
+```
+
+## `VariableTypography`
+
+`DotNative` · Class
+
+```csharp
+static T FontVariations<T>(this T node, FontVariationSettings? settings)
+```
+
+## `ViewportSize`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<ViewportSize>`
+
+```csharp
+ViewportSize()
+ViewportSize(float Width, float Height)
+override string ToString()
+static bool operator !=(ViewportSize left, ViewportSize right)
+static bool operator ==(ViewportSize left, ViewportSize right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(ViewportSize other)
+void Deconstruct(out float Width, out float Height)
+float Width { get; init; }
+float Height { get; init; }
+```
+
+## `Visibility`
+
+`DotNative` · Enum
+
+```csharp
+Visible = 0
+Hidden = 1
+Collapsed = 2
+```
+
+## `VisualStyle`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<VisualStyle>`
+
+```csharp
+VisualStyle(float Opacity = 1, float BorderWidth = 0, Color BorderColor = default(Color), BoxShadow Shadow = default(BoxShadow), float TranslationX = 0, float TranslationY = 0, float ScaleX = 1, float ScaleY = 1, float Rotation = 0, bool ClipToBounds = true)
+VisualStyle()
+override string ToString()
+static bool operator !=(VisualStyle left, VisualStyle right)
+static bool operator ==(VisualStyle left, VisualStyle right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(VisualStyle other)
+void Deconstruct(out float Opacity, out float BorderWidth, out Color BorderColor, out BoxShadow Shadow, out float TranslationX, out float TranslationY, out float ScaleX, out float ScaleY, out float Rotation, out bool ClipToBounds)
+float Opacity { get; init; }
+float BorderWidth { get; init; }
+Color BorderColor { get; init; }
+BoxShadow Shadow { get; init; }
+float TranslationX { get; init; }
+float TranslationY { get; init; }
+float ScaleX { get; init; }
+float ScaleY { get; init; }
+float Rotation { get; init; }
+bool ClipToBounds { get; init; }
+static VisualStyle Default { get; }
+```
+
+## `VisualStyling`
+
+`DotNative` · Class
+
+```csharp
+static T Opacity<T>(this T node, float value)
+static T Border<T>(this T node, float width, Color color)
+static T Shadow<T>(this T node, BoxShadow value)
+static T Shadow<T>(this T node, Color color, float blur, float offsetX = 0, float offsetY = 0)
+static T ClipToBounds<T>(this T node, bool value = true)
+static T Translate<T>(this T node, float x, float y)
+static T Scale<T>(this T node, float value)
+static T Scale<T>(this T node, float x, float y)
+static T Rotate<T>(this T node, float degrees)
+static T ProjectiveTransform<T>(this T node, Matrix4x4 matrix)
+```
+
+## `WebNavigationError`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<WebNavigationError>`
+
+```csharp
+WebNavigationError(string Url, long Code, string Message)
+override string ToString()
+static bool operator !=(WebNavigationError? left, WebNavigationError? right)
+static bool operator ==(WebNavigationError? left, WebNavigationError? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(WebNavigationError? other)
+void Deconstruct(out string Url, out long Code, out string Message)
+string Url { get; init; }
+long Code { get; init; }
+string Message { get; init; }
+```
+
+## `WebView`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `ILayoutable`, `IVisualBox`, `IEquatable<WebView>`
+
+```csharp
+WebView(Uri url)
+static WebView FromHtml(string html, Uri? baseUrl = null)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(WebView? left, WebView? right)
+static bool operator ==(WebView? left, WebView? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(WebView? other)
+protected override Type EqualityContract { get; }
+Uri? Url { get; }
+string? Html { get; }
+Uri? BaseUrl { get; }
+WebViewController? Controller { get; init; }
+IReadOnlyList<string>? AllowedHosts { get; init; }
+Func<Uri, bool>? OnNavigationBlocked { get; init; }
+bool JavaScriptEnabled { get; init; }
+string BridgeName { get; init; }
+Action<string>? OnMessage { get; init; }
+Action<Uri>? OnNavigationStarted { get; init; }
+Action<Uri>? OnNavigationFinished { get; init; }
+Action<WebNavigationError>? OnNavigationFailed { get; init; }
+Action<Uri>? OnUrlChanged { get; init; }
+```
+
+## `WebViewController`
+
+`DotNative` · Class
+
+```csharp
+Task<string> EvaluateJavaScriptAsync(string script, CancellationToken cancellation = default(CancellationToken))
+void GoBack()
+void GoForward()
+void Reload()
+void Stop()
+WebViewController()
+TimeSpan ScriptTimeout { get; init; }
+bool IsAttached { get; }
+```
+
+## `WheelPicker`
+
+`DotNative` · Class
+
+Extends or implements `Component`, `IDisposable`
+
+```csharp
+WheelPicker(IReadOnlyList<string> items, int initialIndex, Action<int> onChanged, IUiDispatcher dispatcher)
+void SetItems(IReadOnlyList<string> items, int selectedIndex)
+override Element Build(BuildContext context)
+void Dispose()
+float Height { get; init; }
+float ItemExtent { get; init; }
+float VerticalPadding { get; init; }
+float HorizontalPadding { get; init; }
+float Squeeze { get; init; }
+float DiameterRatio { get; init; }
+float Perspective { get; init; }
+float OutsideOpacity { get; init; }
+bool Looping { get; init; }
+float? DividerSpacing { get; init; }
+float DividerThickness { get; init; }
+bool ShowDividers { get; init; }
+float FontSize { get; init; }
+FontSource? Font { get; init; }
+Color Foreground { get; init; }
+```
+
+## `WindowInsets`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<WindowInsets>`
+
+```csharp
+WindowInsets()
+WindowInsets(float Top, float Bottom, float Keyboard)
+override string ToString()
+static bool operator !=(WindowInsets left, WindowInsets right)
+static bool operator ==(WindowInsets left, WindowInsets right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(WindowInsets other)
+void Deconstruct(out float Top, out float Bottom, out float Keyboard)
+float Top { get; init; }
+float Bottom { get; init; }
+float Keyboard { get; init; }
+```

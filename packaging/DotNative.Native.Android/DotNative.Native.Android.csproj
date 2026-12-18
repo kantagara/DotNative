@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>DotNative.Native.Android</PackageId>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Authors>DotNative</Authors>
+    <Description>DotNative Rust and JNI static library for Android ARM64.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <None
+      Update="buildTransitive/DotNative.Native.Android.targets"
+      Pack="true"
+      PackagePath="buildTransitive/DotNative.Native.Android.targets"
+    />
+    <None
+      Include="../../native/core/target/aarch64-linux-android/release/libcore.a"
+      Pack="true"
+      PackagePath="runtimes/linux-bionic-arm64/native/"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+    <None Include="../../THIRD_PARTY_NOTICES" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

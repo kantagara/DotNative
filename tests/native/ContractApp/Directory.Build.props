@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- Like Samples/: develop against repository sources, not NuGet packages. -->
+    <DotNativeDevelopment Condition="'$(DotNativeDevelopment)' == ''">true</DotNativeDevelopment>
+    <DotNativeRepositoryRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../..'))/</DotNativeRepositoryRoot>
+  </PropertyGroup>
+</Project>

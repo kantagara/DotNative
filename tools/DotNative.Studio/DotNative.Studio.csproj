@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);DOTNATIVE_STUDIO</DefineConstants>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationId>dev.dotnative.studio</ApplicationId>
+    <DotNativeStartupType>DotNative.Studio.Program</DotNativeStartupType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'osx-arm64' and '$(DotNativeBindingsPlatform)' == ''">
+    <DefineConstants>$(DefineConstants);STUDIO_APPKIT</DefineConstants>
+    <StudioMacBundle>true</StudioMacBundle>
+    <PublishAot>true</PublishAot>
+    <DotNativeDevelopment>true</DotNativeDevelopment>
+    <DotNativeRepositoryRoot>$(MSBuildThisFileDirectory)../../</DotNativeRepositoryRoot>
+  </PropertyGroup>
+  <Import
+    Project="../../eng/DotNative.Development.targets"
+    Condition="'$(StudioMacBundle)' == 'true'"
+  />
+  <Import
+    Project="../../eng/DotNative.Bindings.Sample.props"
+    Condition="'$(DotNativeBindingsPlatform)' != ''"
+  />
+  <ItemGroup>
+    <ProjectReference
+      Condition="'$(StudioMacBundle)' != 'true' and '$(DotNativeBindingsPlatform)' == ''"
+      Include="../../src/DotNative/DotNative.csproj"
+    />
+    <ProjectReference Include="../DotNative.Tooling/DotNative.Tooling.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+    <Compile Include="../../Samples/Tempo/App.cs" Link="Tempo.cs" />
+    <EmbeddedResource Include="Assets/*.png" LogicalName="Studio.%(Filename).png" />
+    <EmbeddedResource Include="../../Samples/Tempo/App.cs" LogicalName="Tempo.cs" />
+    <InternalsVisibleTo Include="DotNative.Studio.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,44 @@
+---
+title: "Build native apps in C#"
+sidebarTitle: "Introduction"
+description: "Write a component once. DotNative lays it out with Rust and Taffy, then mounts the platform’s own controls."
+---
+**Developer preview · DotNative `0.1.0-rc.5`** · [Source](https://github.com/kantagara/DotNative/tree/v0.1.0-rc.5)
+
+Run [`dotnative publish`](/platforms#publish-on-macos) on an Apple Silicon Mac to get a single executable. Connect a plugin and register its services with [`dotnative plugin add`](/plugin-authoring#connect-a-plugin-to-an-app).
+
+<CardGroup cols={2}>
+  <Card title="Run your first app" icon="terminal" href="/quickstart">Create a counter and inspect its native platform projects.</Card>
+  <Card title="Explore working samples" icon="code" href="https://github.com/kantagara/DotNative/tree/main/Samples">See navigation, forms and platform integrations in context.</Card>
+</CardGroup>
+
+## A counter with one piece of state
+
+```csharp Counter.cs
+using DotNative;
+
+public sealed class Counter : Component
+{
+    private readonly State<int> count = new(0);
+
+    public override Element Build() =>
+        new VStack(
+            new Text($"Count: {count.Value}").FontSize(28),
+            new Button("Increment", () => count.Value++)
+        ).Spacing(12).Padding(24);
+}
+```
+
+Reading `count.Value` during `Build()` subscribes the component to changes. Press the button and the next build describes the new text. The managed runtime sends a binary diff to Rust. The native adapter updates the existing label.
+
+## Choose a target
+
+| Target | Native controls | Build and run |
+| --- | --- | --- |
+| iOS | UIKit | Apple Silicon simulator or provisioned device |
+| Android | Android Views | Managed mobile builds or experimental NativeAOT |
+| macOS | AppKit | Single executable or Finder app on Apple Silicon |
+| Windows | WinUI 3 | `dotnet run` for development; `dotnative publish windows` for a standalone app folder |
+| Linux | GTK 4 | `dotnet run` for development; `dotnative publish linux` for a standalone app folder |
+
+<Note>DotNative is a release candidate. The optional SkiaSharp renderer is experimental and lives in the source repository. Start with native controls for the NuGet template.</Note>

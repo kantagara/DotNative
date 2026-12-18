@@ -1,0 +1,860 @@
+---
+title: "Core API · M–P"
+---
+
+Declared members of `DotNative.dll`. Inherited members are listed on the base type. Use the search box to find a method or type.
+
+## `MainAxisAlignment`
+
+`DotNative` · Enum
+
+```csharp
+Start = 0
+Center = 1
+End = 2
+SpaceBetween = 3
+SpaceAround = 4
+SpaceEvenly = 5
+```
+
+## `MainEntry`
+
+`DotNative.Hosting` · Class
+
+```csharp
+static Task Invoke(Action main)
+static Task Invoke(Func<Task> main)
+```
+
+## `MainThreadAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+MainThreadAttribute()
+```
+
+## `MethodChannel`
+
+`DotNative.Plugins` · Class
+
+```csharp
+Task<object?> InvokeMethodAsync(string method, object? arguments = null, CancellationToken cancellationToken = default(CancellationToken))
+Task<object?> InvokeAsync(string method, object? arguments = null, CancellationToken cancellationToken = default(CancellationToken))
+```
+
+## `ModalOptions`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<ModalOptions>`
+
+```csharp
+override string ToString()
+static bool operator !=(ModalOptions? left, ModalOptions? right)
+static bool operator ==(ModalOptions? left, ModalOptions? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(ModalOptions? other)
+ModalOptions()
+ModalPresentationStyle Style { get; init; }
+IReadOnlyList<SheetDetent> Detents { get; init; }
+int SelectedDetent { get; init; }
+bool ShowGrabber { get; init; }
+bool DismissOnDrag { get; init; }
+bool Animated { get; init; }
+Func<ValueTask<bool>>? CanDismiss { get; init; }
+Action<int>? DetentChanged { get; init; }
+```
+
+## `ModalPresentationStyle`
+
+`DotNative` · Enum
+
+```csharp
+FullScreen = 0
+Sheet = 1
+```
+
+## `NamedChannels`
+
+`DotNative.Plugins` · Class
+
+```csharp
+static ChannelId GetId(string name, uint version = 1)
+static MethodChannel Get(this IPlatformChannels channels, string name, uint version = 1)
+```
+
+## `NativeCallbackAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+NativeCallbackAttribute(string name)
+string Name { get; }
+uint Version { get; set; }
+```
+
+## `NativeCallbackHandler`
+
+`DotNative.Plugins` · Class
+
+```csharp
+abstract NativeCallbackKind Describe(string method)
+virtual object? Invoke(string method, IReadOnlyDictionary<string, object?> arguments)
+virtual ValueTask<object?> InvokeAsync(string method, IReadOnlyDictionary<string, object?> arguments, CancellationToken cancellationToken)
+protected NativeCallbackHandler()
+abstract NativeContract Contract { get; }
+```
+
+## `NativeCallbackKind`
+
+`DotNative.Plugins` · Enum
+
+```csharp
+Unknown = 0
+Sync = 1
+SyncBackground = 2
+Async = 3
+AsyncBackground = 4
+```
+
+## `NativeCallbacks`
+
+`DotNative.Plugins` · Class
+
+```csharp
+static IDisposable Register(IPlatformChannels channels, NativeCallbackHandler handler)
+```
+
+## `NativeChannelAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+NativeChannelAttribute(string name)
+string Name { get; }
+uint Version { get; set; }
+```
+
+## `NativeChannelException`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `PluginException`
+
+```csharp
+NativeChannelException(string code, string message, object? details = null)
+```
+
+## `NativeContract`
+
+`DotNative.Plugins` · Class
+
+```csharp
+NativeContract(string name, uint version, string hash)
+string Name { get; }
+uint Version { get; }
+string Hash { get; }
+ChannelId Id { get; }
+```
+
+## `NativeContractMismatchException`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `NativeChannelException`
+
+```csharp
+NativeContractMismatchException(string channel, uint expectedVersion, string expectedHash, uint? actualVersion, string? actualHash)
+string Channel { get; }
+uint ExpectedVersion { get; }
+string ExpectedHash { get; }
+uint? ActualVersion { get; }
+string? ActualHash { get; }
+```
+
+## `NativeEngineException`
+
+`DotNative` · Class
+
+Extends or implements `Exception`
+
+```csharp
+NativeEngineException(string message, bool stateUnchanged)
+bool StateUnchanged { get; }
+```
+
+## `NativeErrorAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+NativeErrorAttribute(string code)
+string Code { get; }
+```
+
+## `NativeEventKind`
+
+`DotNative` · Enum
+
+```csharp
+Click = 1
+TextChanged = 2
+ValueChanged = 3
+FocusChanged = 4
+NavigationShown = 5
+NavigationStarted = 6
+PressedChanged = 7
+HoverChanged = 8
+TextSubmitted = 9
+ScrollChanged = 10
+LayoutMeasured = 11
+ScrollTapped = 12
+ScrollDraggingChanged = 13
+ScrollFling = 14
+OpenUri = 20
+OpenNotification = 21
+AccessibilityActivate = 30
+AccessibilityIncrement = 31
+AccessibilityDecrement = 32
+AccessibilityCustomAction = 33
+AccessibilityFocusChanged = 34
+BackRequested = 35
+ModalDismissRequested = 36
+ModalDismissed = 37
+ModalPresented = 38
+ModalDetentChanged = 39
+Tap = 40
+LongPress = 41
+Pan = 42
+Pinch = 43
+Rotation = 44
+Swipe = 45
+GestureAction = 46
+DateChanged = 47
+WebNavigationStarted = 48
+WebNavigationFinished = 49
+WebNavigationFailed = 50
+WebUrlChanged = 51
+WebNavigationBlocked = 52
+WebScriptResult = 53
+WebMessage = 54
+DialogResult = 55
+LocaleChanged = 56
+```
+
+## `NativeMethodAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+NativeMethodAttribute(string name)
+string Name { get; }
+```
+
+## `NativeNameAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+NativeNameAttribute(string name)
+string Name { get; }
+```
+
+## `NativePlatform`
+
+`DotNative` · Enum
+
+```csharp
+Unknown = 0
+IOS = 1
+Android = 2
+MacOS = 3
+Windows = 4
+Linux = 5
+```
+
+## `NativeProtocolMismatchException`
+
+`DotNative` · Class
+
+Extends or implements `Exception`
+
+```csharp
+NativeProtocolMismatchException(uint managedVersion, uint nativeVersion, uint nativeMinimumVersion, string message)
+uint ManagedVersion { get; }
+uint NativeVersion { get; }
+uint NativeMinimumVersion { get; }
+```
+
+## `NativeThrowsAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+NativeThrowsAttribute(Type exceptionType)
+Type ExceptionType { get; }
+```
+
+## `NativeTransport`
+
+`DotNative` · Class
+
+Extends or implements `ICommandTransport`, `IPluginTransport`
+
+```csharp
+static void EnsureCompatibleNativeCore()
+void ResetPlugins()
+void SendPlugin(ReadOnlySpan<byte> message)
+void DispatchPluginReplies(PlatformChannels channels)
+bool TryPumpReplies(PlatformChannels channels)
+void DispatchPendingEvents(RenderHost host)
+static void DispatchEvent(ReadOnlySpan<byte> data, RenderHost host)
+void Flush(ReadOnlySpan<byte> commands)
+NativeTransport()
+```
+
+## `NavigationHost`
+
+`DotNative` · Class
+
+Extends or implements `Component`
+
+```csharp
+NavigationHost(Navigator navigator)
+override Element Build(BuildContext context)
+```
+
+## `NavigationOptions`
+
+`DotNative` · Class
+
+```csharp
+NavigationOptions()
+ScreenOptions Defaults { get; set; }
+RouteTable Routes { get; }
+bool HandleDeepLinks { get; set; }
+TimeSpan NativeConfirmationTimeout { get; set; }
+```
+
+## `NavigationServices`
+
+`DotNative` · Class
+
+```csharp
+static IServiceCollection AddDotNativeNavigation(this IServiceCollection services, ScreenOptions? defaults = null)
+static IServiceCollection AddDotNativeNavigation(this IServiceCollection services, Action<NavigationOptions> configure)
+```
+
+## `NavigationTitleDisplay`
+
+`DotNative` · Enum
+
+```csharp
+Inline = 0
+Large = 1
+```
+
+## `NavigationTransition`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<NavigationTransition>`
+
+```csharp
+override string ToString()
+static bool operator !=(NavigationTransition? left, NavigationTransition? right)
+static bool operator ==(NavigationTransition? left, NavigationTransition? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(NavigationTransition? other)
+NavigationTransition()
+NavigationTransitionKind Kind { get; init; }
+TimeSpan Duration { get; init; }
+TransitionEasing Easing { get; init; }
+```
+
+## `NavigationTransitionKind`
+
+`DotNative` · Enum
+
+```csharp
+PlatformDefault = 0
+Slide = 1
+Fade = 2
+None = 3
+```
+
+## `Navigator`
+
+`DotNative` · Class
+
+Extends or implements `ReactiveSource`, `IAsyncDisposable`
+
+```csharp
+Navigator(IServiceScopeFactory scopes, IUiDispatcher dispatcher, PresentationTarget? target = null)
+Task PushAsync<T>(string? title = null)
+Task<TResult?> PushAsync<TScreen, TResult>(object? arguments = null, string? title = null)
+Task PushRouteAsync(string location, object? arguments = null)
+Task<TResult?> PushRouteAsync<TResult>(string location, object? arguments = null)
+Task<bool> PopAsync()
+Task<bool> PopAsync<TResult>(TResult result)
+Task<bool> MaybePopAsync()
+Task<TResult?> PresentAsync<TScreen, TResult>(ModalOptions? options = null, object? arguments = null, string? title = null)
+Task<TResult?> PresentRouteAsync<TResult>(string location, ModalOptions? options = null, object? arguments = null)
+Task<bool> DismissAsync()
+Task<bool> DismissAsync<TResult>(TResult result)
+Task<bool> MaybeDismissAsync()
+Task<bool> OpenUriAsync(string uri)
+IReadOnlyList<string> SaveState()
+Task<bool> RestoreAsync(IEnumerable<string> locations)
+IDisposable ConnectActivations(IApplicationActivations activations)
+ValueTask DisposeAsync()
+ScreenOptions DefaultOptions { get; init; }
+RouteTable Routes { get; init; }
+TimeSpan NativeConfirmationTimeout { get; init; }
+int Count { get; }
+bool CanPop { get; }
+int ModalCount { get; }
+Component? Current { get; }
+Component? CurrentModal { get; }
+```
+
+## `NestedScrollMode`
+
+`DotNative` · Enum
+
+```csharp
+Chain = 0
+Contain = 1
+```
+
+## `Node`
+
+`DotNative` · Class
+
+Extends or implements `Element`, `IEquatable<Node>`
+
+```csharp
+override string ToString()
+protected virtual bool PrintMembers(StringBuilder builder)
+static bool operator !=(Node? left, Node? right)
+static bool operator ==(Node? left, Node? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+virtual bool Equals(Node? other)
+protected Node(Node original)
+protected Node()
+protected virtual Type EqualityContract { get; }
+string? Key { get; init; }
+string? AccessibilityLabel { get; init; }
+ImageSource? BackgroundImageSource { get; }
+ImageFit BackgroundImageFit { get; }
+bool AllowsFontScaling { get; }
+bool IsEnabled { get; }
+StyleTransition? TransitionStyle { get; }
+BoxDecoration Decoration { get; }
+int ZIndex { get; }
+Gradient? Gradient { get; }
+AdvancedLayoutStyle AdvancedLayout { get; }
+LayoutStyle Layout { get; }
+VisualStyle Visual { get; }
+FontSource? FontAsset { get; }
+FontVariationSettings? FontVariation { get; }
+TypographyStyle Typography { get; }
+Style Style { get; }
+AccessibilitySemantics AccessibilitySemantics { get; }
+```
+
+## `NodeKind`
+
+`DotNative` · Enum
+
+```csharp
+VStack = 1
+Text = 2
+Button = 3
+ScrollView = 4
+TextField = 5
+Switch = 6
+Slider = 7
+Image = 8
+Icon = 9
+Navigation = 10
+NavigationPage = 11
+RadioButton = 12
+NavigationHeader = 13
+BottomNavigationBar = 14
+DesktopNavigation = 15
+PlatformView = 16
+ModalHost = 17
+Picker = 18
+DatePicker = 19
+WebView = 20
+```
+
+## `OpCode`
+
+`DotNative` · Enum
+
+```csharp
+Create = 1
+SetText = 2
+SetStyle = 3
+SetChildren = 4
+SetRoot = 5
+Delete = 6
+SetViewport = 7
+SetLayout = 8
+SetControl = 9
+SetImage = 10
+SetHeader = 11
+SetScroll = 12
+SetHeaderOpacity = 13
+SetFlexShrink = 14
+SetScrollAxis = 15
+SetExtendedLayout = 16
+SetVisualStyle = 17
+SetTypography = 18
+SetLayoutBehavior = 19
+SetAdvancedLayout = 20
+SetGradient = 21
+SetZIndex = 22
+SetImageFit = 23
+SetImageTint = 24
+SetBackgroundImage = 25
+SetBoxDecoration = 26
+SetEnabled = 27
+SetTextRuns = 28
+SetFontVariations = 29
+SetFontSource = 30
+SetNavigationTransition = 31
+SetBottomNavigation = 32
+SetDesktopNavigation = 33
+SetTextInput = 34
+SetScrollPosition = 35
+ObserveLayout = 36
+SetVirtualList = 37
+SetProjection = 38
+RegisterFont = 39
+SetFontReference = 40
+SetPlatformView = 41
+SetAccessibilitySemantics = 50
+SetAccessibilityActions = 51
+Announce = 52
+FocusAccessibility = 53
+SetModal = 55
+SetBackInterception = 56
+SetGestures = 60
+SetRefresh = 61
+SetSwipeActions = 62
+SetPicker = 65
+SetDatePicker = 66
+SetWebSource = 67
+SetWebPolicy = 68
+EvaluateScript = 69
+SetWebBridge = 70
+ShowDialog = 71
+DismissDialog = 72
+WebCommand = 73
+SetLayoutDirection = 75
+SetMirrorInRtl = 76
+```
+
+## `PanAxis`
+
+`DotNative` · Enum
+
+```csharp
+Free = 0
+Horizontal = 1
+Vertical = 2
+```
+
+## `PanGesture`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<PanGesture>`
+
+```csharp
+PanGesture()
+PanGesture(GestureState State, Vector2 Translation, Vector2 Velocity, Vector2 Location)
+override string ToString()
+static bool operator !=(PanGesture left, PanGesture right)
+static bool operator ==(PanGesture left, PanGesture right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(PanGesture other)
+void Deconstruct(out GestureState State, out Vector2 Translation, out Vector2 Velocity, out Vector2 Location)
+GestureState State { get; init; }
+Vector2 Translation { get; init; }
+Vector2 Velocity { get; init; }
+Vector2 Location { get; init; }
+```
+
+## `Picker`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `IStateStyled`, `IInteractive`, `IVisualBox`, `ILayoutable`, `IEquatable<Picker>`
+
+```csharp
+const int MaximumOptions = 10000
+Picker(IEnumerable<string> options, int selectedIndex, Action<int> onChanged)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(Picker? left, Picker? right)
+static bool operator ==(Picker? left, Picker? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(Picker? other)
+protected override Type EqualityContract { get; }
+IReadOnlyList<string> Options { get; }
+int SelectedIndex { get; }
+Action<int> OnChanged { get; }
+string Placeholder { get; init; }
+PickerStyle Presentation { get; init; }
+```
+
+## `PickerStyle`
+
+`DotNative` · Enum
+
+```csharp
+Menu = 0
+Wheel = 1
+```
+
+## `PinchGesture`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<PinchGesture>`
+
+```csharp
+PinchGesture()
+PinchGesture(GestureState State, float Scale, float Velocity, Vector2 Location)
+override string ToString()
+static bool operator !=(PinchGesture left, PinchGesture right)
+static bool operator ==(PinchGesture left, PinchGesture right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(PinchGesture other)
+void Deconstruct(out GestureState State, out float Scale, out float Velocity, out Vector2 Location)
+GestureState State { get; init; }
+float Scale { get; init; }
+float Velocity { get; init; }
+Vector2 Location { get; init; }
+```
+
+## `PlatformChannels`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `IPlatformChannels`, `IDisposable`
+
+```csharp
+PlatformChannels(IUiDispatcher dispatcher, IPluginTransport? transport)
+MethodChannel Get(ChannelId id)
+void AcceptReply(ReadOnlySpan<byte> message)
+void Dispose()
+byte[] InvokeHostInline(ReadOnlySpan<byte> request)
+void AcceptSyncHostCall(byte[] request, Action<byte[]> reply)
+void AcceptHostCall(ReadOnlySpan<byte> message)
+TimeSpan SyncTimeout { get; set; }
+```
+
+## `PlatformView`
+
+`DotNative` · Class
+
+Extends or implements `Node`, `ILayoutable`, `IVisualBox`, `IEquatable<PlatformView>`
+
+```csharp
+PlatformView(string viewType)
+override string ToString()
+protected override bool PrintMembers(StringBuilder builder)
+static bool operator !=(PlatformView? left, PlatformView? right)
+static bool operator ==(PlatformView? left, PlatformView? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+override sealed bool Equals(Node? other)
+bool Equals(PlatformView? other)
+protected override Type EqualityContract { get; }
+string ViewType { get; }
+```
+
+## `PluginArgs`
+
+`DotNative.Plugins` · Class
+
+```csharp
+static Dictionary<string, object?> Create(params (string Name, object? Value)[] fields)
+```
+
+## `PluginCodec`
+
+`DotNative.Plugins` · Class
+
+```csharp
+const int MaximumBytes = 1048576
+static byte[] Encode(object? value)
+static object? Decode(ReadOnlySpan<byte> bytes)
+```
+
+## `PluginException`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Exception`
+
+```csharp
+PluginException(string code, string message, object? details = null)
+string Code { get; }
+object? Details { get; }
+```
+
+## `PluginRuntime`
+
+`DotNative.Plugins` · Class
+
+```csharp
+static PluginRuntimeContext Current { get; }
+```
+
+## `PluginRuntimeContext`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `IEquatable<PluginRuntimeContext>`
+
+```csharp
+PluginRuntimeContext(IPlatformChannels Channels, PresentationTarget Target)
+override string ToString()
+static bool operator !=(PluginRuntimeContext? left, PluginRuntimeContext? right)
+static bool operator ==(PluginRuntimeContext? left, PluginRuntimeContext? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(PluginRuntimeContext? other)
+void Deconstruct(out IPlatformChannels Channels, out PresentationTarget Target)
+IPlatformChannels Channels { get; init; }
+PresentationTarget Target { get; init; }
+```
+
+## `PluralCategory`
+
+`DotNative` · Enum
+
+```csharp
+Zero = 0
+One = 1
+Two = 2
+Few = 3
+Many = 4
+Other = 5
+```
+
+## `PluralRules`
+
+`DotNative` · Class
+
+```csharp
+static PluralCategory Select(string languageTag, decimal number)
+static PluralCategory Select(CultureInfo culture, decimal number)
+```
+
+## `PositionInsets`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<PositionInsets>`
+
+```csharp
+PositionInsets()
+PositionInsets(float? Left = null, float? Top = null, float? Right = null, float? Bottom = null)
+override string ToString()
+static bool operator !=(PositionInsets left, PositionInsets right)
+static bool operator ==(PositionInsets left, PositionInsets right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(PositionInsets other)
+void Deconstruct(out float? Left, out float? Top, out float? Right, out float? Bottom)
+float? Left { get; init; }
+float? Top { get; init; }
+float? Right { get; init; }
+float? Bottom { get; init; }
+```
+
+## `PositionMode`
+
+`DotNative` · Enum
+
+```csharp
+Relative = 0
+Absolute = 1
+```
+
+## `Positioning`
+
+`DotNative` · Class
+
+```csharp
+static T WidthPercent<T>(this T node, float value)
+static T HeightPercent<T>(this T node, float value)
+static T AspectRatio<T>(this T node, float? value)
+static T Position<T>(this T node, PositionMode value)
+static T Visibility<T>(this T node, Visibility value)
+static T Insets<T>(this T node, PositionInsets value)
+static T Left<T>(this T node, float? value)
+static T Top<T>(this T node, float? value)
+static T Right<T>(this T node, float? value)
+static T Bottom<T>(this T node, float? value)
+```
+
+## `PresentationTarget`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<PresentationTarget>`
+
+```csharp
+PresentationTarget(NativePlatform Platform)
+override string ToString()
+static bool operator !=(PresentationTarget? left, PresentationTarget? right)
+static bool operator ==(PresentationTarget? left, PresentationTarget? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(PresentationTarget? other)
+void Deconstruct(out NativePlatform Platform)
+NativePlatform Platform { get; init; }
+static PresentationTarget Local { get; }
+```
+
+## `PrimaryButton`
+
+`DotNative` · Class
+
+Extends or implements `Component`
+
+```csharp
+PrimaryButton(string title, Action onClick, string? key = null)
+override Element Build()
+override Element Build(BuildContext context)
+```

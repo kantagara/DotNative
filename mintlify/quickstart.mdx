@@ -1,0 +1,76 @@
+---
+title: "Your first app"
+description: "Install the DotNative template and run the same counter on your target platform."
+---
+## Install the template
+
+Use the .NET 10 SDK. The default rc.5 app uses prebuilt native libraries. Install Rust 1.94.0 only for source renderer builds or static desktop plugin builds. Check the active SDK with `dotnet --version` in the directory where you want to create your project.
+
+```bash
+dotnet new install DotNative.Templates@0.1.0-rc.5
+dotnet new dotnative -n Trail
+cd Trail
+```
+
+The template sets up the references. You do not need to add any `DotNative.Runtime.*` packages. [See what each package does](/packages).
+
+## Install the matching CLI
+
+For publishing, plugins and diagnostics, install the CLI once per machine.
+
+```bash
+dotnet tool install --global DotNative.Cli --version 0.1.0-rc.5
+dotnative doctor
+```
+
+If you already have the CLI, use `dotnet tool update` with the same flags. To review missing Android tools and approve supported repairs, run `dotnative doctor android --fix`. The CLI checks the setup again after installation.
+
+## Launch the counter
+
+<Tabs>
+  <Tab title="macOS">
+    Install Xcode on an Apple Silicon Mac. From the generated project, run
+    ```bash
+    dotnet run -r osx-arm64
+    ```
+    The AppKit window runs as a local app bundle. To build a [single executable](/platforms#publish-on-macos), run `dotnative publish`.
+  </Tab>
+  <Tab title="iOS">
+    On an Apple Silicon Mac, install Xcode and boot an iOS simulator. Run
+    ```bash
+    dotnet run
+    ```
+    If more than one simulator is running, list them with `xcrun simctl list devices booted` and pass the chosen identifier after `dotnet run --`.
+  </Tab>
+  <Tab title="Android">
+    On Apple Silicon, install SDK 36, JDK 17 and NDK 29.0.14206865. Boot an ARM64 emulator and confirm it appears in `adb devices`.
+    ```bash
+    dotnet run -r linux-bionic-arm64 -p:DisableUnsupportedError=true
+    ```
+    This command uses the experimental NativeAOT path. For a signed AAB, use the managed publishing workflow.
+  </Tab>
+  <Tab title="Windows">
+    Install Visual Studio Build Tools with Desktop development with C++ and the Windows SDK. The template launcher uses the x64 MSVC toolchain.
+    ```powershell
+    dotnet run
+    ```
+  </Tab>
+  <Tab title="Linux">
+    Install GTK 4.8 or newer. In a graphical session on Ubuntu 24.04, run
+    ```bash
+    sudo apt install libgtk-4-1
+    mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}"
+    dotnet run
+    ```
+  </Tab>
+</Tabs>
+
+## Make the first edit
+
+Press **Increment** twice, then **Reset**. The number should return to zero. Open `App.cs` and change the increment handler from `() => _count.Value++` to `() => _count.Value += 5`. Relaunch and verify that the first tap displays 5.
+
+<Accordion title="Where is Program.cs?">
+  The template puts the entry point and root component in `App.cs`. Register services in `Main()` before building the application. Keep UI declarations in `Build()`. Existing apps can keep `Program.Main`.
+</Accordion>
+
+Native project files live in `Platform/Android`, `Platform/iOS`, `Platform/Mac`, `Platform/Windows` and `Platform/Linux`. Edit these directly when a feature needs platform code. On Windows and Linux, `dotnet run` starts a development host with hot reload; `dotnative publish windows|linux` builds a standalone one-process application folder (see [Windows and Linux desktop](/desktop-preview#publishing-a-standalone-application)).

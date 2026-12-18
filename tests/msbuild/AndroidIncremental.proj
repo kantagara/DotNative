@@ -1,0 +1,34 @@
+<Project DefaultTargets="Verify" TreatAsLocalProperty="IntermediateOutputPath">
+  <!-- Simulate the two SDK targets without requiring an installed Android workload. -->
+  <PropertyGroup>
+    <DotNativeBindingsPlatform>android</DotNativeBindingsPlatform>
+    <_AndroidRuntime>NativeAOT</_AndroidRuntime>
+    <IntermediateOutputPath>$(MSBuildThisFileDirectory)obj/$([System.Guid]::NewGuid())/</IntermediateOutputPath>
+    <_GenerateResourceDesignerAssemblyOutput>$(IntermediateOutputPath)designer.dll</_GenerateResourceDesignerAssemblyOutput>
+    <_OuterIntermediateAssembly>$(IntermediateOutputPath)app.dll</_OuterIntermediateAssembly>
+    <Same>$(IntermediateOutputPath)linked/same.dll</Same>
+    <Changed>$(IntermediateOutputPath)linked/changed.dll</Changed>
+  </PropertyGroup>
+  <Import Project="../../eng/DotNative.Bindings.targets" />
+  <Target Name="Prepare">
+    <MakeDir Directories="$(IntermediateOutputPath)linked" />
+    <Touch Files="$(_GenerateResourceDesignerAssemblyOutput);$(Same);$(Changed);$(_OuterIntermediateAssembly)" AlwaysCreate="true" Time="2001-01-01T00:00:00" />
+  </Target>
+  <Target Name="_RunILLink">
+    <Error Condition="!$(MSBuildAllProjects.Contains('$(_OuterIntermediateAssembly)'))" Text="The app must be a linker input." />
+  </Target>
+  <Target Name="_AfterILLinkAdditionalSteps">
+    <WriteLinesToFile File="$(Changed)" Lines="changed" Overwrite="true" />
+    <Touch Files="$(_GenerateResourceDesignerAssemblyOutput);$(Same);$(Changed)" Time="2020-01-01T00:00:00" />
+  </Target>
+  <Target Name="Verify" DependsOnTargets="Prepare;_RunILLink;_AfterILLinkAdditionalSteps">
+    <PropertyGroup>
+      <DesignerYear>$([System.IO.File]::GetLastWriteTime('$(_GenerateResourceDesignerAssemblyOutput)').Year)</DesignerYear>
+      <SameYear>$([System.IO.File]::GetLastWriteTime('$(Same)').Year)</SameYear>
+      <ChangedYear>$([System.IO.File]::GetLastWriteTime('$(Changed)').Year)</ChangedYear>
+    </PropertyGroup>
+    <RemoveDir Directories="$(IntermediateOutputPath)" />
+    <Error Condition="'$(ChangedYear)' != '2020'" Text="Changed bytes must invalidate compilation." />
+    <Error Condition="'$(DesignerYear)' != '2001' or '$(SameYear)' != '2001'" Text="Timestamp-only rewrites must not invalidate compilation." />
+  </Target>
+</Project>

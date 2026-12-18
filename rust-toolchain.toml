@@ -1,0 +1,16 @@
+# Pinned Rust toolchain for native/core and native/skia-layout. CI and local
+# builds resolve this file from the repository root; bump together with the
+# MSRV notes in native/core/Cargo.toml.
+[toolchain]
+channel = "1.94.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
+# Mobile and Apple targets packaged by scripts/pack-local.sh and the release
+# workflow. Desktop host targets are always installed.
+targets = [
+  "aarch64-apple-darwin",
+  "aarch64-apple-ios",
+  "aarch64-apple-ios-sim",
+  "aarch64-linux-android",
+  "x86_64-linux-android",
+]

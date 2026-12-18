@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" fill="none" stroke="#fff" stroke-opacity=".48" stroke-width="1.25">
+    <defs>
+        <path id="wave" d="M-60 330 C150 130 345 750 555 425 S800 295 860 250" />
+        <g id="ripple">
+            <use href="#wave"/>
+            <use href="#wave" y="10"/>
+            <use href="#wave" y="20"/>
+            <use href="#wave" y="30"/>
+            <use href="#wave" y="40"/>
+        </g>
+    </defs>
+    <use href="#ripple"/>
+    <use href="#ripple" y="50"/>
+    <use href="#ripple" y="100"/>
+    <use href="#ripple" y="150"/>
+    <use href="#ripple" y="200"/>
+    <use href="#ripple" y="250"/>
+    <use href="#ripple" y="300"/>
+    <use href="#ripple" y="350"/>
+</svg>

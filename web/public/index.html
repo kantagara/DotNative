@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>DotNative — Native apps in C#</title>
+        <meta
+            name="description"
+            content="Build native apps for iOS, Android, macOS, Windows and Linux in C# with a Rust layout engine and platform controls."
+        />
+        <meta name="release" content="0.1.0-rc.5" />
+        <meta name="ga4" content="G-F73DZS50RJ" />
+        <script src="theme.js"></script>
+        <link rel="icon" href="mark.svg" />
+        <link
+            rel="preload"
+            as="font"
+            type="font/woff2"
+            href="inter.woff2"
+            crossorigin
+        />
+
+        <link rel="stylesheet" href="site.css?v=plan1" />
+        <script defer src="analytics.js?v=launch4"></script>
+        <script defer src="site.js?v=tempo1"></script>
+    </head>
+    <body>
+        <header>
+            <div class="wrap bar">
+                <a class="brand" href="./"
+                    ><img src="mark.svg" width="34" alt="" />DotNative</a
+                >
+                <a
+                    class="release"
+                    href="https://github.com/kantagara/DotNative/tree"
+                    title="View the source"
+                    ><span id="version">Releases</span></a
+                >
+                <nav id="nav">
+                    <a
+                        href="https://docs.dotnative.dev/quickstart"
+                        >Docs</a
+                    >
+                    <a href="#example">C# &amp; Rust</a
+                    >
+                    <a href="#project">Plugins</a>
+                </nav>
+                <div class="actions">
+                    <a href="https://github.com/kantagara/DotNative"
+                        ><img
+                            width="23"
+                            src="github.svg"
+                            alt="GitHub repository"
+                    /></a>
+                    <button id="theme" aria-label="Toggle color theme">
+                        <svg
+                            aria-hidden="true"
+                            width="21"
+                            height="21"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.75"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <path
+                                class="moon"
+                                d="M21 13A9 9 0 0 1 11 3 9 9 0 1 0 21 13Z"
+                            />
+                            <g class="sun">
+                                <circle cx="12" cy="12" r="4" />
+                                <path
+                                    d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"
+                                />
+                            </g>
+                        </svg>
+                    </button>
+                    <a href="#install" class="install-link">Install</a>
+                    <button
+                        id="menu"
+                        aria-label="Menu"
+                        aria-expanded="false"
+                        aria-controls="nav"
+                    >
+                        ☰
+                    </button>
+                </div>
+            </div>
+        </header>
+        <main>
+            <section class="wrap hero">
+                <div class="copy">
+                    <h1>Native apps.<br />One C# project.</h1>
+                    <p>
+                        Build for iOS, Android, macOS, Windows and Linux with
+                        native controls, a shared
+                        <a class="rustlink" href="#example"
+                            >Rust layout engine</a
+                        >
+                        and <a class="rustlink" href="#project">native plugins</a>
+                        defined in C#.
+                    </p>
+                    <div class="buttons">
+                        <a href="#install" class="btn primary"
+                            >Get started <span>→</span></a
+                        >
+                        <a class="btn docs-link" href="https://docs.dotnative.dev/quickstart"
+                            >Read the docs <span aria-hidden="true">→</span></a
+                        >
+                        <div class="hero-links">
+                            <a class="source-link" href="https://github.com/kantagara/DotNative">
+                                <img src="github.svg" width="16" height="16" alt="" />
+                                Check the source code
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                <figure class="showcase">
+                    <div class="screens">
+                        <a class="shot large" href="tempo/mac.png">
+                            <img src="tempo/mac.png" alt="Enlarge Tempo running on macOS" fetchpriority="high" />
+                        </a>
+                        <a class="shot small" href="tempo/ios.png">
+                            <img src="tempo/ios.png" alt="Enlarge Tempo running on iOS" fetchpriority="high" />
+                        </a>
+                    </div>
+                    <figcaption>
+                        <div class="switches">
+                            <div role="group" aria-label="Desktop screenshot">
+                                <button data-shot="mac" aria-pressed="true">macOS</button>
+                                <button data-shot="windows" aria-pressed="false">Windows</button>
+                                <button data-shot="linux" aria-pressed="false">Linux</button>
+                            </div>
+                            <div role="group" aria-label="Phone screenshot">
+                                <button data-shot="ios" aria-pressed="true">iOS</button>
+                                <button data-shot="android" aria-pressed="false">Android</button>
+                            </div>
+                        </div>
+                        <a class="sample-source" href="https://github.com/kantagara/DotNative/blob/main/Samples/Tempo/App.cs">View Tempo’s C# source ↗</a>
+                    </figcaption>
+                </figure>
+                <dialog id="preview" aria-labelledby="preview-title">
+                    <div>
+                        <strong id="preview-title"></strong>
+                        <button type="button" aria-label="Close screenshot">×</button>
+                    </div>
+                    <img alt="" />
+                </dialog>
+            </section>
+            <div class="platforms">
+                <div class="wrap platforms-inner">
+                    <a href="#install" data-os="iOS"
+                        ><img src="ios.svg" alt="iOS" /><small>UIKit</small></a
+                    >
+                    <a href="#install" data-os="Android"
+                        ><img src="android.svg" alt="" />Android<small
+                            >Android Views</small
+                        ></a
+                    >
+                    <a href="#install" data-os="macOS"
+                        ><img src="apple.svg" alt="" />macOS<small
+                            >AppKit</small
+                        ></a
+                    >
+                    <a href="#install" data-os="Windows"
+                        ><img src="windows.svg" alt="" />Windows<small
+                            >WinUI 3</small
+                        ></a
+                    >
+                    <a href="#install" data-os="Linux"
+                        ><img src="linux.svg" alt="" />Linux<small
+                            >GTK 4</small
+                        ></a
+                    >
+                </div>
+            </div>
+            <section class="wrap block" id="example">
+                <div class="eyebrow">01 &nbsp; / &nbsp; C# &amp; Rust</div>
+                <h2>Build a counter in C#</h2>
+                <p>
+                    Try the buttons in this browser preview. In a DotNative app,
+                    changing <code>count.Value</code> updates the text on screen.
+                    Each platform supplies its own native buttons.
+                </p>
+                <div class="demo">
+                    <div class="preview" role="group" aria-label="Counter preview">
+                        <output id="count" aria-label="Count" aria-live="polite">0</output>
+                        <div class="counter-actions">
+                            <button id="decrement" aria-label="Decrease count">−</button>
+                            <button id="reset-count">Reset</button>
+                            <button id="increment" aria-label="Increase count">+</button>
+                        </div>
+                    </div>
+                    <div class="editor">
+                        <div class="title">
+                            Counter.cs<button data-copy="source">Copy C#</button>
+                        </div>
+                        <pre id="source"><code><b>using</b> DotNative;
+
+<b>public sealed class</b> <i>Counter</i> : Component
+{
+	<b>private readonly</b> State&lt;int&gt; count = <b>new</b>(0);
+
+	<b>public override</b> Element Build() =&gt;
+		<b>new</b> VStack(
+			<b>new</b> Text(count.Value.ToString())
+				.FontSize(64),
+			<b>new</b> HStack(
+				<b>new</b> Button(<u>"−"</u>, () =&gt; count.Value--),
+				<b>new</b> Button(<u>"Reset"</u>, () =&gt; count.Value = 0),
+				<b>new</b> Button(<u>"+"</u>, () =&gt; count.Value++)
+			).Spacing(12)
+		).Spacing(24);
+}</code></pre>
+                    </div>
+                </div>
+                <div class="counter-engine">
+                    <div>
+                        <h3>What happens at 10?</h3>
+                        <p>Going from 9 to 10 adds a digit. The Rust engine marks
+                            the changed text for measurement so Taffy can adjust
+                            the layout to fit.</p>
+                    </div>
+                    <div class="editor rust">
+                        <div class="title">
+                            engine/build.rs<button data-copy="rust-source">Copy Rust</button>
+                        </div>
+                        <pre id="rust-source"><code><b>if</b> baseline
+	.nodes
+	.get(id)
+	.is_some_and(|old| content_changed(old, node))
+{
+	tree.mark_dirty(taffy_id)?;
+}</code></pre>
+                    </div>
+                </div>
+                <div class="links">
+                    <a
+                        class="link"
+                        href="https://github.com/kantagara/DotNative/blob/main/native/core/src/engine/build.rs#L283-L289"
+                        >Rust layout source ↗</a
+                    >
+                    <a
+                        class="link"
+                        href="https://github.com/kantagara/DotNative/tree/main/Samples"
+                        >Sample apps ↗</a
+                    >
+                </div>
+            </section>
+            <section class="wrap block" id="project">
+                <div class="eyebrow">02 &nbsp; / &nbsp; Native plugins</div>
+                <h2>One C# interface. Five native targets.</h2>
+                <p>
+                    Need two calls from a new SDK? Define just those two in C#.
+                    DotNative generates the native interfaces. You implement the
+                    calls directly against the SDK in Kotlin, Swift or C++.
+                </p>
+                <div class="editor">
+                    <div class="title">DeviceContract.cs<button data-copy="contract">Copy C#</button></div>
+                    <pre id="contract">using DotNative.Plugins;
+namespace Trail.Device;
+[NativeChannel("trail.device", Version = 1)]
+public interface IDeviceApi
+{
+    string DeviceModel();
+    bool HasCamera();
+}</pre>
+                </div>
+                <div class="workbench">
+                    <div
+                        class="files"
+                        role="group"
+                        aria-label="Select a generated native interface"
+                    >
+                        <span>Generated code</span>
+                        <button aria-pressed="true" data-folder="Android">
+                            <img src="android.svg" alt="" />Android
+                        </button>
+                        <button aria-pressed="false" data-folder="iOS">
+                            <img src="ios.svg" alt="" />iOS
+                        </button>
+                        <button aria-pressed="false" data-folder="Mac">
+                            <img src="apple.svg" alt="" />Mac
+                        </button>
+                        <button aria-pressed="false" data-folder="Windows">
+                            <img src="windows.svg" alt="" />Windows
+                        </button>
+                        <button aria-pressed="false" data-folder="Linux">
+                            <img src="linux.svg" alt="" />Linux
+                        </button>
+                    </div>
+                    <div class="inspector" aria-live="polite">
+                        <div>
+                            <strong id="host-path"></strong>
+                            <p id="host-note"></p>
+                        </div>
+                        <div class="editor">
+                            <div class="title" id="handler-path"></div>
+                            <pre id="handler"></pre>
+                        </div>
+                    </div>
+                </div>
+                <h3>Generate the interfaces</h3>
+                <p>With the CLI installed, run the first command, save the C# above as
+                    <code>Trail.Device/DeviceContract.cs</code>, then run the second command.</p>
+                <div class="editor">
+                    <div class="title">Terminal<button data-copy="plugin-command">Copy command</button></div>
+                    <pre id="plugin-command">dotnative plugin new --name Trail.Device --output Trail.Device</pre>
+                </div>
+                <div class="editor">
+                    <div class="title">Terminal<button data-copy="generate-command">Copy command</button></div>
+                    <pre id="generate-command">dotnative plugin generate --project Trail.Device</pre>
+                </div>
+                <div class="links">
+                    <a
+                        class="link"
+                        href="https://docs.dotnative.dev/plugin-authoring"
+                        >Write a plugin ↗</a
+                    ><a
+                        class="link"
+                        href="https://github.com/kantagara/DotNative/tree/main/plugins"
+                        >Browse plugins ↗</a
+                    >
+                </div>
+            </section>
+            <section class="wrap block" id="install">
+                <div class="eyebrow">04 &nbsp; / &nbsp; Installation</div>
+                <h2>Run your first app</h2>
+                <div
+                    id="targets"
+                    role="group"
+                    aria-label="Target platform"
+                ></div>
+                <div id="renderer" hidden>
+                    <label
+                        ><input id="skia" type="checkbox" /> Draw with
+                        SkiaSharp</label
+                    >
+                    <a
+                        href="https://docs.dotnative.dev/skia-renderer"
+                        >Experimental ↗</a
+                    >
+                </div>
+                <p id="requirements"></p>
+                <p>The template adds the dependencies for you.
+                    <a class="rustlink" href="https://docs.dotnative.dev/packages">Which NuGet packages do I need?</a>
+                </p>
+                <div class="editor">
+                    <div class="title">
+                        Terminal
+                        <button data-copy="commands">Copy commands</button>
+                    </div>
+                    <pre id="commands"></pre>
+                </div>
+                <a
+                    class="link"
+                    href="https://github.com/kantagara/DotNative/blob/main/templates/DotNative.App/README.md"
+                    >Full setup instructions ↗</a
+                >
+            </section>
+        </main>
+        <footer class="wrap">
+            <a class="brand" href="./"
+                ><img width="27" src="mark.svg" alt="" />DotNative</a
+            ><span class="contact">Contact · nikola[at]garabandic.com</span>
+            <a href="https://www.nuget.org/packages/DotNative">NuGet ↗</a
+            ><a href="https://github.com/kantagara/DotNative">GitHub ↗</a
+            ><a href="https://github.com/kantagara/DotNative/blob/main/LICENSE"
+                >License ↗</a
+            >
+            <button id="analytics-settings" hidden>Cookie settings</button>
+        </footer>
+        <aside id="analytics" aria-label="Analytics cookies" hidden>
+            <p>We count page loads without cookies. Allow Google Analytics
+                cookies to measure visits, link clicks and install command copies?
+                Change your choice in the footer.</p>
+            <div>
+                <button id="analytics-decline">Decline</button>
+                <button id="analytics-allow">Allow analytics</button>
+            </div>
+        </aside>
+        <div role="status" id="status"></div>
+    </body>
+</html>

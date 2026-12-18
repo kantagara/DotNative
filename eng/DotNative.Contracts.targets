@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    In-repo import for plugin projects that declare typed contracts:
+      <Import Project="../../eng/DotNative.Contracts.targets" />
+    Adds the contract generator as an analyzer (C# client, DI registration, callback dispatcher,
+    codecs and the native-staleness check). NuGet consumers get the same through the DotNative
+    package (analyzers/dotnet/cs plus buildTransitive/DotNative.targets) and do not import this file.
+  -->
+  <PropertyGroup>
+    <DotNativeContractsGeneratorProject
+      Condition="'$(DotNativeContractsGeneratorProject)' == ''"
+      >$(MSBuildThisFileDirectory)../src/DotNative.Contracts.Generator/DotNative.Contracts.Generator.csproj</DotNativeContractsGeneratorProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference
+      Include="$(DotNativeContractsGeneratorProject)"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+      PrivateAssets="all"
+      SetTargetFramework="TargetFramework=netstandard2.0"
+    />
+  </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)DotNative.Contracts.Common.targets" />
+</Project>

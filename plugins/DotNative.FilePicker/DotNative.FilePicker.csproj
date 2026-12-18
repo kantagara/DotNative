@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <DotNativePluginEntry>FilePickerPlugin</DotNativePluginEntry>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DotNative.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DotNative/DotNative.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Platform/**/*;buildTransitive/**/*" Pack="true" PackagePath="%(Identity)" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="dotnative/plugin.json" Pack="true" PackagePath="dotnative/plugin.json" />
+    <None Update="dotnative/contracts.lock" Pack="true" PackagePath="dotnative/contracts.lock" />
+    <None Update="README.md" Pack="true" PackagePath="README.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+    <None Include="../../THIRD_PARTY_NOTICES" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <!--
+    Typed contract (FilePickerContract.cs): the generator emits the managed client; the native
+    sources Platform/*/<Plugin>.Contracts.g.* and dotnative/contracts.lock come from 'dotnative plugin
+    generate' and are checked at build time (DNCH100). Consumers of the package are not affected:
+    only projects that declare contracts need a lock.
+  -->
+  <Import Project="../../eng/DotNative.Contracts.targets" />
+</Project>

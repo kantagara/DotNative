@@ -1,0 +1,17 @@
+[package]
+name = "dotnative-layout-demo"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+taffy = { version = "=0.11.0", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+panic = "abort"
+strip = true

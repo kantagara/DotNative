@@ -1,0 +1,6 @@
+<Project>
+  <Import
+    Project="../../../eng/DotNative.Development.targets"
+    Condition="'$(DotNativeDevelopment)' == 'true' and '$(DotNativeBindingsPlatform)' == ''"
+  />
+</Project>

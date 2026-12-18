@@ -1,0 +1,25 @@
+[package]
+name = "dotnative-skia-layout"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "dotnative_skia_layout"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+managed-host = ["dotnative-core/managed-host"]
+
+[dependencies]
+dotnative-core = { path = "../core" }
+unicode-bidi = "=0.3.18"
+
+# Same symbolication strategy as native/core (docs/crash-symbolication.md). This
+# crate is its own workspace root, so core's profile does not apply here. Panics
+# unwind (not abort) so each FFI entry point can report them as errors.
+[profile.release]
+debug = "line-tables-only"
+split-debuginfo = "packed"
+strip = "none"

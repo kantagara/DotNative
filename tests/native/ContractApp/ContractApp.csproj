@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Device test app for typed channel contracts: runs a scenario suite against the real
+    DotNative.ContractSample plugin (real Rust core, real native glue) and reports JSON.
+    Build and run it with tests/native/contracts/run-contract-app.py.
+    It is shaped like Samples/Counter: developed against repository sources (see
+    Directory.Build.props/targets), NativeAOT, ARM64 Apple targets and Android.
+  -->
+  <PropertyGroup>
+    <DotNativeRenderer>native</DotNativeRenderer>
+    <TargetFramework>net10.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <PublishAotUsingRuntimePack Condition="'$(RuntimeIdentifier)' != 'osx-arm64'"
+      >true</PublishAotUsingRuntimePack>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''"
+      >iossimulator-arm64</RuntimeIdentifier>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>ContractApp</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="**/*.cs" Exclude="bin/**;obj/**;artifacts/**;Platform/**;.dotnative/**" />
+    <!-- Seeded random and boundary value generators shared with the C# integration tests. -->
+    <Compile
+      Include="../../DotNative.Contracts.IntegrationTests/Samples.cs"
+      Link="Shared/Samples.cs"
+    />
+    <ProjectReference
+      Include="../../../plugins/DotNative.ContractSample/DotNative.ContractSample.csproj"
+      GlobalPropertiesToRemove="RuntimeIdentifier;PublishAot;PublishAotUsingRuntimePack;NativeLib"
+    />
+    <PackageReference
+      Condition="'$(DotNativeDevelopment)' != 'true'"
+      Include="DotNative.App"
+      Version="0.1.0-beta.5"
+    />
+  </ItemGroup>
+  <!-- Native sources of the plugin: a ProjectReference does not import its buildTransitive. -->
+  <Import Project="../../../plugins/DotNative.ContractSample/buildTransitive/DotNative.ContractSample.targets" />
+</Project>

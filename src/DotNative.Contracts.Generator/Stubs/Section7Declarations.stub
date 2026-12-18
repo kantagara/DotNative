@@ -1,0 +1,105 @@
+// Declarations of the section 7 runtime types, compiled by 'dotnative plugin generate' only to
+// resolve a contract project's symbols when the DotNative runtime assembly is not referenced.
+// Bodies are placeholders; nothing here is ever executed or emitted.
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace DotNative.Plugins;
+
+public readonly record struct ChannelId(uint Value);
+
+public interface IPlatformChannels { }
+
+public class PluginException(string code, string message, object? details = null) : Exception(message)
+{
+    public string Code { get; } = code;
+    public object? Details { get; } = details;
+}
+
+public class NativeChannelException(string code, string message, object? details = null)
+    : PluginException(code, message, details);
+
+public sealed class NativeContractMismatchException(
+    string channel,
+    uint expectedVersion,
+    string expectedHash,
+    uint? actualVersion,
+    string? actualHash
+) : NativeChannelException("contract_mismatch", channel)
+{
+    public string Channel { get; } = channel;
+    public uint ExpectedVersion { get; } = expectedVersion;
+    public string ExpectedHash { get; } = expectedHash;
+    public uint? ActualVersion { get; } = actualVersion;
+    public string? ActualHash { get; } = actualHash;
+}
+
+public sealed class NativeContract(string name, uint version, string hash)
+{
+    public string Name { get; } = name;
+    public uint Version { get; } = version;
+    public string Hash { get; } = hash;
+    public ChannelId Id { get; }
+}
+
+public sealed class TypedChannel
+{
+    private TypedChannel() { }
+
+    public static TypedChannel Get(IPlatformChannels channels, NativeContract contract) =>
+        throw new NotSupportedException();
+
+    public NativeContract Contract => throw new NotSupportedException();
+
+    public Task VerifyAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<object?> InvokeAsync(
+        string method,
+        IReadOnlyDictionary<string, object?>? arguments,
+        CancellationToken cancellationToken = default
+    ) => throw new NotSupportedException();
+
+    public object? Invoke(string method, IReadOnlyDictionary<string, object?>? arguments) =>
+        throw new NotSupportedException();
+
+    public IAsyncEnumerable<object?> StreamAsync(
+        string method,
+        IReadOnlyDictionary<string, object?>? arguments,
+        CancellationToken cancellationToken = default
+    ) => throw new NotSupportedException();
+}
+
+public enum NativeCallbackKind
+{
+    Unknown,
+    Sync,
+    SyncBackground,
+    Async,
+    AsyncBackground,
+}
+
+public abstract class NativeCallbackHandler
+{
+    public abstract NativeContract Contract { get; }
+
+    public abstract NativeCallbackKind Describe(string method);
+
+    public virtual object? Invoke(string method, IReadOnlyDictionary<string, object?> arguments) =>
+        throw new NotSupportedException();
+
+    public virtual ValueTask<object?> InvokeAsync(
+        string method,
+        IReadOnlyDictionary<string, object?> arguments,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException();
+}
+
+public static class NativeCallbacks
+{
+    public static IDisposable Register(IPlatformChannels channels, NativeCallbackHandler handler) =>
+        throw new NotSupportedException();
+}

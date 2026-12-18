@@ -1,0 +1,145 @@
+name: Studio desktop
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/studio.yml'
+      - 'tools/DotNative.Studio/**'
+      - 'tools/DotNative.Tooling/**'
+      - 'tests/native/studio-smoke.py'
+      - 'tests/native/linux-standalone-smoke.py'
+      - 'tests/native/windows-standalone-smoke.ps1'
+      - 'Samples/FaliNamIgrac/**'
+      - 'tools/DotNative.FniPreview/**'
+      - 'tests/FaliNamIgrac.Tests/**'
+      - 'native/skia-layout/**'
+      - 'native/core/src/platform/desktop/**'
+      - 'native/winui/**'
+      - 'Samples/Tempo/App.cs'
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create a draft Studio prerelease from main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, platform: mac, rid: osx-arm64 }
+          - { runner: windows-latest, platform: windows, rid: win-x64 }
+          - { runner: ubuntu-24.04, platform: linux, rid: linux-x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev clang zlib1g-dev xvfb xauth dbus-x11 at-spi2-core python3-pyatspi python3-gi gir1.2-atspi-2.0 xdotool imagemagick
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+      - name: Build Studio and verify packaged MCP approval gate
+        env:
+          STUDIO_TARGET: ${{ matrix.platform }}
+        run: |
+          python=python3
+          if [[ "$STUDIO_TARGET" == windows ]]; then
+            # Match the desktop publish job. MSVC sets a build platform and
+            # Git Bash otherwise resolves coreutils link before the linker.
+            unset Platform
+            PATH="$(dirname "$(command -v cl)"):$PATH"
+            python=python
+          fi
+          dotnet run --project tests/DotNative.Studio.Tests -c Release
+          dotnet build tools/DotNative.Cli -c Release
+          cli=(dotnet tools/DotNative.Cli/bin/Release/net10.0/DotNative.Cli.dll)
+          options=()
+          prefix=()
+          case "$STUDIO_TARGET" in
+            mac) options=(--bundle); app=dist/DotNative.Studio.app/Contents/MacOS/DotNative.Studio ;;
+            windows) app=dist/DotNative.Studio/DotNative.Studio.exe ;;
+            linux) prefix=(xvfb-run -a dbus-run-session --); app=dist/DotNative.Studio/DotNative.Studio ;;
+          esac
+          "${cli[@]}" publish "$STUDIO_TARGET" --project tools/DotNative.Studio --output dist "${options[@]}"
+          bash tools/DotNative.FniPreview/package.sh "${{ matrix.rid }}"
+          "${prefix[@]}" "$python" tests/native/studio-smoke.py --packaged "$app" "${cli[@]}" mcp --project tools/DotNative.Studio
+          if [[ "$STUDIO_TARGET" == mac ]]; then
+            codesign --verify --strict dist/DotNative.Studio.app
+            ditto -c -k --keepParent dist/DotNative.Studio.app dist/DotNative.Studio-osx-arm64.zip
+          fi
+      - name: Edit and save a temporary FNI animation through the native UI
+        if: runner.os != 'macOS'
+        run: |
+          project="$RUNNER_TEMP/fni-motion"
+          file=Features/GameEditor/GameSavedPopup.cs
+          mkdir -p "$project/Features/GameEditor" "$RUNNER_TEMP/studio-profile"
+          cp Samples/FaliNamIgrac/FaliNamIgrac.csproj "$project/"
+          cp "Samples/FaliNamIgrac/$file" "$project/$file"
+          echo dark > "$RUNNER_TEMP/studio-profile/theme.txt"
+          export DOTNATIVE_STUDIO_OPEN="$project"
+          export DOTNATIVE_STUDIO_FILE="$file"
+          export DOTNATIVE_STUDIO_PROFILE="$RUNNER_TEMP/studio-profile"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            bash tests/native/run-linux-standalone.sh dist/DotNative.Studio/DotNative.Studio evidence DotNative.Studio --studio --wide-window
+          else
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/native/windows-standalone-smoke.ps1 \
+              -Executable dist/DotNative.Studio/DotNative.Studio.exe -OutputDirectory evidence -Title DotNative.Studio -VisibleFrame -Studio
+          fi
+          grep -F 'FromMilliseconds(310)' "$project/$file"
+          grep -F 'global::DotNative.Easings.EaseOut' "$project/$file"
+          grep -F 'global::DotNative.Easings.Keyframes(' "$project/$file"
+          grep -F 'lifetime.Token' "$project/$file"
+          cp Samples/FaliNamIgrac/Routes.cs "$project/"
+          export DOTNATIVE_STUDIO_FILE=Routes.cs
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            bash tests/native/run-linux-standalone.sh dist/DotNative.Studio/DotNative.Studio evidence/flow DotNative.Studio --flow --wide-window
+          else
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/native/windows-standalone-smoke.ps1 \
+              -Executable dist/DotNative.Studio/DotNative.Studio.exe -OutputDirectory evidence/flow -Title DotNative.Studio -VisibleFrame -Flow
+          fi
+          grep -F 'QueueRefresh(saved.Id, false);' "$project/Routes.cs"
+          if grep -F 'new GameSavedPopup' "$project/Routes.cs"; then exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && runner.os != 'macOS'
+        with:
+          name: motion-evidence-${{ matrix.rid }}
+          path: evidence/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: studio-${{ matrix.rid }}
+          path: dist/DotNative.Studio-${{ matrix.rid }}.*
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.draft
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: studio-*
+          merge-multiple: true
+          path: dist
+      - name: Stage reviewed builds for publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum DotNative.Studio-* > SHA256SUMS
+          gh release create "studio-preview-$GITHUB_RUN_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --draft --prerelease --title "DotNative Studio preview $GITHUB_RUN_NUMBER" \
+            --notes "Open a project to preview C# controls and save reviewed literal edits to disk. The bundled Tempo demo and MCP changes stay in memory. macOS arm64 ad-hoc signed, Windows x64 unsigned, Linux x64 requires GTK 4 and Ubuntu 24.04-compatible libraries." \
+            DotNative.Studio-osx-arm64.zip DotNative.Studio-win-x64.zip DotNative.Studio-linux-x64.tar.gz SHA256SUMS

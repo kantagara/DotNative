@@ -1,0 +1,53 @@
+<Project>
+  <!--
+    Build inputs of the typed contract generator, shared by two entry points:
+      - eng/DotNative.Contracts.targets (in-repo plugins: adds the generator as an analyzer);
+      - the DotNative NuGet package, which ships this file as buildTransitive/DotNative.targets
+        next to analyzers/dotnet/cs/DotNative.Contracts.Generator.dll.
+
+    The generator reads dotnative/contracts.lock (written by 'dotnative plugin generate') through
+    AdditionalFiles and fails the build with DNCH100 when the native files are stale. Projects
+    without native sources opt out with <DotNativeContractNatives>false</DotNativeContractNatives>.
+  -->
+  <PropertyGroup>
+    <DotNativeContractNatives Condition="'$(DotNativeContractNatives)' == ''">true</DotNativeContractNatives>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Remove="DotNativeContractNatives" />
+    <CompilerVisibleProperty Include="DotNativeContractNatives" />
+    <AdditionalFiles Remove="$(MSBuildProjectDirectory)/dotnative/contracts.lock" />
+    <AdditionalFiles
+      Include="$(MSBuildProjectDirectory)/dotnative/contracts.lock"
+      Condition="Exists('$(MSBuildProjectDirectory)/dotnative/contracts.lock')"
+    />
+  </ItemGroup>
+  <!--
+    CoreCompile's incremental inputs list the files that exist, so deleting contracts.lock would
+    leave a previous successful compile up to date and hide DNCH100. This stamp records whether
+    the lock exists; it only changes (and so only forces a recompile) when the lock appears or
+    disappears. Content changes of the lock are covered by the AdditionalFiles input.
+  -->
+  <Target
+    Name="_DotNativeContractsLockStamp"
+    BeforeTargets="CoreCompile"
+    Condition="'$(DotNativeContractNatives)' != 'false'"
+  >
+    <PropertyGroup>
+      <_DotNativeContractsLockStampFile>$(IntermediateOutputPath)dotnative.contracts.lock.stamp</_DotNativeContractsLockStampFile>
+      <_DotNativeContractsLockState>missing</_DotNativeContractsLockState>
+      <_DotNativeContractsLockState
+        Condition="Exists('$(MSBuildProjectDirectory)/dotnative/contracts.lock')"
+        >present</_DotNativeContractsLockState>
+    </PropertyGroup>
+    <WriteLinesToFile
+      File="$(_DotNativeContractsLockStampFile)"
+      Lines="$(_DotNativeContractsLockState)"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true"
+    />
+    <ItemGroup>
+      <CustomAdditionalCompileInputs Include="$(_DotNativeContractsLockStampFile)" />
+      <FileWrites Include="$(_DotNativeContractsLockStampFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

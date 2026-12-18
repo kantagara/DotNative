@@ -1,0 +1,43 @@
+---
+title: Native platform projects
+description: Find the integration point for each OS in a generated project.
+---
+The project layout takes inspiration from Flutter. Keep the shared UI in C# and open the relevant directory under `Platform/` to work on the operating system integration.
+
+| Directory | Toolkit | First check |
+| --- | --- | --- |
+| `Android/` | Android Views | Check the manifest and Gradle configuration against your application ID. |
+| `iOS/` | UIKit | Confirm bundle ID, signing team and entitlements for a physical build. |
+| `Mac/` | AppKit | Test keyboard focus and native window resizing on Apple Silicon. |
+| `Windows/` | WinUI 3 | Use the MSVC toolchain in a Windows desktop session. Publish with `dotnative publish windows`. |
+| `Linux/` | GTK 4 | Verify GTK development headers and a working graphical session. Publish with `dotnative publish linux`. |
+
+## Publish on macOS
+
+On an Apple Silicon Mac with Xcode and .NET 10, open the [Trail project](/quickstart) and run
+
+```bash
+dotnative publish --output ./dist
+./dist/Trail
+```
+
+The CLI selects the current desktop OS. On macOS it links your NativeAOT app, AppKit runner, Rust core and static plugins into one executable. You can copy it to another Apple Silicon Mac without installing .NET.
+
+For a Finder app, put your icon in the project root and run
+
+```bash
+dotnative publish mac --bundle --icon Icon.png --output ./dist
+open ./dist/Trail.app
+```
+
+Set `ApplicationId`, `ApplicationTitle`, `ApplicationDisplayVersion` and `ApplicationVersion` in the project file for bundle metadata. Both outputs use ad hoc signing for local use. Distribution requires separate Developer ID signing and notarization. Plugins must link statically and work without companion resources.
+
+See [Windows and Linux packaging](/desktop-preview#publishing-a-standalone-application) for self-extracting EXEs and AppImages.
+
+## Add a platform capability
+
+For an app-specific permission, start in the corresponding platform project. If two apps need the same service, define a small C# contract and move its implementation to a [plugin](/plugin-authoring). Return explicit cancellation and permission errors. Review the [permission contract](/plugin-permissions) before packaging.
+
+## Separate build and runtime checks
+
+A successful build verifies that the toolchain can produce the artifact. Launch it, interact with the feature and test cancellation on the actual OS. The [support matrix](/platform-support) records which implementations have runtime evidence. For signed mobile packages follow [mobile release](/mobile-release).

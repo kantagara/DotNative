@@ -1,0 +1,40 @@
+name: Supply chain
+
+# New advisories appear without code changes, so the dependency audits also run
+# weekly against main. PR/push coverage lives in ci.yml (core, cargo-deny).
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nuget-audit:
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          rust: "false"
+      - run: bash scripts/nuget-audit.sh
+
+  cargo-deny:
+    runs-on: ${{ vars.DOTNATIVE_SELF_HOSTED == 'true' && fromJSON('["self-hosted","macOS","dotnative"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchains
+        with:
+          dotnet: "false"
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-deny@0.22.3
+      - run: bash scripts/ci/jobs/deny.sh
+
