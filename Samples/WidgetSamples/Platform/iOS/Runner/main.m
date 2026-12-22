@@ -135,6 +135,9 @@ static void SyncSystemTheme(void) {
     dotnative_open_activation(20, data.bytes, data.length);
     return YES;
 }
+- (void)applicationDidReceiveMemoryWarning:(UIApplication *)application {
+    RequireSuccess(dotnative_app_activity(5));
+}
 - (void)applicationDidBecomeActive:(UIApplication *)application { RequireSuccess(dotnative_app_activity(0)); }
 - (void)applicationWillResignActive:(UIApplication *)application { RequireSuccess(dotnative_app_activity(1)); }
 - (void)applicationDidEnterBackground:(UIApplication *)application { RequireSuccess(dotnative_app_activity(2)); }

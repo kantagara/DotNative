@@ -74,3 +74,108 @@ public sealed class NativeThrowsAttribute(Type exceptionType) : Attribute
 {
     public Type ExceptionType { get; } = exceptionType;
 }
+
+/// <summary>Declares a named permission required by a plugin or application.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+public sealed class AndroidPermissionAttribute(string permission) : Attribute
+{
+    public string Permission { get; } = permission;
+}
+
+/// <summary>Declares a named permission required by a plugin or application.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+public sealed class IosPermissionAttribute(string permission) : Attribute
+{
+    public string Permission { get; } = permission;
+}
+
+/// <summary>Links an iOS system framework.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+public sealed class IosFrameworkAttribute(string framework) : Attribute
+{
+    public string Framework { get; } = framework;
+}
+
+/// <summary>Adds a pinned Android group:artifact:version dependency.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+public sealed class MavenDependencyAttribute(string coordinate) : Attribute
+{
+    public string Coordinate { get; } = coordinate;
+}
+
+/// <summary>Supplies the application’s user-facing iOS purpose string.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
+public sealed class CameraUsageAttribute(string purpose) : Attribute
+{
+    public string Purpose { get; } = purpose;
+}
+
+/// <summary>Supplies the application’s user-facing iOS purpose string.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
+public sealed class LocationUsageAttribute(string purpose) : Attribute
+{
+    public string Purpose { get; } = purpose;
+}
+
+/// <summary>Supplies the application’s user-facing iOS purpose string.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
+public sealed class MicrophoneUsageAttribute(string purpose) : Attribute
+{
+    public string Purpose { get; } = purpose;
+}
+
+/// <summary>Supplies the application’s user-facing iOS purpose string.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
+public sealed class FaceIdUsageAttribute(string purpose) : Attribute
+{
+    public string Purpose { get; } = purpose;
+}
+
+/// <summary>Supplies the application’s user-facing iOS purpose string.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
+public sealed class TrackingUsageAttribute(string purpose) : Attribute
+{
+    public string Purpose { get; } = purpose;
+}
+
+/// <summary>Supplies the application’s user-facing iOS purpose string.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
+public sealed class PhotosUsageAttribute(string purpose) : Attribute
+{
+    public string Purpose { get; } = purpose;
+}
+
+/// <summary>Supplies the application’s user-facing iOS purpose string.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
+public sealed class AddPhotosUsageAttribute(string purpose) : Attribute
+{
+    public string Purpose { get; } = purpose;
+}
+
+/// <summary>Supplies the application’s user-facing iOS purpose string.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
+public sealed class LocalNetworkUsageAttribute(string purpose) : Attribute
+{
+    public string Purpose { get; } = purpose;
+}
+
+/// <summary>Supplies the application’s user-facing iOS purpose string.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
+public sealed class BluetoothUsageAttribute(string purpose) : Attribute
+{
+    public string Purpose { get; } = purpose;
+}
+
+/// <summary>Supplies the application’s user-facing iOS purpose string.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
+public sealed class MotionUsageAttribute(string purpose) : Attribute
+{
+    public string Purpose { get; } = purpose;
+}
+
+/// <summary>Supplies the application’s user-facing iOS purpose string.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false)]
+public sealed class ContactsUsageAttribute(string purpose) : Attribute
+{
+    public string Purpose { get; } = purpose;
+}

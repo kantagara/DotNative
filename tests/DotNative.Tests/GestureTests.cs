@@ -16,6 +16,7 @@ internal static class GestureTests
     {
         var dispatcher = new Dispatcher();
         var native = new NativeModel();
+        var contexts = 0;
         var taps = new List<TapGesture>();
         var pans = new List<PanGesture>();
         var swipes = new List<SwipeDirection>();
@@ -30,6 +31,7 @@ internal static class GestureTests
                 return new VStack(
                     subscribed.Value
                         ? box.OnTap(taps.Add, count: 2)
+                            .OnContextRequested(() => contexts++)
                             .OnPan(pans.Add, PanAxis.Horizontal)
                             .OnPinch(pinches.Add)
                             .OnSwipe(SwipeDirection.Left, e => swipes.Add(e.Direction))
@@ -43,7 +45,7 @@ internal static class GestureTests
         host.RenderNow();
         var id = native.Nodes.Single(n => n.Value.Gestures.Length != 0).Key;
         var g = native.Nodes[id].Gestures;
-        Require(g[0] == (1 | 4 | 8 | 32) && g[1] == 2, "mask/tap count");
+        Require(g[0] == (1 | 4 | 8 | 32 | 64) && g[1] == 2, "mask/tap count");
         Require(BinaryPrimitives.ReadSingleLittleEndian(g.AsSpan(2)) == 0.5f, "long press default");
         Require(g[6] == 1 && g[7] == (2 | 4) && g[8] == 0, "axis/swipe/flags");
 
@@ -85,8 +87,13 @@ internal static class GestureTests
         // Unsubscribed recognizers are removed natively and stop dispatching.
         host.DispatchInput(id, NativeEventKind.LongPress, 1, "0,0");
 
+        host.DispatchInput(id, NativeEventKind.GestureAction, -2, "unexpected");
+        host.DispatchInput(id, NativeEventKind.GestureAction, -2, "");
+        Require(contexts == 1, "desktop context event");
         subscribed.Value = false;
         dispatcher.Drain();
+        host.DispatchInput(id, NativeEventKind.GestureAction, -2, "");
+        Require(contexts == 1, "removed context subscription");
         Require(native.Nodes[id].Gestures[0] == 0, "gestures removed");
         host.DispatchInput(id, NativeEventKind.Tap, 2, "0,0");
         Require(taps.Count == 1, "stale tap ignored");

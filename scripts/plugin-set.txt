@@ -1,0 +1,6 @@
+# Framework plugins released together with DotNative: package ID and source commit.
+# scripts/pack-plugins.sh packs exactly these revisions against this checkout.
+DotNative.Camera 87f8e829262ecda7c36edda59af0098036973343
+DotNative.Geolocator e994c1617ed667cc3353cce8eaaa71d04ded86d9
+DotNative.Permissions c65dac1f01a15f6b7a4f4ec7ddf6bec6b43dd32b
+DotNative.SecureStorage 7ba5a501e22f6cdd351e9e336126e6bf4f72b434

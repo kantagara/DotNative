@@ -277,6 +277,7 @@ void Resize(float width, float height)
 void SetWindowInsets(float top, float bottom, float keyboard)
 void SetSystemAccessibility(AccessibilityPreferences preferences)
 void SetSystemTheme(ThemeMode theme)
+void HandleLifecycleSignal(int signal)
 void SetActivity(ApplicationActivity activity)
 ValueTask DisposeAsync()
 void Dispose()
@@ -603,6 +604,8 @@ Extends or implements `Element`
 ```csharp
 virtual Element Build()
 virtual Element Build(BuildContext context)
+virtual MenuBar? BuildMenu()
+virtual DesktopWindowOptions? BuildWindow()
 protected Component()
 ```
 

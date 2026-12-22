@@ -34,16 +34,23 @@ internal static class SdkLocation
         );
         // Android NativeAOT passes some linker inputs unquoted. The macOS
         // LocalApplicationData directory always contains "Application Support".
-        var home = OperatingSystem.IsMacOS()
-            ? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".dotnative"
-            )
-            : Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "DotNative"
+        // A fresh XDG_DATA_HOME may not exist yet. The default GetFolderPath
+        // then returns an empty string. Relative --packages paths resolve from
+        // the SDK working directory, while the CLI reads from the app directory.
+        var special = OperatingSystem.IsMacOS()
+            ? Environment.SpecialFolder.UserProfile
+            : Environment.SpecialFolder.LocalApplicationData;
+        var home = Environment.GetFolderPath(special, Environment.SpecialFolderOption.DoNotVerify);
+        if (!Path.IsPathFullyQualified(home))
+            throw new InvalidOperationException(
+                $"Cannot locate an absolute {special} directory for the DotNative SDK cache."
             );
-        var cache = Path.Combine(home, "sdk", key);
+        var cache = Path.Combine(
+            home,
+            OperatingSystem.IsMacOS() ? ".dotnative" : "DotNative",
+            "sdk",
+            key
+        );
         if (IsSdk(cache) && File.Exists(Path.Combine(cache, ".complete")))
             return cache;
         Directory.CreateDirectory(Path.GetDirectoryName(cache)!);

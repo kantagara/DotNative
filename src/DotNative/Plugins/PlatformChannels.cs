@@ -202,9 +202,22 @@ public sealed partial class PlatformChannels : IPlatformChannels, IDisposable
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            transport?.Detach(this);
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
         DisposePending();
-        DisposeHost();
+        var errors = new List<Exception>();
+        DisposeHost(errors);
+        try
+        {
+            transport?.Detach(this);
+        }
+        catch (Exception error)
+        {
+            errors.Add(error);
+        }
+        if (errors.Count == 1)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(errors[0]);
+        if (errors.Count > 1)
+            throw new AggregateException(errors);
     }
 }

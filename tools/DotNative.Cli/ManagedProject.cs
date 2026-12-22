@@ -15,8 +15,10 @@ internal static partial class Preview
         string output,
         string nativeLibrary,
         IReadOnlyList<string> androidLibraries,
-        string? skiaLibrary = null,
-        IEnumerable<string>? pluginDirectories = null
+        NativeRequirements requirements,
+        string? skiaLibrary,
+        IEnumerable<string>? pluginDirectories,
+        string target
     )
     {
         using var evaluation = JsonDocument.Parse(
@@ -87,10 +89,14 @@ internal static partial class Preview
                 Path.Combine(output, "AndroidManifest.xml"),
                 overwrite: true
             );
-            AndroidManifestFragments.MergeFile(
-                Path.Combine(output, "AndroidManifest.xml"),
-                pluginDirectories ?? []
+            var manifestPath = Path.Combine(output, "AndroidManifest.xml");
+            var manifest = XDocument.Load(manifestPath);
+            AndroidManifestFragments.Merge(
+                manifest,
+                (pluginDirectories ?? []).Select(AndroidManifestFragments.FragmentPath)
             );
+            requirements.MergeAndroid(manifest);
+            manifest.Save(manifestPath);
             properties.Add(
                 new XElement("PublishTrimmed", "false"),
                 new XElement("AndroidLinkMode", "None"),
@@ -132,6 +138,7 @@ internal static partial class Preview
             // Standalone identity/version must not inherit the preview defaults.
             var document = XDocument.Load(plist);
             var dictionary = document.Root!.Element("dict")!;
+            requirements.MergeIos(dictionary);
             foreach (
                 var (key, value) in new[]
                 {
@@ -467,6 +474,9 @@ internal static partial class Preview
             );
             sources.Add(new XElement("Compile", new XAttribute("Include", roots)));
         }
+        references.Add(
+            await BuildApplicationCores(app.Project, platform, output, target, managed: true)
+        );
         var project = Path.Combine(output, app.Name + ".csproj");
         new XDocument(
             new XElement(

@@ -46,6 +46,7 @@ use surface::Surface;
 
 struct Entry {
     pan: Option<interaction::Pan>,
+    context: Option<interaction::Context>,
     cells: crate::platform::cell_pool::CellPool<gtk::Fixed>,
     scroll_binding: Option<scroll::Binding>,
     surface: Surface,

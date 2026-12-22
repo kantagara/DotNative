@@ -34,6 +34,29 @@ mod ios {
 
     use crate::batch::Batch;
 
+    fn check_press(button: &UIButton) {
+        unsafe extern "C" {
+            fn dotnative_poll_event(buffer: *mut u8, capacity: usize) -> usize;
+        }
+        let mut bytes = [0_u8; 4096];
+        for highlighted in [true, false] {
+            button.setHighlighted(highlighted);
+            button.setHighlighted(highlighted);
+            assert_eq!(button.isHighlighted(), highlighted);
+            // SAFETY: the array is writable for the supplied capacity.
+            let len = unsafe { dotnative_poll_event(bytes.as_mut_ptr(), bytes.len()) };
+            assert_eq!(len, 16);
+            assert_eq!(&bytes[..4], &3_u32.to_le_bytes());
+            assert_eq!(&bytes[4..8], &7_u32.to_le_bytes());
+            assert_eq!(&bytes[8..12], &f32::from(highlighted).to_le_bytes());
+            // SAFETY: same buffer as above. Repeated states produce no extra event.
+            assert_eq!(
+                unsafe { dotnative_poll_event(bytes.as_mut_ptr(), bytes.len()) },
+                0
+            );
+        }
+    }
+
     /// Smoke-specific record on top of the shared writer.
     impl Batch {
         fn style(&mut self, id: u32, padding: f32) -> &mut Self {
@@ -86,29 +109,15 @@ mod ios {
                 .unwrap();
             assert_eq!(
                 button
-                    .titleForState(UIControlState::Normal)
+                    .attributedTitleForState(UIControlState::Normal)
                     .unwrap()
+                    .string()
                     .to_string(),
                 "Tap 🙂"
             );
-            // Native press feedback is independent of managed state/rendering.
-            let normal = button.backgroundColor().unwrap();
-            button.setHighlighted(true);
-            let pressed = button.backgroundColor().unwrap();
-            let (mut nr, mut ng, mut nb, mut na) = (0., 0., 0., 0.);
-            let (mut pr, mut pg, mut pb, mut pa) = (0., 0., 0., 0.);
-            // SAFETY: `normal` and `pressed` are live UIColors and the four out-pointers are valid
-            //         locals; `getRed:green:blue:alpha:` writes through them.
-            unsafe {
-                assert!(normal.getRed_green_blue_alpha(&mut nr, &mut ng, &mut nb, &mut na));
-                assert!(pressed.getRed_green_blue_alpha(&mut pr, &mut pg, &mut pb, &mut pa));
-            }
-            assert!(pr < nr);
-            assert_eq!(pa, na);
-            button.setHighlighted(false);
-            assert_eq!(button.backgroundColor().unwrap(), normal);
-            assert_eq!(button.alpha(), 1.0);
-            // A transparent button needs foreground feedback, not invisible RGB changes.
+            // UIKit emits transitions. Managed interaction styles own the colors.
+            check_press(button);
+            // A transparent button must emit the same events.
             let mut transparent = 3u32.to_le_bytes().to_vec();
             transparent.extend(0f32.to_le_bytes());
             transparent.extend([0u8; 4]);
@@ -124,10 +133,7 @@ mod ios {
                 .unwrap()
                 .downcast_ref::<UIButton>()
                 .unwrap();
-            plain.setHighlighted(true);
-            assert!(plain.alpha() < 1.0);
-            plain.setHighlighted(false);
-            assert_eq!(plain.alpha(), 1.0);
+            check_press(plain);
             engine
                 .flush(
                     &Batch::default()

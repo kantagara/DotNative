@@ -22,6 +22,7 @@ static void commit(void) {
     flush_commands(batch.bytes,batch.length);
 }
 static void create(uint32_t id, uint8_t kind) { NSMutableData *p=[NSMutableData data]; word(p,id); byte(p,kind); op(1,p); }
+static void removeNode(uint32_t id) { op(6,[NSData dataWithBytes:&id length:sizeof(id)]); }
 static void text(uint32_t id, NSString *value) { NSMutableData *p=[NSMutableData data]; word(p,id); string(p,value); op(2,p); }
 static void children(uint32_t id, NSArray<NSNumber *> *ids) {
     NSMutableData *p=[NSMutableData data]; word(p,id); word(p,(uint32_t)ids.count); for(NSNumber *child in ids) word(p,child.unsignedIntValue); op(4,p);
@@ -108,6 +109,40 @@ int main(void) {
         assert(card.accessibilityChildren.count>0 && secret.accessibilityChildren.count>0);
         assert(send.accessibilityLabel==nil || [send.accessibilityLabel isEqualToString:@"Send"]);
         assert(send.isAccessibilityElement && [send.accessibilityRole isEqualToString:nativeRole]);
+        // Replace one complete passive subtree in a sliding stack. Its label
+        // must stay mounted with the new value, after the surviving sibling.
+        NSView *oldLabel=find(window.contentView,@"Secret");
+        NSView *oldRow=oldLabel.superview.superview;
+        NSView *stack=oldRow.superview;
+        NSView *survivor=find(window.contentView,@"B").superview.superview;
+        NSRect prior=survivor.frame;
+        NSPoint destination=oldRow.frame.origin;
+        begin();
+        create(40,1); create(41,2); text(41,@"Replacement");
+        children(40,@[@41]); children(1,@[@10,@30,@40]);
+        children(20,@[]); removeNode(21); removeNode(20);
+        commit();
+        assert(find(window.contentView,@"B").superview.superview==survivor);
+        assert(!NSEqualPoints(prior.origin,destination));
+        assert(NSEqualPoints(survivor.frame.origin,destination));
+        assert(NSEqualSizes(survivor.frame.size,prior.size));
+        assert(find(window.contentView,@"Replacement")==oldLabel);
+        NSFont *font=[((NSTextField *)oldLabel).attributedStringValue attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL];
+        NSFont *base=[NSFont systemFontOfSize:font.pointSize weight:NSFontWeightRegular];
+        assert([font isEqual:[NSFont fontWithDescriptor:base.fontDescriptor size:font.pointSize]]);
+        assert(find(window.contentView,@"Secret")==nil);
+        assert(oldLabel.superview.superview==oldRow && stack.subviews.lastObject==oldRow);
+        assert(find(window.contentView,@"Send")==send);
+        // A replacement with explicit accessibility semantics requires a fresh view.
+        begin();
+        create(50,1); create(51,2); text(51,@"Heading");
+        semantics(51,2,0,0,@"",@"",@"");
+        children(50,@[@51]); children(1,@[@10,@30,@50]);
+        children(40,@[]); removeNode(41); removeNode(40);
+        commit();
+        NSView *heading=find(window.contentView,@"Heading");
+        assert(heading && heading!=oldLabel && [heading.accessibilityRole isEqualToString:@"AXHeading"]);
+        assert(oldRow.superview==nil);
         [window close];
         puts("PASS AppKit semantics, merged labels, hidden subtrees, traversal order, actions, announcements and reset");
     }

@@ -100,10 +100,15 @@ internal static partial class Preview
                 publishProfile,
                 appleToolchain?.MSBuildArguments ?? []
             );
-        if (request.Team is not null)
-            throw new ArgumentException(
-                "--team is currently supported by managed iOS device builds only."
-            );
+        var (physicalIos, selectedDevice) = await SelectAppleDevice(
+            platform,
+            device,
+            team,
+            buildOnly
+        );
+        device = selectedDevice;
+        if (request.Team is not null && !physicalIos)
+            throw new ArgumentException("--team requires a physical iOS device.");
         using var lease = AcquireLease("bindings-" + platform);
         if (
             !OperatingSystem.IsMacOS()
@@ -112,28 +117,28 @@ internal static partial class Preview
             throw new NotSupportedException(
                 "This mobile/Apple integration proof currently requires an Apple Silicon Mac."
             );
-        if (platform == "ios" && !buildOnly && device is null)
-            throw new ArgumentException(
-                "Select an iOS simulator with --device <UDID>; use dotnative devices to list them."
-            );
-
         Console.WriteLine(
             "Experimental SDK-bindings integration. Android NativeAOT and the iOS simulator build override are not production support guarantees."
         );
         var rid = platform switch
         {
-            "ios" => "iossimulator-arm64",
+            "ios" => physicalIos ? "ios-arm64" : "iossimulator-arm64",
             "android" => "android-arm64",
             _ => "osx-arm64",
         };
         var rust = platform switch
         {
-            "ios" => "aarch64-apple-ios-sim",
+            "ios" => physicalIos ? "aarch64-apple-ios" : "aarch64-apple-ios-sim",
             "android" => "aarch64-linux-android",
             _ => "aarch64-apple-darwin",
         };
-        // Cargo and plugin discovery operate on separate inputs. Observe both
-        // tasks before releasing the build lease, including on failure.
+        // Check app and plugin requirements before starting the native build.
+        var plugins = await DiscoverPlugins(
+            appProject.Project,
+            refreshAssets: true,
+            mobileTarget: platform
+        );
+        var requirements = plugins.Plan(appProject.Directory, platform);
         var archive = await Renderer(rust, "native.a", dotnet: dotnet);
         var core =
             archive is not null ? Task.CompletedTask
@@ -151,8 +156,7 @@ internal static partial class Preview
                 ]
             );
 
-        var discovery = DiscoverPlugins(appProject.Project);
-        await Task.WhenAll(core, discovery);
+        await core;
         var tfm = platform == "android" ? "net10.0-android" : $"net10.0-{platform}";
         var pluginOutput = Path.Combine(
             Root,
@@ -161,21 +165,23 @@ internal static partial class Preview
             appProject.Name
         );
         Directory.CreateDirectory(pluginOutput);
-        var plugins = await discovery;
         var applePlugin =
             platform == "android"
                 ? null
                 : await BuildApplePlugins(
                     plugins,
                     pluginOutput,
-                    false,
-                    platform == "macos" ? "mac" : "ios"
+                    physicalIos,
+                    platform == "macos" ? "mac" : "ios",
+                    requirements
                 );
-        var (bindingsProject, bindingsArguments) = WriteBindingsProject(
+        var (bindingsProject, bindingsArguments) = await WriteBindingsProject(
             appProject,
             platform,
             tfm,
-            applePlugin
+            applePlugin,
+            requirements,
+            rust
         );
         var build = new List<string>
         {
@@ -190,8 +196,20 @@ internal static partial class Preview
         if (archive is not null)
             build.Add("-p:DotNativeCoreArchive=" + archive);
         if (platform == "ios")
+        {
             build.Add("-p:_IsPublishing=true");
-        if (platform != "android")
+            // Generated props run before the app project can set its template default.
+            // A command-line global property survives both restore and signing.
+            if (applicationId is not null)
+                build.Add(AppleBundleIdentity.Override(applicationId));
+        }
+        // .NET 10 names desktop bundles after ApplicationTitle by default.
+        // Keep the output path stable without changing the user-facing title.
+        if (platform == "macos")
+            build.Add("-p:_AppBundleName=" + appProject.Name);
+        if (physicalIos)
+            AddDeviceSigning(build, team);
+        else if (platform != "android")
             build.Add("-p:EnableCodeSigning=false");
         build.AddRange(appleToolchain?.MSBuildArguments ?? []);
         if (platform == "android")
@@ -209,22 +227,13 @@ internal static partial class Preview
         }
         await Exec(dotnet, build.ToArray());
         var output = Path.Combine(
-            Root,
-            "artifacts/bindings-integration/build",
-            platform,
-            appProject.Name + "/bin/Release",
+            BindingsBuildDirectory.Resolve(Root, appProject.Directory, platform, appProject.Name),
+            "bin/Release",
             tfm,
             rid
         );
         if (platform == "android")
         {
-            // Use the Java support assets of the SDK that built the app (NativeAOT
-            // pipeline). Historical mono.* class names do not imply a Mono VM.
-            if (dotnet == "dotnet")
-                throw new ArgumentException(
-                    "Android staging requires --dotnet with the full SDK executable path."
-                );
-            sdkRoot = Path.GetDirectoryName(dotnet)!;
             var stage = Path.Combine(
                 Root,
                 "artifacts/bindings-integration/android-stage",
@@ -306,6 +315,7 @@ internal static partial class Preview
             StageAndroidPlugins(
                 plugins,
                 runner,
+                requirements,
                 Path.Combine(appProject.Directory, "Platform/Android/app/build.gradle")
             );
             var gradle = Path.Combine(runner, "app/build.gradle");
@@ -340,6 +350,7 @@ internal static partial class Preview
                 manifest,
                 plugins.Select(plugin => AndroidManifestFragments.FragmentPath(plugin.Directory))
             );
+            requirements.MergeAndroid(manifest);
             manifest.Save(Path.Combine(stage, "AndroidManifest.xml"));
             var gradleArguments = new List<string>
             {
@@ -431,35 +442,15 @@ internal static partial class Preview
             return 0;
         }
 
-        var app = Path.Combine(output, appProject.Name + ".app");
-        // SDK-produced helper dylibs must be signed individually for local runs.
-        foreach (
-            var library in Directory.EnumerateFiles(app, "*.dylib", SearchOption.AllDirectories)
-        )
-            await Exec("codesign", ["--force", "--sign", "-", library]);
-        await Exec("codesign", ["--force", "--sign", "-", app]);
-        Console.WriteLine($"NativeAOT + Rust bundle: {app}");
-        if (buildOnly)
-            return 0;
-        if (platform == "ios")
-        {
-            await Exec("xcrun", ["simctl", "bootstatus", device!, "-b"]);
-            await Exec("xcrun", ["simctl", "install", device!, app]);
-            await Exec(
-                "xcrun",
-                [
-                    "simctl",
-                    "launch",
-                    "--terminate-running-process",
-                    "--console-pty",
-                    device!,
-                    appProject.ApplicationId,
-                ]
-            );
-        }
-        else
-            await Exec(Path.Combine(app, "Contents/MacOS", appProject.Name), []);
-        return 0;
+        return await RunAppleBundle(
+            output,
+            appProject,
+            platform,
+            physicalIos,
+            buildOnly,
+            device,
+            "NativeAOT + Rust"
+        );
     }
 
     private static void StageAndroidRunner(string appDirectory, string runner)

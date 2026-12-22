@@ -15,6 +15,25 @@ public sealed partial class Workspace
         welcome.Value = false;
     }
 
+    internal void PreviewTheme(bool night) => dark.Value = night;
+
+    internal void ConfirmTheme() => ChooseTheme(IsDark);
+
+    private VStack StartAction(string text, Action action, bool primary = false)
+    {
+        if (!OperatingSystem.IsMacOS())
+            return new VStack(ActionButton(text, action, primary));
+        return new VStack(Type(text, 13, primary ? Color.White : Blue, true))
+            .CrossAlignment(CrossAxisAlignment.Center)
+            .MainAlignment(MainAxisAlignment.Center)
+            .Padding(13, 8)
+            .BackgroundColor(primary ? Accent : Tint)
+            .CornerRadius(6)
+            .Semantics(role: AccessibilityRole.Button, label: text)
+            .OnAccessibilityActivate(action)
+            .OnTap(action);
+    }
+
     private VStack ThemeSample(bool night)
     {
         var surface = night ? new Color(32, 34, 40) : Color.White;
@@ -60,18 +79,28 @@ public sealed partial class Workspace
                     Mark(night ? "moon" : "sun", fg),
                     Type(night ? "Dark" : "Light", 14, fg, true),
                     new Spacer(),
-                    Mark("right", fg, 13)
+                    new VStack()
+                        .Width(14)
+                        .Height(14)
+                        .CornerRadius(7)
+                        .Border(2, night == IsDark ? Accent : line)
+                        .BackgroundColor(night == IsDark ? Accent : surface)
                 )
                 .Padding(12, 11)
         )
             .Width(214)
             .BackgroundColor(surface)
-            .Border(1, line)
+            .Border(2, night == IsDark ? Accent : line)
             .CornerRadius(9)
             .ClipToBounds();
         return sample
-            .Semantics(label: night ? "Dark theme" : "Light theme")
-            .OnTap(() => ChooseTheme(night));
+            .Semantics(
+                role: AccessibilityRole.RadioButton,
+                label: night ? "Dark theme" : "Light theme",
+                selected: IsDark == night
+            )
+            .OnAccessibilityActivate(() => PreviewTheme(night))
+            .OnTap(() => PreviewTheme(night));
     }
 
     private Element Welcome(float width, float height)
@@ -83,8 +112,9 @@ public sealed partial class Workspace
         var content = new VStack(
             Row(Mark("logo", Color.White, 22)).Padding(8).BackgroundColor(Accent).CornerRadius(9),
             Type("Choose your editor theme", 23, Ink, true),
-            Type("You can change it later in the toolbar.", 14, Muted),
-            choices.Margin(0, 12, 0, 0)
+            Type("You can change this later in Settings.", 14, Muted),
+            choices.Margin(0, 12, 0, 0),
+            StartAction("OK", ConfirmTheme, true).Width(116).Margin(0, 12, 0, 0)
         )
             .Spacing(12)
             .Padding(18)

@@ -1,5 +1,8 @@
 # Samples
 
+[Cove](SharedCoreDemo/README.md) pairs a native DotNative messaging UI with an
+independent Rust application core. A Rust CLI uses the same library.
+
 [Tempo](Tempo/README.md) is the running log on [dotnative.dev](https://dotnative.dev).
 Copy its single [App.cs](Tempo/App.cs) into a fresh template project to compare
 the same UI on iOS, Android, macOS, Windows and Linux.

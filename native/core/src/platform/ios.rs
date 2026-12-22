@@ -163,7 +163,7 @@ impl Presenter for NativeRegistry {
         let previous = recycling.previous(&self.applied);
         let plan =
             accessibility::plan(self, engine, delta, &visit, &recycling.transfers, &previous);
-        self.sync(engine, delta, &visit, &recycling)?;
+        self.sync_delta(engine, delta, &visit, &recycling)?;
         accessibility::apply(self, engine, plan, delta.full);
         let actions = engine.take_actions();
         controls::run(actions, &self.host, |id| self.views.get(&id).cloned());

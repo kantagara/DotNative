@@ -1,7 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 #include <stdint.h>
-extern void dotnative_preview_menu(uint32_t command);
 extern void dotnative_register_plugins(void) __attribute__((weak_import));
 extern int32_t dotnative_macos_initialize(void *host);
 extern int32_t dotnative_app_start(float width, float height);
@@ -41,21 +40,10 @@ static void SyncSystemTheme(void) {
 @property(strong) NSTimer *timer;
 @property(strong) CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
 @property CFTimeInterval lastFrame;
+@property BOOL hidden;
+@property int32_t lastActivityCode;
 @end
 @implementation AppDelegate
-// NSWindow handles undo: itself and disables it when its own undo stack is empty.
-- (void)undoWorkspace:(id)sender {
-    NSResponder *responder = self.window.firstResponder;
-    if ([responder isKindOfClass:NSText.class]) {
-        [(NSText *)responder tryToPerform:@selector(undo:) with:sender];
-        return;
-    }
-    dotnative_preview_menu(1);
-}
-- (void)resizePane:(NSMenuItem *)sender {
-    if (![self.window.firstResponder isKindOfClass:NSText.class])
-        dotnative_preview_menu((uint32_t)sender.tag);
-}
 - (void)renderFrame {
     self.lastFrame = CACurrentMediaTime();
     SyncSystemTheme();
@@ -77,7 +65,9 @@ static void SyncSystemTheme(void) {
     SyncSystemTheme();
     Check(dotnative_app_start(host.bounds.size.width,host.bounds.size.height));
     host.started = YES;
-    Check(dotnative_app_activity(NSApp.isActive ? 0 : 1));
+    self.hidden = NSApp.isHidden;
+    self.lastActivityCode = -1;
+    [self reportActivity:NSApp.isActive ? 0 : 1];
     NSTimeInterval interval = 1.0/60.0;
     if (@available(macOS 14.0, *)) {
         self.displayLink = [host displayLinkWithTarget:self selector:@selector(displayFrame:)];
@@ -95,10 +85,24 @@ static void SyncSystemTheme(void) {
     [self.window center]; [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
 }
-- (void)applicationDidBecomeActive:(NSNotification *)notification { Check(dotnative_app_activity(0)); }
-- (void)applicationDidResignActive:(NSNotification *)notification { Check(dotnative_app_activity(1)); }
-- (void)applicationDidHide:(NSNotification *)notification { Check(dotnative_app_activity(2)); }
-- (void)applicationDidUnhide:(NSNotification *)notification { Check(dotnative_app_activity(NSApp.isActive ? 0 : 1)); }
+- (void)reportActivity:(int32_t)activity {
+    if (!((MountView *)self.window.contentView).started) return;
+    // A late resign-active must not undo did-hide before the matching unhide.
+    int32_t next = self.hidden ? 2 : activity;
+    if (next == self.lastActivityCode) return;
+    self.lastActivityCode = next;
+    Check(dotnative_app_activity(next));
+}
+- (void)applicationDidBecomeActive:(NSNotification *)notification { [self reportActivity:0]; }
+- (void)applicationDidResignActive:(NSNotification *)notification { [self reportActivity:1]; }
+- (void)applicationDidHide:(NSNotification *)notification {
+    self.hidden = YES;
+    [self reportActivity:2];
+}
+- (void)applicationDidUnhide:(NSNotification *)notification {
+    self.hidden = NO;
+    [self reportActivity:NSApp.isActive ? 0 : 1];
+}
 // Custom schemes need CFBundleURLTypes in Info.plist; payloads are untrusted.
 - (void)application:(NSApplication *)application openURLs:(NSArray<NSURL *> *)urls {
     for (NSURL *url in urls) {
@@ -129,7 +133,7 @@ int main(int argc,char **argv) {
         // AppKit keyboard shortcuts are menu actions. Use terminate: so Quit
         // also follows applicationShouldTerminate and awaits managed cleanup.
         NSMenu *menuBar = [[NSMenu alloc] initWithTitle:@""];
-        NSMenuItem *applicationItem = [[NSMenuItem alloc] initWithTitle:@"DotNative Studio" action:NULL keyEquivalent:@""];
+        NSMenuItem *applicationItem = [[NSMenuItem alloc] initWithTitle:@"DotNative Studio" action:nil keyEquivalent:@""];
         [menuBar addItem:applicationItem];
 
         NSMenu *applicationMenu = [[NSMenu alloc] initWithTitle:@"DotNative Studio"];
@@ -139,23 +143,6 @@ int main(int argc,char **argv) {
         quit.keyEquivalentModifierMask = NSEventModifierFlagCommand;
         [applicationMenu addItem:quit];
         applicationItem.submenu = applicationMenu;
-        NSMenuItem *editItem = [menuBar addItemWithTitle:@"Edit" action:NULL keyEquivalent:@""];
-        NSMenu *edit = [[NSMenu alloc] initWithTitle:@"Edit"];
-        editItem.submenu = edit;
-        [edit addItemWithTitle:@"Undo" action:@selector(undoWorkspace:) keyEquivalent:@"z"];
-        [edit addItem:NSMenuItem.separatorItem];
-        [edit addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
-        [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
-        [edit addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
-        [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
-        [edit addItem:NSMenuItem.separatorItem];
-        NSArray *titles = @[@"Narrow Outline", @"Widen Outline", @"Reset Panes", @"Narrow Inspector", @"Widen Inspector"];
-        NSArray *keys = @[@"[", @"]", @"0", @"-", @"="];
-        for (NSUInteger i = 0; i < titles.count; i++) {
-            NSMenuItem *item = [edit addItemWithTitle:titles[i] action:@selector(resizePane:) keyEquivalent:keys[i]];
-            item.tag = (NSInteger)i + 2;
-            item.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
-        }
         app.mainMenu = menuBar;
 
         __attribute__((objc_precise_lifetime)) AppDelegate *delegate=[AppDelegate new]; app.delegate=delegate;

@@ -32,9 +32,9 @@ public sealed class DotNativeApplicationBuilder
         Services.AddSingleton<ISystemAppearance>(
             Hosting.ApplicationSession.CurrentAppearance ?? new SystemAppearance(ThemeMode.Light)
         );
-        Services.AddSingleton<IApplicationLifecycle>(
-            Hosting.ApplicationSession.CurrentLifecycle ?? new ApplicationLifecycle()
-        );
+        var lifecycle = Hosting.ApplicationSession.CurrentLifecycle ?? new ApplicationLifecycle();
+        Services.AddSingleton<IApplicationLifecycle>(lifecycle);
+        Services.AddSingleton<IApplicationResources>(lifecycle);
         Services.AddSingleton(new LocalizationService());
         Services.AddSingleton<AccessibilityService>();
         Services.AddSingleton<IAccessibilityService>(p =>
@@ -124,6 +124,18 @@ public sealed class DotNativeApplication : IDisposable, IAsyncDisposable
             session.Dispatcher,
             session.Transport
         );
+        if (
+            session.Transport.Target.Platform
+            is NativePlatform.MacOS
+                or NativePlatform.Windows
+                or NativePlatform.Linux
+        )
+            Host.AttachMenu(
+                root,
+                session.Channels,
+                session.Transport.Target.Platform,
+                session.Stopping
+            );
         Host.ActivationReceived = Services.GetRequiredService<ApplicationActivations>().Publish;
         Host.Localization = Services.GetRequiredService<LocalizationService>();
         Services.GetRequiredService<AccessibilityService>().Host = Host;

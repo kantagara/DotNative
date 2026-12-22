@@ -23,6 +23,7 @@ pub(super) fn run(host: &gtk::Fixed, viewport: &gtk::Overlay, window: &gtk::Wind
     smoke_pixels::rendered_pixels(window);
     smoke_controls::control_events(host, window);
     smoke_controls::text_echo(host);
+    super::sync::smoke_selection(host);
     smoke_controls::bottom_navigation_fallback();
 }
 fn initial_flush() {

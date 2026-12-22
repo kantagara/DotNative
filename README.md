@@ -2,7 +2,7 @@
 
 **Developer preview · [0.1.0-rc.5 on NuGet](https://www.nuget.org/packages/DotNative/0.1.0-rc.5)**
 
-The public source snapshot follows rc.5. Its Git commit differs from the original package build. Install the versioned NuGet packages to reproduce the published preview. APIs and platform coverage can change.
+APIs and platform coverage can change.
 
 **Write UI in C# for Windows, Linux, macOS, iOS and Android.**
 DotNative uses a Rust layout engine and native controls from WinUI 3, GTK 4,
@@ -25,6 +25,8 @@ public sealed class Counter : Component
 
 That `Button` is a `UIButton` on iOS, an `android.widget.Button` on Android and an `NSButton`
 on macOS. All five platforms use Flexbox (via [Taffy](https://github.com/DioxusLabs/taffy)) for layout.
+
+[Compare .NET MAUI alternatives](https://dotnative.dev/dotnet-maui-alternatives/) · [Mobile example](https://dotnative.dev/csharp-native-mobile-apps/) · [Desktop walkthrough](https://dotnative.dev/csharp-cross-platform-desktop/)
 
 ## Quick start
 

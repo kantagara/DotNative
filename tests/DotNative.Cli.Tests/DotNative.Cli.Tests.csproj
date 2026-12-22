@@ -49,6 +49,8 @@
       Link="DesktopPublishTarget.cs"
     />
     <Compile Include="../../tools/DotNative.Cli/PluginScaffold.cs" Link="PluginScaffold.cs" />
+    <Compile Include="../../tools/DotNative.Cli/CoreProject.cs" Link="CoreProject.cs" />
+    <Compile Include="../../tools/DotNative.Cli/CoreCommand.cs" Link="CoreCommand.cs" />
     <Compile Include="../../tools/DotNative.Cli/CommandLine.cs" Link="CommandLine.cs" />
     <Compile Include="../../tools/DotNative.Cli/BindingsRequest.cs" Link="BindingsRequest.cs" />
     <Compile Include="../../tools/DotNative.Cli/CliCommands.cs" Link="CliCommands.cs" />

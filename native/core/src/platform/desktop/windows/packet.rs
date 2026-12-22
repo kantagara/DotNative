@@ -53,6 +53,7 @@ pub(super) fn node_packet(id: u32, node: &Node, frame: Frame) -> Vec<u8> {
         // Keep the enabled bit at zero for disabled nodes and compatible
         // with earlier readers. Bits 1..2 encode none/free/horizontal/vertical.
         u32::from(node.enabled)
+            | (u32::from(node.enabled && node.gestures.mask & 64 != 0) << 3)
             | if node.enabled && node.gestures.mask & 4 != 0 {
                 (u32::from(node.gestures.pan_axis) + 1) << 1
             } else {

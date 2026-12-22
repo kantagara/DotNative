@@ -17,6 +17,7 @@ void Run(string name, Action test)
 }
 
 SnapshotTests.Register(Run);
+ComponentStateTests.Register(Run);
 DiagnosticTests.Register(Run);
 HashTests.Register(Run);
 CompileTests.Register(Run);

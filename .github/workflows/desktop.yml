@@ -37,7 +37,7 @@ jobs:
         run: dotnet publish native/winui/DotNative.WinUI.csproj -c Release -r win-x64 -o native/core/target/release
       - name: Exercise WinUI 3 controls
         if: runner.os == 'Windows'
-        run: native/core/target/release/dotnative-desktop.exe --smoke
+        run: python tests/native/run-winui-controls.py native/core/target/release/dotnative-desktop.exe
       - name: Exercise WinUI WidgetSamples navigation and radio groups
         if: runner.os == 'Windows'
         shell: pwsh

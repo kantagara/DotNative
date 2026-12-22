@@ -8,6 +8,7 @@ public enum NativePlatform
     MacOS,
     Windows,
     Linux,
+    Web,
 }
 
 /// <summary>The native renderer's platform, which can differ from the development host.</summary>
@@ -15,7 +16,8 @@ public sealed record PresentationTarget(NativePlatform Platform)
 {
     public static PresentationTarget Local { get; } =
         new(
-            OperatingSystem.IsIOS() ? NativePlatform.IOS
+            OperatingSystem.IsBrowser() ? NativePlatform.Web
+            : OperatingSystem.IsIOS() ? NativePlatform.IOS
             : OperatingSystem.IsAndroid() ? NativePlatform.Android
             : OperatingSystem.IsMacOS() ? NativePlatform.MacOS
             : OperatingSystem.IsWindows() ? NativePlatform.Windows

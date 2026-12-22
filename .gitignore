@@ -56,3 +56,6 @@ Samples/FaliNamIgrac/fni.public.json
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Per-deployment IndexNow proof, served from the site root only.
+/web/public/indexnow-*.txt

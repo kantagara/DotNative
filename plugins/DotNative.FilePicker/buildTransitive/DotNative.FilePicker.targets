@@ -19,4 +19,10 @@
     <DotNativeNativeSource Include="$(MSBuildThisFileDirectory)../Platform/Android/*.kt" />
     <DotNativePluginEntry Include="FilePickerPlugin" />
   </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+    <Content
+      Include="$(MSBuildThisFileDirectory)../Platform/Web/file-picker.js"
+      Link="wwwroot/dotnative.file-picker.js"
+    />
+  </ItemGroup>
 </Project>

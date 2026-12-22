@@ -2,60 +2,135 @@ namespace DotNative.Studio;
 
 public sealed partial class Workspace
 {
-    private int Value(string key) =>
-        review.Value == null && proposal.Value is { } pending && pending.Property == key
-            ? pending.Value
-            : document.Read(key);
+    private int Value(string key) => (draftChart ?? document).Read(key);
 
-    private void Propose(string key, int value)
+    private readonly State<(string Key, string Text)?> numeric = new(null);
+    private string? dragKey;
+    private long dragTime;
+
+    internal void EditStyle(string key, int value, bool slider = false)
     {
         if (review.Value != null)
             return;
+        numeric.Value = null;
         property.Value = key;
-        var limits = ChartDocument.Range(key);
-        value = Math.Clamp(value, limits.Min, limits.Max);
-        proposal.Value = value == document.Read(key) ? null : document.Propose(key, value);
+        var (min, max) = ChartDocument.Range(key);
+        value = Math.Clamp(value, min, max);
+        if (value == document.Read(key))
+            return;
+        long now = clock.GetTimestamp();
+        bool merge =
+            slider && dragKey == key && clock.GetElapsedTime(dragTime, now).TotalMilliseconds < 400;
+        document.Apply(document.Propose(key, value), merge);
+        dragTime = now;
+        dragKey = slider ? key : null;
+        version.Value = document.Version;
+        status.Value = "";
+    }
+
+    private readonly State<bool> hideFields = new(false),
+        showSource = new(false);
+
+    private Element Section(string title, bool open, Action toggle) =>
+        Row(Type(title, 12, Ink, true), new Spacer(), Mark(open ? "down" : "right", Muted, 13))
+            .Height(38)
+            .Semantics(label: title)
+            .OnTap(toggle);
+
+    private Element MeasureField(
+        string key,
+        string name,
+        int value,
+        int min,
+        int max,
+        Action<int, bool> set,
+        Action? reset = null
+    )
+    {
+        var editing = numeric.Value is { } n && n.Key == key;
+        var field = new TextField(
+            editing ? numeric.Value!.Value.Text : value.ToString(),
+            text =>
+            {
+                if (int.TryParse(text, out var next) && next >= min && next <= max)
+                {
+                    numeric.Value = null;
+                    set(next, false);
+                }
+                else
+                    numeric.Value = (key, text);
+            }
+        )
+        {
+            OnFocusChanged = focus =>
+            {
+                if (!focus && numeric.Value?.Key == key)
+                    numeric.Value = null;
+            },
+            OnSubmitted = text =>
+            {
+                numeric.Value = null;
+                if (int.TryParse(text, out var next))
+                    set(Math.Clamp(next, min, max), false);
+            },
+        }
+            .Width(40)
+            .Height(26)
+            .TextColor(editing ? Removed : Ink)
+            .FontSize(EditorSize(13))
+            .Semantics(label: name + " in points")
+            .WithKey(key);
+        var number = Row(field, Type("pt", 11, Muted))
+            .Spacing(2)
+            .Padding(7, 1)
+            .BackgroundColor(Paper)
+            .CornerRadius(5);
+        var slider = new Slider(
+            value,
+            v =>
+            {
+                numeric.Value = null;
+                set((int)Math.Round(v), true);
+            },
+            min,
+            max
+        ).Height(23).Semantics(label: name).WithKey("slider-" + key);
+        return new VStack(
+            Row(
+                    Type(name, 13, reset == null ? Muted : Blue),
+                    new Spacer(),
+                    reset == null
+                        ? (Element)new VStack().Width(24)
+                        : Tool("undo", "Reset " + name, reset),
+                    number
+                )
+                .Height(31),
+            slider
+        )
+            .Spacing(1)
+            .Margin(0, 3, 0, 7);
     }
 
     private Element Field(string key)
     {
-        var (icon, name) = key switch
+        var field = ChartDocument.FieldName(key);
+        var name = field switch
         {
-            "CornerRadius" or "BarRadius" => ("radius", "Radius"),
-            "BarWidth" => ("space", "Width"),
-            "BarGap" => ("space", "Label gap"),
-            "Padding" => ("pad", "Padding"),
-            "Spacing" => ("space", "Spacing"),
-            _ => ("text", "Font size"),
+            "CornerRadius" or "BarRadius" => "Corner radius",
+            "BarWidth" => "Width",
+            "BarGap" => "Label gap",
+            "Padding" or "Spacing" => field,
+            _ => "Font size",
         };
-        var active = property.Value == key;
-        var value = Value(key);
-        var input = Row(
-                new Button("−", () => Propose(key, Value(key) - 1))
-                    .FontSize(15)
-                    .Padding(5, 2)
-                    .TextColor(Muted)
-                    .Width(26),
-                Type(value.ToString(), 13, Ink, true),
-                Type("pt", 11, Muted),
-                new Button("+", () => Propose(key, Value(key) + 1))
-                    .FontSize(15)
-                    .Padding(5, 2)
-                    .TextColor(Muted)
-                    .Width(26)
-            )
-            .Spacing(5)
-            .MainAlignment(MainAxisAlignment.Center)
-            .Width(116)
-            .Height(30)
-            .BackgroundColor(active ? Tint : Paper)
-            .CornerRadius(5);
-        return Row(
-            Row(Mark(icon, active ? Blue : Muted, 14), Type(name, 13, active ? Blue : Ink))
-                .Height(34)
-                .Grow()
-                .OnTap(() => Select(key)),
-            input
+        var (min, max) = ChartDocument.Range(key);
+        return MeasureField(
+            key,
+            name,
+            Value(key),
+            min,
+            max,
+            (v, drag) => EditStyle(key, v, drag),
+            document.HasOverride(key) ? () => EditStyle(key, document.Read(field)) : null
         );
     }
 
@@ -63,57 +138,59 @@ public sealed partial class Workspace
     {
         var selected = Layers[layer.Value];
         var key = property.Value;
-        var range = ChartDocument.Range(key);
-        var controls = new List<Element>
+        var title = selected.Fields[0].EndsWith("Size", StringComparison.Ordinal)
+            ? "Typography"
+            : "Layout";
+        var items = new List<Element>
         {
-            Row(Mark("control", Ink), Type("Properties", 13, Ink, true)).Height(43).Padding(14, 0),
-            Rule(),
             Row(
-                    Mark(Glyph(layer.Value), Blue),
-                    Type(selected.Name, 14, Ink, true),
+                    Mark(Glyph(layer.Value), Blue, 15),
+                    Type(LayerTitle, 14, Ink, true),
                     new Spacer(),
-                    Type(selected.Kind, 12, Muted)
+                    Type(selected.Kind, 11, Muted)
                 )
-                .Padding(14, 16),
+                .Height(46),
             Rule(),
-            Type(
-                    selected.Fields[0].EndsWith("Size", StringComparison.Ordinal)
-                        ? "Typography"
-                        : "Layout",
-                    12,
-                    Ink,
-                    true
-                )
-                .Margin(14, 15, 14, 10),
-            new VStack(selected.Fields.Select(Field).ToArray()).Spacing(6).Padding(14, 0),
-            new Slider(Value(key), v => Propose(key, (int)Math.Round(v)), range.Min, range.Max)
-                .Height(24)
-                .Margin(14, 9, 14, 12)
-                .Semantics(label: key),
-            Rule(),
-            Row(
-                    Mark("code", Ink),
-                    Type("Source", 13, Ink, true),
-                    new Spacer(),
-                    Type($"App.cs  ·  {document.Line(key)}", 12, Muted)
-                )
-                .Padding(14, 14),
+            Section(title, !hideFields.Value, () => hideFields.Value = !hideFields.Value),
         };
-        if (proposal.Value == null)
-            controls.Add(
-                new VStack(Type(document.Expression(key), 13, Blue))
-                    .Padding(12)
+        if (!hideFields.Value)
+        {
+            if (layer.Value >= 4)
+            {
+                items.Add(
+                    Type(
+                            dayIndex.Value < 0 ? "Shared defaults" : $"{Week[dayIndex.Value]} only",
+                            12,
+                            Muted
+                        )
+                        .Margin(0, 0, 0, 8)
+                );
+            }
+            foreach (var field in selected.Fields)
+                items.Add(Field(ChartDocument.Scoped(field, dayIndex.Value)));
+        }
+        items.Add(Rule());
+        items.Add(
+            Section(
+                "Source  ·  App.cs  " + document.Line(key),
+                showSource.Value,
+                () => showSource.Value = !showSource.Value
+            )
+        );
+        if (showSource.Value)
+            items.Add(
+                new VStack(
+                    Type(document.Expression(key), 12, Blue),
+                    ActionButton("Open code", OpenCode)
+                )
+                    .Spacing(12)
+                    .Padding(10)
                     .BackgroundColor(Paper)
                     .CornerRadius(5)
-                    .Margin(14, 0)
             );
-        else
-        {
-            var reviewItems = new List<Element>();
-            ReviewControls(reviewItems);
-            controls.Add(new VStack(reviewItems.ToArray()).Spacing(9).Padding(14, 0));
-        }
-        return new VStack(controls.ToArray()).BackgroundColor(Surface);
+        if (proposal.Value != null)
+            ReviewControls(items);
+        return new VStack(items.ToArray()).Padding(14, 0).BackgroundColor(Surface);
     }
 
     private Element Artboard(float width, float height)
@@ -178,7 +255,7 @@ public sealed partial class Workspace
             .CrossAlignment(CrossAxisAlignment.Center)
             .MainAlignment(MainAxisAlignment.Center)
             .BackgroundColor(Stage)
-            .BackgroundImage(Asset(dark.Value ? "grid-dark" : "grid"));
+            .BackgroundImage(Options.HideGrid ? null : Asset(dark.Value ? "grid-dark" : "grid"));
     }
 
     private Element Editor(float width, float height)
@@ -203,15 +280,11 @@ public sealed partial class Workspace
         Element body = running.Value
             ? Canvas(width, h)
             : new HStack(
-                Outline().Width(left).Height(h),
+                new ScrollView(Outline()).Width(left).Height(h),
                 Grip(false, h),
                 Canvas(width - left - right - 14, h).Grow().FlexBasis(0),
                 Grip(true, h),
-                (
-                    h >= 640
-                        ? (Element)Properties().Width(right).Height(h)
-                        : new ScrollView(Properties().Padding(0, 0, 16, 0)).Width(right).Height(h)
-                )
+                new ScrollView(Properties()).Width(right).Height(h)
             );
         return new VStack(Toolbar(width), body, StatusBar())
             .HeightPercent(100)

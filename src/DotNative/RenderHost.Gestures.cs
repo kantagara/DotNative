@@ -122,6 +122,9 @@ public sealed partial class RenderHost
                     if ((directions & direction) != 0)
                         handler(new(direction, new(v[0], v[1])));
                 break;
+            case NativeEventKind.GestureAction when number == -2 && text.Length == 0:
+                handlers?.ContextRequested?.Invoke();
+                break;
             case NativeEventKind.GestureAction when number == -1:
                 BeginRefresh(id, node as ScrollView);
                 break;

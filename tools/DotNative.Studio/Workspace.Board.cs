@@ -103,7 +103,7 @@ public sealed partial class Workspace
             .Width(width)
             .Height(height)
             .BackgroundColor(Stage)
-            .BackgroundImage(Asset(dark.Value ? "grid-dark" : "grid"));
+            .BackgroundImage(Options.HideGrid ? null : Asset(dark.Value ? "grid-dark" : "grid"));
         parts.Add(
             background
                 .OnPan(p =>

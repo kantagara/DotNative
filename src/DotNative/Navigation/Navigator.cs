@@ -6,7 +6,7 @@ namespace DotNative;
 
 // Owns screen instances and their DI scopes. Native transition/presentation
 // adapters must commit a pop only after interactive dismissal is accepted.
-public sealed class Navigator(
+public sealed partial class Navigator(
     IServiceScopeFactory scopes,
     IUiDispatcher dispatcher,
     PresentationTarget? target = null
@@ -47,6 +47,8 @@ public sealed class Navigator(
     private TaskCompletionSource<int>? _nativeCompletion;
     private (Entry Modal, TaskCompletionSource<int> Completion)? _modalCompletion;
     private string? _deferredUri;
+    private bool _acceptedActivation;
+    private int _restoreRequest;
     private Action? _disconnectActivations;
 
     private NativePlatform Platform => (target ?? PresentationTarget.Local).Platform;
@@ -878,6 +880,70 @@ public sealed class Navigator(
             .ToArray();
     }
 
+    /// <summary>Save the current route prefix. An empty prefix clears the account checkpoint.
+    /// Await each write before saving again or signing out.</summary>
+    public Task SaveCheckpointAsync(
+        INavigationStateStore store,
+        string accountId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
+        cancellationToken.ThrowIfCancellationRequested();
+        VerifyNavigationAccess();
+        if (Busy)
+            throw new InvalidOperationException("Wait for navigation to finish before saving.");
+        var locations = SaveState();
+        return store.WriteAsync(
+            accountId,
+            locations.Count == 0
+                ? null
+                : new NavigationSnapshot(
+                    NavigationSnapshot.CurrentVersion,
+                    accountId,
+                    [.. locations]
+                ),
+            cancellationToken
+        );
+    }
+
+    /// <summary>Try to initialize an empty navigator from an account checkpoint on the UI thread.
+    /// A matching OS activation, newer launch attempt or existing navigation takes precedence.
+    /// Storage exceptions propagate. Cancel pending reads on logout.</summary>
+    public async Task<NavigationRestoreResult> RestoreOnLaunchAsync(
+        INavigationStateStore store,
+        string accountId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
+        cancellationToken.ThrowIfCancellationRequested();
+        VerifyNavigationAccess();
+        if (!CanRestoreOnLaunch)
+            return NavigationRestoreResult.Superseded;
+        var request = ++_restoreRequest;
+        var snapshot = await store.ReadAsync(accountId, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_disposed || request != _restoreRequest || !CanRestoreOnLaunch)
+            return NavigationRestoreResult.Superseded;
+        if (snapshot is null)
+            return NavigationRestoreResult.Missing;
+        if (
+            snapshot.Version != NavigationSnapshot.CurrentVersion
+            || !string.Equals(accountId, snapshot.AccountId, StringComparison.Ordinal)
+            || snapshot.Locations is not { Length: > 0 }
+        )
+            return NavigationRestoreResult.Invalid;
+        return await RestoreAsync(snapshot.Locations)
+            ? NavigationRestoreResult.Restored
+            : NavigationRestoreResult.Invalid;
+    }
+
+    private bool CanRestoreOnLaunch =>
+        !_acceptedActivation && !Busy && _entries.Count == 0 && _modals.Count == 0;
+
     /// <summary>Restores a stack saved by <see cref="SaveState"/>. Returns false (and leaves
     /// the stack unchanged) when any location no longer matches a route.</summary>
     public async Task<bool> RestoreAsync(IEnumerable<string> locations)
@@ -994,6 +1060,8 @@ public sealed class Navigator(
                 || !Routes.TryResolveStack(activation.Payload, out _)
             )
                 return false;
+            // A cold link owns startup even before the dispatcher runs OpenDeferred.
+            _acceptedActivation = true;
             var uri = activation.Payload;
             dispatcher.Post(() => OpenDeferred(uri));
             return true;
@@ -1111,12 +1179,17 @@ public sealed class Navigator(
 
     // ---- Lifetime ----------------------------------------------------------
 
-    private void BeginChange()
+    private void VerifyNavigationAccess()
     {
         VerifyCanWrite();
         if (!dispatcher.CheckAccess())
             throw new InvalidOperationException("Navigation requires the UI thread.");
         ObjectDisposedException.ThrowIf(_disposed, this);
+    }
+
+    private void BeginChange()
+    {
+        VerifyNavigationAccess();
         if (Busy)
             throw new InvalidOperationException("A navigation operation is already in progress.");
         _changing = true;
@@ -1125,6 +1198,7 @@ public sealed class Navigator(
     private void EndChange()
     {
         _changing = false;
+        _checkpoints?.Capture();
         RunDeferred();
     }
 
@@ -1175,6 +1249,7 @@ public sealed class Navigator(
 
     private async Task DisposeCoreAsync()
     {
+        var pendingWrites = _checkpoints?.DisposeAsync() ?? default;
         var entries = _modals.ToArray().Reverse().Concat(_entries.ToArray().Reverse()).ToArray();
         _entries.Clear();
         _modals.Clear();
@@ -1199,6 +1274,7 @@ public sealed class Navigator(
                 errors.Add(error);
             }
         }
+        await pendingWrites;
         _changing = false;
         if (errors.Count != 0)
             throw new AggregateException(errors);

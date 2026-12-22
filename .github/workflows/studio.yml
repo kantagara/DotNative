@@ -90,10 +90,10 @@ jobs:
           export DOTNATIVE_STUDIO_FILE="$file"
           export DOTNATIVE_STUDIO_PROFILE="$RUNNER_TEMP/studio-profile"
           if [[ "$RUNNER_OS" == Linux ]]; then
-            bash tests/native/run-linux-standalone.sh dist/DotNative.Studio/DotNative.Studio evidence DotNative.Studio --studio --wide-window
+            bash tests/native/run-linux-standalone.sh dist/DotNative.Studio/DotNative.Studio evidence 'DotNative Studio' --studio --wide-window
           else
             powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/native/windows-standalone-smoke.ps1 \
-              -Executable dist/DotNative.Studio/DotNative.Studio.exe -OutputDirectory evidence -Title DotNative.Studio -VisibleFrame -Studio
+              -Executable dist/DotNative.Studio/DotNative.Studio.exe -OutputDirectory evidence -Title 'DotNative Studio' -VisibleFrame -Studio
           fi
           grep -F 'FromMilliseconds(310)' "$project/$file"
           grep -F 'global::DotNative.Easings.EaseOut' "$project/$file"
@@ -102,13 +102,26 @@ jobs:
           cp Samples/FaliNamIgrac/Routes.cs "$project/"
           export DOTNATIVE_STUDIO_FILE=Routes.cs
           if [[ "$RUNNER_OS" == Linux ]]; then
-            bash tests/native/run-linux-standalone.sh dist/DotNative.Studio/DotNative.Studio evidence/flow DotNative.Studio --flow --wide-window
+            bash tests/native/run-linux-standalone.sh dist/DotNative.Studio/DotNative.Studio evidence/flow 'DotNative Studio' --flow --wide-window
           else
             powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/native/windows-standalone-smoke.ps1 \
-              -Executable dist/DotNative.Studio/DotNative.Studio.exe -OutputDirectory evidence/flow -Title DotNative.Studio -VisibleFrame -Flow
+              -Executable dist/DotNative.Studio/DotNative.Studio.exe -OutputDirectory evidence/flow -Title 'DotNative Studio' -VisibleFrame -Flow
           fi
           grep -F 'QueueRefresh(saved.Id, false);' "$project/Routes.cs"
           if grep -F 'new GameSavedPopup' "$project/Routes.cs"; then exit 1; fi
+      - name: Verify Windows cancel and retained edits with keyboard and UI Automation
+        if: runner.os == 'Windows'
+        run: |
+          file=Features/GameEditor/GameSavedPopup.cs
+          project="$RUNNER_TEMP/fni-motion"
+          export DOTNATIVE_STUDIO_OPEN="$project"
+          export DOTNATIVE_STUDIO_FILE="$file"
+          export DOTNATIVE_STUDIO_PROFILE="$RUNNER_TEMP/studio-profile"
+          for mode in Keyboard Automation; do
+            cp "Samples/FaliNamIgrac/$file" "$project/$file"
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/native/windows-standalone-smoke.ps1 \
+              -Executable dist/DotNative.Studio/DotNative.Studio.exe -OutputDirectory "evidence/cancel-$mode" -Title 'DotNative Studio' -VisibleFrame -StudioCancel "$mode"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && runner.os != 'macOS'
         with:

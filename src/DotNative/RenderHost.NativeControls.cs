@@ -345,19 +345,6 @@ public sealed partial class RenderHost
         }
     }
 
-    private static void ValidateNativeControls(Snapshot candidate)
-    {
-        var controllers = new HashSet<WebViewController>(ReferenceEqualityComparer.Instance);
-        foreach (var snapshot in Enumerate(candidate))
-            if (
-                snapshot.Node is WebView { Controller: { } controller }
-                && !controllers.Add(controller)
-            )
-                throw new InvalidOperationException(
-                    "A WebViewController can belong to only one mounted WebView."
-                );
-    }
-
     private void CommitNativeControls(List<Snapshot> obsolete, List<Snapshot> updates)
     {
         foreach (var removed in obsolete)

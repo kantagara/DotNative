@@ -1,0 +1,160 @@
+---
+title: "Generate C# bindings from a C header"
+sidebarTitle: "C interop"
+description: "Call a native library through a generated .NET interface and verify the declarations in CI."
+---
+
+Use a small C header when your application already owns a Rust, Go or C++ library. The experimental generator reads declarations with Clang and emits an internal C# class with `LibraryImport` methods, sequential structs, integer constants and unmanaged callback pointers. The resulting code works in a .NET project without a DotNative UI dependency.
+
+## Start without editing your project file
+
+Put a public C header in `Cores/` next to your app's project file. With Clang on your PATH, run these commands in the app directory on a Mac.
+
+~~~sh
+dotnative core list
+dotnative run mac --bindings
+~~~
+
+For example, `Cores/chat.h` selects the native library `chat` and generates `ChatNative` under the project's root namespace. `Cores/audio_engine.h` produces `AudioEngineNative`. Keep private headers in a subdirectory. Discovery only scans the top level of `Cores/`.
+
+Already have a header in a Rust, Go or C++ project? Register the existing file once.
+
+~~~sh
+dotnative core add ../core/chat.h
+dotnative core list
+~~~
+
+The CLI validates the header and writes a relative reference to `Cores/chat.core.json`. Commit this small file with the app. Repeating the same command is safe. Remove the registration file to detach the header. The CLI leaves the original header and project file untouched.
+
+Use `--project` to choose an app directory or project file, and override names only when needed. For example, this registers a macOS-only library.
+
+~~~sh
+dotnative core add ../ffi/api.h --library chat --class ChatApi --namespace Demo --platform mac
+~~~
+
+Automatic discovery runs in DotNative CLI bindings builds. Generated declarations go into the CLI build directory. Existing projects with explicit `DotNativeCore` items still work. Pick either automatic generation or a checked-in file for each class. Desktop projects still own compilation and linking of the native core. [Cove](https://github.com/kantagara/DotNative/tree/main/Samples/SharedCoreDemo) exercises automatic generation on macOS ARM64. Its other builds use the checked-in bindings so they can compile without a host Clang installation. The MAUI and Avalonia iOS examples select the projection with library name `__Internal` for their statically linked archive.
+
+## Package a Rust core on Android and iOS
+
+Use the development CLI on Apple Silicon. Install Clang, Cargo and the Rust
+targets needed for your build. For managed Android the CLI uses the Android NDK
+API 30 linker. Set `ANDROID_NDK_HOME` for a non-default NDK. The iOS simulator
+uses its own Rust target.
+
+From the app directory, create a sibling library and register its C header.
+
+~~~sh
+rustup target add aarch64-linux-android aarch64-apple-ios aarch64-apple-ios-sim
+cargo new --lib --edition 2021 ../trail
+echo 'int trail_score(int count);' > ../trail/trail.h
+~~~
+
+Replace `../trail/src/lib.rs` with the implementation.
+
+~~~rust
+#[no_mangle]
+pub extern "C" fn trail_score(count: i32) -> i32 {
+    count.saturating_mul(7)
+}
+~~~
+
+~~~sh
+dotnative core add ../trail/trail.h
+dotnative core list
+dotnative run ios --bindings --build-only
+dotnative run android --bindings --runtime managed --build-only
+~~~
+
+In the app's root namespace call `TrailNative.trail_score(6)` to get 42.
+The CLI generates bindings for both SDK hosts. Keep the generated registration
+in source control. The CLI builds the library crate in release mode using
+the Cargo.toml beside the header. Match the header stem to the crate library
+name, or set `--library`. Hyphens become underscores in native library names.
+
+| Target | Packaging |
+| --- | --- |
+| Android managed, including publish | Cargo cdylib, packaged as arm64-v8a/libtrail.so |
+| Android NativeAOT (experimental) | Cargo staticlib, direct import |
+| iOS NativeAOT | Cargo staticlib, direct import |
+| iOS managed, including publish | Static native reference and __Internal imports |
+
+Without Cargo.toml, place a prebuilt library beside the header under the Rust
+target triple, for example `aarch64-apple-ios/libtrail.a` or
+`aarch64-linux-android/libtrail.so` for managed Android. DNCORE001 identifies
+missing inputs, DNCORE002 an unexpected Cargo artifact and DNCORE003 a failed
+Cargo invocation. The CLI checks the selected file, not the full ABI. Test your
+exports on each supported target. For custom library names, build flags or
+manual packaging, remove the automatic registration and use `core generate`.
+This workflow applies to DotNative CLI bindings and mobile publish commands.
+Remote hot reload and an independent `dotnet build` do not run this pipeline.
+
+## Preview and generate
+
+Use .NET 10 and put `clang` on your PATH. From the repository root, try the [Cove contract](https://github.com/kantagara/DotNative/blob/main/Samples/SharedCoreDemo/core/cove.h).
+
+~~~sh
+dotnative core inspect --header Samples/SharedCoreDemo/core/cove.h \
+  --library cove --namespace Demo --class CoveNative
+
+dotnative core generate --header Samples/SharedCoreDemo/core/cove.h \
+  --library cove --namespace Demo --class CoveNative \
+  --output Demo/CoveNative.g.cs
+~~~
+
+When running from a source checkout, replace `dotnative` with `dotnet run --project tools/DotNative.Cli --`. Enable `AllowUnsafeBlocks` in the consuming project. The class lives in the specified namespace and preserves C function and field names. Import the generated class in a managed adapter.
+
+~~~csharp
+using static Demo.CoveNative;
+
+using var session = new Inbox();
+Console.WriteLine(session.IsOnline);
+
+sealed class Inbox : IDisposable
+{
+    private nint handle;
+
+    public Inbox()
+    {
+        var version = cove_abi_version();
+        if (version != COVE_ABI_VERSION)
+            throw new NotSupportedException($"Expected Cove ABI {COVE_ABI_VERSION}, found {version}.");
+        handle = cove_start();
+        if (handle == 0) throw new InvalidOperationException("Cove failed to start.");
+    }
+
+    public bool IsOnline => handle != 0 && cove_connection(handle) == COVE_ONLINE;
+
+    public void Dispose()
+    {
+        if (handle == 0) return;
+        cove_free(handle);
+        handle = 0;
+    }
+}
+~~~
+
+Cove requires an exact ABI version match before any worker starts. Keep the bootstrap signature stable across revisions. The shared adapter also handles a missing version export in older dynamic libraries. Static consumers may instead fail at link time. Rebuild the native core and regenerate the bindings together when the contract changes.
+
+When using Cove commands, handle `COVE_INTERNAL` as a failed instance and dispose it. Check for a null snapshot owner before reading a native view. The three cores guard recoverable panics and exceptions. Invalid memory, process aborts and runtime-fatal errors remain outside this guarantee. Callbacks must never unwind into the core.
+
+The managed Cove adapter serializes native handle access and disposal. Pass a dispatcher that queues the callback asynchronously. Inline execution may deadlock because the native worker still holds its store lock. Dispose the session when the owner exits. Delayed refreshes then become no-ops. A change handler may read the core on its own thread but must avoid waiting for another thread that needs this adapter.
+
+The example reads the initial status, which can still be connecting. Call the adapter on one owner thread. Supply the native library separately using the build system for its language and platform. A generated file does not provide native symbols.
+
+Add `--check` to the generate command in CI. It exits unsuccessfully when the file is stale or missing and leaves the destination intact. Use a runtime test to verify native exports, layout and behavior.
+
+## Supported contract
+
+Use a standalone C11 header with fixed-width integers, `size_t`, `uintptr_t`, floats, doubles, ordinary structs, opaque handles and named callback typedefs. Declare exported functions in the input file itself. Use a C façade for C++ classes and templates. Headers are parsed for the host, so keep declarations independent of target macros and avoid platform-dependent layouts. The sample targets 64-bit systems.
+
+The generator rejects unsupported declarations including variadic functions, packed structures, unions, bit fields and named enums. Use fixed-width scalars with anonymous integer constants for status codes. Keep buffer lengths and ownership explicit. The generator does not infer string encodings, lifetimes, cancellation or dispatch policy.
+
+## From native callbacks to managed state
+
+[Cove's adapter](https://github.com/kantagara/DotNative/blob/main/Samples/SharedCoreDemo/dotnative-app/Core.cs) illustrates three different operations.
+
+- A synchronous `Read()` copies the UTF-8 spans and releases the native snapshot in a finally block.
+- `await core.WaitForOnlineAsync(token)` waits for online state through worker notifications. Cancelling one wait leaves the other callers and the worker running. Disposing the adapter cancels outstanding waits.
+- Native change notifications enqueue a refresh on the owner thread. A pending refresh can cover multiple changes because the UI reads current state. Use an ordered queue instead when each event carries data that must be delivered.
+
+Never call back into the store from the worker callback. Unsubscribe and wait for callbacks to finish before releasing the managed token. The [core comparison](/shared-core) shows how three implementations reuse this adapter.

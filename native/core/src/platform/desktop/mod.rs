@@ -334,6 +334,11 @@ fn register_plugins(window: *mut std::ffi::c_void) {
         }
         require(dotnative_register_plugins(window));
     }
-    #[cfg(not(dotnative_native_plugins))]
-    let _ = window;
+    // SAFETY: the desktop host owns this live window and registers once on its UI thread.
+    unsafe {
+        extern "C" {
+            fn dotnative_register_menu(window: *mut std::ffi::c_void) -> i32;
+        }
+        require(dotnative_register_menu(window));
+    }
 }

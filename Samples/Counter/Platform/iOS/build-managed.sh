@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
-runner_dir="$(cd "$(dirname "$0")" && pwd)"
+# Xcode can pass a symlinked path. MSBuild must always see one spelling, or its
+# incremental clean deletes outputs recorded under the other.
+runner_dir="$(cd "$(dirname "$0")" && pwd -P)"
 app_root="$(cd "$runner_dir/../.." && pwd)"
 case "${PLATFORM_NAME:-iphonesimulator}" in
   iphonesimulator) rid=iossimulator-arm64 ;;

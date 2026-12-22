@@ -6,25 +6,151 @@ namespace DotNative.FilePicker;
 
 public interface IFilePicker
 {
+    /// <summary>Desktop only. Returns a local file path, or null on dismissal.</summary>
+    Task<string?> PickFilePathAsync(CancellationToken cancellationToken = default) =>
+        throw new PlatformNotSupportedException();
+
+    /// <summary>Desktop only. Returns a local directory path, or null on dismissal.</summary>
+    Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
+        throw new PlatformNotSupportedException();
+
+    /// <summary>Desktop only. Choose an existing file by extension, without dots or wildcards.</summary>
+    Task<string?> PickFilteredFilePathAsync(
+        IReadOnlyList<string> extensions,
+        CancellationToken cancellationToken = default
+    ) => throw new PlatformNotSupportedException();
+
+    /// <summary>Desktop only. Ask for a destination without creating or replacing any file.</summary>
+    Task<string?> PickSaveFilePathAsync(
+        string suggestedName,
+        IReadOnlyList<string>? extensions = null,
+        CancellationToken cancellationToken = default
+    ) => throw new PlatformNotSupportedException();
+
     Task<PickedFile?> PickAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Opens one multi-select dialog. Dispose each file. Dismissal returns an empty list.</summary>
+    Task<IReadOnlyList<PickedFile>> PickManyAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This provider only supports single selection.");
 }
 
 public static class FilePickerServices
 {
     public static IServiceCollection AddFilePicker(this IServiceCollection services)
     {
+        if (OperatingSystem.IsBrowser())
+        {
+            services.TryAddSingleton<IFilePickerApi, BrowserFilePickerApi>();
+            services.TryAddSingleton<IFilePicker>(provider => new ChannelFilePicker(
+                provider.GetRequiredService<IFilePickerApi>(),
+                null
+            ));
+            return services;
+        }
         services.AddFilePickerApi();
         services.TryAddSingleton<IFilePicker, ChannelFilePicker>();
         return services;
     }
 }
 
-internal sealed class ChannelFilePicker(IFilePickerApi api, IPlatformChannels channels)
+internal sealed class ChannelFilePicker(IFilePickerApi api, IPlatformChannels? channels)
     : IFilePicker
 {
     private static long _operation;
 
-    public async Task<PickedFile?> PickAsync(CancellationToken cancellationToken = default)
+    public Task<string?> PickFilePathAsync(CancellationToken cancellationToken = default) =>
+        PickPath("choose", false, cancellationToken);
+
+    public Task<string?> PickFolderAsync(CancellationToken cancellationToken = default) =>
+        PickPath("choose", true, cancellationToken);
+
+    public Task<string?> PickFilteredFilePathAsync(
+        IReadOnlyList<string> extensions,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(extensions);
+        if (extensions.Count == 0)
+            throw new ArgumentException("Specify at least one extension.", nameof(extensions));
+        return ChooseFile("", extensions, cancellationToken);
+    }
+
+    public Task<string?> PickSaveFilePathAsync(
+        string suggestedName,
+        IReadOnlyList<string>? extensions = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(suggestedName);
+        if (
+            suggestedName is "." or ".."
+            || suggestedName.Any(c => char.IsControl(c) || "/\\:*?\"<>|".Contains(c))
+        )
+            throw new ArgumentException(
+                "Supply a file name without a directory.",
+                nameof(suggestedName)
+            );
+        return ChooseFile(suggestedName, extensions ?? [], cancellationToken);
+    }
+
+    private Task<string?> ChooseFile(
+        string name,
+        IReadOnlyList<string> extensions,
+        CancellationToken token
+    )
+    {
+        var normalized = new List<string>();
+        foreach (var extension in extensions)
+        {
+            if (string.IsNullOrEmpty(extension) || !extension.All(char.IsAsciiLetterOrDigit))
+                throw new ArgumentException(
+                    "Use file extensions such as txt or png.",
+                    nameof(extensions)
+                );
+            if (!normalized.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                normalized.Add(extension.ToLowerInvariant());
+        }
+        return PickPath(
+            "chooseFile",
+            new Dictionary<string, object?>
+            {
+                ["name"] = name,
+                ["extensions"] = normalized.ToArray(),
+            },
+            token
+        );
+    }
+
+    private async Task<string?> PickPath(string method, object argument, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (
+            channels is null
+            || !(
+                OperatingSystem.IsWindows()
+                || OperatingSystem.IsMacOS()
+                || OperatingSystem.IsLinux()
+            )
+        )
+            throw new PlatformNotSupportedException("Local paths require a desktop file picker.");
+        var path = await channels
+            .Get("dotnative.file-picker.paths")
+            .InvokeAsync(method, argument, token)
+            .ConfigureAwait(false);
+        return (string?)path;
+    }
+
+    public async Task<PickedFile?> PickAsync(CancellationToken cancellationToken = default) =>
+        (await Choose(false, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
+
+    public Task<IReadOnlyList<PickedFile>> PickManyAsync(
+        CancellationToken cancellationToken = default
+    ) => Choose(true, cancellationToken);
+
+    private async Task<IReadOnlyList<PickedFile>> Choose(
+        bool many,
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
         var operation = Interlocked.Increment(ref _operation);
@@ -33,29 +159,33 @@ internal sealed class ChannelFilePicker(IFilePickerApi api, IPlatformChannels ch
         // registration is always ordered after the pick it refers to (the dispatcher is FIFO).
         // Without this the first pick and its cancelPick would both wait on the handshake and
         // could be sent in either order, leaving the dialog open after a cancelled pick.
-        await TypedChannel
-            .Get(channels, FilePickerApiRegistration.Contract)
-            .VerifyAsync(cancellationToken)
-            .ConfigureAwait(false);
+        if (channels is not null)
+            await TypedChannel
+                .Get(channels, FilePickerApiRegistration.Contract)
+                .VerifyAsync(cancellationToken)
+                .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         // The token is deliberately not part of the contract method: keep receiving the
         // original result after cancellation. A selected file can race the cancel message
         // and its handle still needs releasing.
-        var pending = api.PickAsync(operation);
-        using var registration = cancellationToken.Register(() => _ = CancelPick(operation));
-        var selection = await pending.ConfigureAwait(false);
-        if (selection is null)
+        async Task<FilePickerSelection[]> Single()
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            return null;
+            var file = await api.PickAsync(operation).ConfigureAwait(false);
+            return file == null ? [] : [file];
         }
-        var file = new PickedFile(api, selection.Handle, selection.Name, selection.Length);
+        var pending = many ? api.PickManyAsync(operation) : Single();
+        using var registration = cancellationToken.Register(() => _ = CancelPick(operation));
+        var selections = await pending.ConfigureAwait(false);
+        var files = selections
+            .Select(s => new PickedFile(api, s.Handle, s.Name, s.Length))
+            .ToArray();
         if (cancellationToken.IsCancellationRequested)
         {
-            await file.DisposeAsync();
+            await Task.WhenAll(files.Select(file => file.DisposeAsync().AsTask()))
+                .ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
         }
-        return file;
+        return files;
     }
 
     private async Task CancelPick(long operation)

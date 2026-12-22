@@ -2,12 +2,76 @@ name: Build downloadable desktop previews
 
 on:
   workflow_dispatch:
+    inputs:
+      appkit_only:
+        description: Only check the AppKit runner lifecycle
+        type: boolean
+        default: false
+      controls_only:
+        description: Exercise native desktop controls without packaging previews
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  appkit:
+    if: inputs.controls_only || inputs.appkit_only
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          clang -fobjc-arc -framework AppKit -framework QuartzCore tests/native/macos-runner-smoke.m -o "$RUNNER_TEMP/runner-smoke"
+          "$RUNNER_TEMP/runner-smoke"
+
+  controls:
+    if: inputs.controls_only && !inputs.appkit_only
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: windows-latest
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-toolchains
+      - name: Verify managed runtime and repeated session shutdown
+        run: |
+          dotnet run --project tests/DotNative.Tests -c Release
+          dotnet run --project tests/DotNative.Tests -c Release --no-build -- --session-stress
+        shell: bash
+      - name: Configure MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+      - name: Install Linux build and runtime prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libgtk-4-dev clang zlib1g-dev xvfb dbus-x11
+      - shell: bash
+        run: |
+          unset Platform
+          if [[ "$RUNNER_OS" == Windows ]]; then PATH="$(dirname "$(command -v cl)"):$PATH"; fi
+          cargo build --locked --release --manifest-path native/core/Cargo.toml --features desktop,dev-host --bin dotnative-desktop
+      - if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a dbus-run-session -- bash tests/native/desktop-menus/run.sh
+          xvfb-run -a dbus-run-session -- env GDK_BACKEND=x11 GSK_RENDERER=cairo native/core/target/release/dotnative-desktop --smoke
+      - if: runner.os == 'Windows'
+        run: |
+          Remove-Item Env:Platform -ErrorAction SilentlyContinue
+          dotnet publish native/winui/DotNative.WinUI.csproj -c Release -r win-x64 -o native/core/target/release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/native/run-winui-controls.py native/core/target/release/dotnative-desktop.exe
+
   package:
+    if: ${{ !inputs.controls_only && !inputs.appkit_only }}
     strategy:
       fail-fast: false
       matrix:

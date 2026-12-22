@@ -154,6 +154,14 @@ Every request carries the contract hash; C# rejects a mismatch with `contract_mi
 
 In remote preview, async host calls travel as envelope 10 (device to host) and are answered as envelope 101 carrying kind 4. A synchronous host call without an in-process host sends envelope 11 and blocks the calling native thread until envelope 103 arrives or 10 s pass (status 3, surfaced natively as `sync_timeout`). The host executes the call on the managed UI thread: inline when that thread is blocked in a synchronous call, otherwise posted to the dispatcher (`[Background]` methods run on a pool thread instead).
 
+### Callback lifetime and shutdown
+
+Keep the registration for as long as its handler can use the screen or service it references. For example, a screen can hold the result of `NativeCallbacks.Register(channels, handler)` and call `registration.Dispose()` when it closes. Disposing the same registration twice leaves any replacement handler in place. Session shutdown also releases the registration's references to the handler and channels.
+
+During shutdown, the managed host answers queued synchronous preview calls with `disposed` and their original call IDs, even if the UI loop has stopped. Delivery still requires a connected peer. Pending C# method calls fail with `ObjectDisposedException`. An asynchronous callback already running should observe its cancellation token and release resources in `finally`. Shutdown requests cancellation without waiting for arbitrary callback code to finish.
+
+Custom hosts should handle errors from `ApplicationSession.Dispose()` or `DisposeAsync()`. A throwing cancellation callback or transport detach is reported after the session attempts the remaining cleanup. Avoid relying on the UI loop to process more work during teardown.
+
 ## Threading
 
 | Method | Default | `[Background]` |

@@ -24,6 +24,25 @@ public sealed class SearchBox : Component
 
 Try typing a word, then pressing **Clear**. Both controls read the same value. There is no second copy to synchronize.
 
+## Retain a child with its own state
+
+If the parent builds a fresh `SearchBox` every time its title changes, the
+query resets. Store the child on the parent.
+
+```csharp
+public sealed class SearchScreen : Component
+{
+    private readonly SearchBox search = new();
+    private readonly State<string> title = new("Search");
+
+    public override Element Build() => new VStack(new Text(title.Value), search);
+}
+```
+
+The candidate package issues [DNUI001](/incremental-rendering#when-build-creates-a-stateful-child)
+for common cases of stateful children created in `Build`. The warning does
+not change the lifetime of a component.
+
 ## Choose a lifetime
 
 | What must survive? | Where to put it |
@@ -38,3 +57,20 @@ Use [startup and dependency injection](/startup-and-di) for application services
 ## Keep builds repeatable
 
 Start requests from an explicit action or a lifecycle hook. Starting them inside `Build()` can issue another request every time the result changes. Cancel long-running work when its owner disappears and marshal UI updates onto the UI dispatcher. Use [incremental rendering](/incremental-rendering) to investigate unexpected rebuilds.
+
+## Multiline text on desktop
+
+Set `Input.IsMultiline` to let Enter insert a line break. Give the editor a bounded height. On Linux the GTK4 renderer uses a scrollable `GtkTextView` and keeps ordinary single-line fields on `GtkEntry`. This Linux behavior is part of the RC6 development branch.
+
+```csharp
+public sealed class Notes : Component
+{
+    private readonly State<string> text = new("");
+
+    public override Element Build() =>
+        new TextField(text.Value, value => text.Value = value)
+        {
+            Input = new() { IsMultiline = true, Autocorrect = false },
+        }.Height(180);
+}
+```

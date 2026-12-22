@@ -1,3 +1,7 @@
+#if DOTNATIVE_RENDER_TIMINGS
+using System.Diagnostics;
+#endif
+
 namespace DotNative;
 
 // One instance owns one native engine session. All public operations except
@@ -21,6 +25,30 @@ public sealed partial class RenderHost : IDisposable
     private Dictionary<(string Family, string Hash), uint> _pendingFonts = new();
     private readonly ElementResolver _resolver;
     private ElementResolver.Entry? _resolved;
+    private DesktopMenuHost? _menu;
+    private DesktopWindowHost? _window;
+
+    internal void AttachMenu(
+        Component owner,
+        Plugins.IPlatformChannels channels,
+        NativePlatform platform,
+        CancellationToken stopping
+    )
+    {
+        _resolver.MenuOwner = owner;
+        _resolver.MenuPlatform = platform;
+        _window = new DesktopWindowHost(
+            Plugins.NamedChannels.Get(channels, "dotnative.desktop-window"),
+            _synchronizationContext,
+            stopping
+        );
+        _menu = new DesktopMenuHost(
+            Plugins.NamedChannels.Get(channels, "dotnative.desktop-menu"),
+            _synchronizationContext,
+            stopping
+        );
+    }
+
     private int _forceRebuild;
     private Dictionary<uint, Action> _clicks = [];
     private Dictionary<uint, Node> _inputs = [];
@@ -132,6 +160,10 @@ public sealed partial class RenderHost : IDisposable
         if (BuildScope.Reads is not null)
             throw new InvalidOperationException("Nested rendering is forbidden.");
         Interlocked.Exchange(ref _queued, 0);
+#if DOTNATIVE_RENDER_TIMINGS
+        long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        long renderStart = Stopwatch.GetTimestamp();
+#endif
         _rendering = true;
         force |= Interlocked.Exchange(ref _forceRebuild, 0) != 0;
         uint lastId = _lastId;
@@ -175,18 +207,7 @@ public sealed partial class RenderHost : IDisposable
             var updates = new List<Snapshot>();
             LastDiffedNodes = 0;
             Snapshot candidate = Diff(next.Node, _current, obsolete, updates);
-            var scrollControllers = new HashSet<ScrollController>(
-                ReferenceEqualityComparer.Instance
-            );
-            foreach (var snapshot in Enumerate(candidate))
-                if (
-                    snapshot.Node is ScrollView { Controller: { } controller }
-                    && !scrollControllers.Add(controller)
-                )
-                    throw new InvalidOperationException(
-                        "A ScrollController can belong to only one mounted ScrollView."
-                    );
-            ValidateNativeControls(candidate);
+            ValidateControllers(candidate);
             if (_current?.Id != candidate.Id)
             {
                 hostCommands = true;
@@ -195,10 +216,18 @@ public sealed partial class RenderHost : IDisposable
             foreach (var removed in obsolete)
                 DeleteTree(removed);
             WriteAccessibilityRequests(candidate);
+#if DOTNATIVE_RENDER_TIMINGS
+            bool hasCommands = !_buffer.IsEmpty;
+            long flushStart = Stopwatch.GetTimestamp();
+            long flushEnd = flushStart;
+#endif
             bool flushed = false;
             try
             {
                 Flush();
+#if DOTNATIVE_RENDER_TIMINGS
+                flushEnd = Stopwatch.GetTimestamp();
+#endif
                 flushed = true;
             }
             catch (NativeEngineException rejected) when (rejected.StateUnchanged)
@@ -224,7 +253,21 @@ public sealed partial class RenderHost : IDisposable
                     Interlocked.Exchange(ref _forceRebuild, 1);
             }
             if (flushed)
+            {
                 caught = Commit(next, candidate, obsolete, updates);
+#if DOTNATIVE_RENDER_TIMINGS
+                if (hasCommands)
+                {
+                    long end = Stopwatch.GetTimestamp();
+                    long bytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+                    long elapsed = Stopwatch.GetElapsedTime(renderStart, end).Ticks;
+                    long flush = Stopwatch.GetElapsedTime(flushStart, flushEnd).Ticks;
+                    Console.Error.WriteLine(
+                        $"DN_RENDER {DateTime.UtcNow.Ticks} {elapsed} {flush} {bytes} {LastDiffedNodes}"
+                    );
+                }
+#endif
+            }
         }
         catch
         {
@@ -294,6 +337,10 @@ public sealed partial class RenderHost : IDisposable
         CommitAccessibility(obsolete, updates);
         var caught = _resolver.Commit();
         _resolved = next;
+        if (_resolver.PendingMenu is { } menu)
+            _menu?.Commit(menu);
+        if (_resolver.PendingWindow is { } window)
+            _window?.Commit(window);
         _viewportDirty = false;
         _accessibilityDirty = false;
         _interactionDirty.Clear();
@@ -386,6 +433,36 @@ public sealed partial class RenderHost : IDisposable
             return false;
         _synchronizationContext.Run(action);
         return true;
+    }
+
+    // Retained subtrees can share a controller with a newly mounted sibling.
+    // Visit them too, without creating iterator objects for every retained node.
+    private static void ValidateControllers(Snapshot candidate)
+    {
+        HashSet<object>? controllers = null;
+        Visit(candidate);
+
+        void Visit(Snapshot snapshot)
+        {
+            object? controller = snapshot.Node switch
+            {
+                ScrollView scroll => scroll.Controller,
+                WebView web => web.Controller,
+                _ => null,
+            };
+            if (controller is not null)
+            {
+                controllers ??= new(ReferenceEqualityComparer.Instance);
+                if (!controllers.Add(controller))
+                    throw new InvalidOperationException(
+                        snapshot.Node is ScrollView
+                            ? "A ScrollController can belong to only one mounted ScrollView."
+                            : "A WebViewController can belong to only one mounted WebView."
+                    );
+            }
+            foreach (var child in snapshot.Children)
+                Visit(child);
+        }
     }
 
     private static IEnumerable<Snapshot> Enumerate(Snapshot snapshot)
@@ -631,6 +708,11 @@ public sealed partial class RenderHost : IDisposable
             field.Input.Validate();
             var focus = field.Focus?.Read() ?? default;
             return new(
+                // TextField reserves minimum = -1 for a selection carried by
+                // this focus revision. Value and maximum are UTF-16 endpoints.
+                Value: focus.Selection?.Start ?? 0,
+                Minimum: focus.Selection.HasValue ? -1 : 0,
+                Maximum: focus.Selection?.End ?? 1,
                 FocusRevision: focus.Revision,
                 FocusRequested: focus.Requested,
                 Placeholder: field.Placeholder
@@ -948,40 +1030,53 @@ public sealed partial class RenderHost : IDisposable
             return [];
         }
 
-        // Resolve validates sibling keys before diffing. Duplicates here violate
-        // the committed snapshot invariant and must not be silently ignored.
-        var keyed = new Dictionary<string, Snapshot>(StringComparer.Ordinal);
-        foreach (var child in oldChildren)
-            if (child.Node.Key is { } key)
-                keyed.Add(key, child);
+        // Resolve has already validated sibling keys. If the key sequence
+        // is stable, both keyed and unkeyed children match by position.
+        bool aligned = oldChildren.Length == children.Count;
+        for (int i = 0; aligned && i < children.Count; i++)
+            aligned = oldChildren[i].Node.Key == ((Node)children[i]).Key;
 
-        var used = new HashSet<uint>();
+        Dictionary<string, Snapshot>? keyed = null;
+        HashSet<uint>? used = null;
+        if (!aligned && oldChildren.Length > 0)
+        {
+            keyed = new(StringComparer.Ordinal);
+            used = new();
+            foreach (var child in oldChildren)
+                if (child.Node.Key is { } key)
+                    keyed.Add(key, child);
+        }
+
         var next = new Snapshot[children.Count];
-        var nextIds = new uint[children.Count];
+        bool orderChanged = !aligned;
         for (int i = 0; i < next.Length; ++i)
         {
             var child = (Node)children[i];
             Snapshot? match = null;
-            if (child.Key is { } key)
-                keyed.TryGetValue(key, out match);
+            if (aligned)
+                match = oldChildren[i];
+            else if (child.Key is { } key)
+                keyed?.TryGetValue(key, out match);
             else if (i < oldChildren.Length && oldChildren[i].Node.Key is null)
                 match = oldChildren[i];
             if (match is not null)
-                used.Add(match.Id);
+                used?.Add(match.Id);
 
             next[i] = Diff(child, match, obsolete, updates);
-            nextIds[i] = next[i].Id;
+            if (!orderChanged && oldChildren[i].Id != next[i].Id)
+                orderChanged = true;
         }
 
-        foreach (var child in oldChildren)
-            if (!used.Contains(child.Id))
-                obsolete.Add(child);
+        if (used is not null)
+            foreach (var child in oldChildren)
+                if (!used.Contains(child.Id))
+                    obsolete.Add(child);
 
-        bool orderChanged = old is null || oldChildren.Length != next.Length;
-        for (int i = 0; !orderChanged && i < next.Length; ++i)
-            orderChanged = oldChildren[i].Id != nextIds[i];
         if (orderChanged)
         {
+            var nextIds = new uint[next.Length];
+            for (int i = 0; i < next.Length; i++)
+                nextIds[i] = next[i].Id;
             _buffer.SetChildren(parentId, nextIds);
             _touched.Add(source);
         }
@@ -1090,6 +1185,8 @@ public sealed partial class RenderHost : IDisposable
         if (_rendering)
             throw new InvalidOperationException("Cannot dispose during rendering.");
         _disposed = true;
+        if (_localization is not null)
+            _localization.Changed -= OnLocalizationChanged;
         DisposeNativeControls();
         _motionTimer?.Dispose();
         _motionTimer = null;

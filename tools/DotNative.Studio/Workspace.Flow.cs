@@ -210,7 +210,7 @@ public sealed partial class Workspace
                     sources.Add(
                         ActionButton(
                             Path.GetFileNameWithoutExtension(file),
-                            () => OpenFlowFile(file),
+                            () => LoadSource(file, flowScreen: true),
                             sourceFile?.Name == file
                         )
                     );
@@ -231,16 +231,4 @@ public sealed partial class Workspace
     }
 
     private string[]? flowFiles;
-
-    private void OpenFlowFile(string file)
-    {
-        if (sourceFile?.Design.Dirty == true)
-        {
-            sourceMessage.Value = "Review pending edits before changing screens.";
-            return;
-        }
-        LoadSource(file);
-        if (sourceFile?.Name == file && sourceFile.Design.Links.Count > 0 && connection.Value < 0)
-            SelectConnection(sourceFile.Design, 0);
-    }
 }

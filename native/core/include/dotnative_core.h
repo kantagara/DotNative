@@ -207,6 +207,7 @@ int32_t dotnative_app_tick(void);
 int32_t dotnative_app_stop(void);
 /* Development runner menu command. Call on the UI thread. */
 void dotnative_preview_menu(uint32_t command);
+/* 0 active, 1 inactive, 2 background, 4 memory warning, 5 critical memory pressure */
 int32_t dotnative_app_activity(int32_t activity);
 int32_t dotnative_app_system_theme(int32_t theme);
 int32_t dotnative_app_accessibility(int32_t motion, float scale, int32_t contrast);

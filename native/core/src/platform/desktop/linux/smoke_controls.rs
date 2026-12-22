@@ -132,6 +132,24 @@ pub(super) fn text_echo(host: &gtk::Fixed) {
     field.emit_activate();
     crate::platform::desktop::expect_state(901, 9, 0.);
     host.remove(&control);
+    text_node.text_input.flags = 2;
+    text_node.text = std::sync::Arc::from("Ćao\nGTK");
+    let suppress = Rc::new(Cell::new(false));
+    let editor = native_control(&text_node, 902, suppress.clone())
+        .unwrap()
+        .unwrap();
+    host.put(&editor, 0., 0.);
+    let buffer = super::text_input::text_view(&editor).unwrap().buffer();
+    assert_eq!(buffer.line_count(), 2);
+    buffer.insert(&mut buffer.end_iter(), "\nβ");
+    assert_eq!(buffer.line_count(), 3);
+    suppress.set(true);
+    text_node.text = std::sync::Arc::from("a\nb");
+    configure_control(&editor, &text_node);
+    assert_eq!(buffer.line_count(), 2);
+    host.remove(&editor);
+    while crate::events::dotnative_poll_click() != 0 {}
+    println!("PASS GTK multiline TextView input and programmatic updates");
     println!("PASS GTK text echo guard, caret preservation, password and submit");
 }
 pub(super) fn bottom_navigation_fallback() {

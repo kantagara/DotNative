@@ -148,6 +148,9 @@ pub(super) fn native_control(
                 button.upcast()
             }
         }
+        Kind::TextField if node.text_input.multiline() => {
+            super::text_input::multiline(node, id, suppress)
+        }
         Kind::TextField => {
             let field: gtk::Entry = accessibility::widget_with_role(node.semantics.role);
             field.set_has_frame(false);

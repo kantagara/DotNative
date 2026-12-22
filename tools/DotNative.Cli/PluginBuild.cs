@@ -15,11 +15,20 @@ internal sealed record PluginProject(
             : Path.GetDirectoryName(Path.GetDirectoryName(Project)!)!;
 }
 
+internal sealed class PluginGraph : List<PluginProject>
+{
+    internal List<NativeDeclaration> Declarations { get; } = [];
+
+    internal NativeRequirements Plan(string app, string platform) =>
+        NativeRequirements.Resolve(app, this.Select(p => p.Directory), platform, Declarations);
+}
+
 internal static partial class Preview
 {
     private static void StageAndroidPlugins(
         List<PluginProject> plugins,
         string native,
+        NativeRequirements requirements,
         string? originalGradle = null,
         string? bundle = null
     )
@@ -73,14 +82,16 @@ internal static partial class Preview
             gradle,
             content
                 + "\n"
+                + requirements.Gradle
                 + string.Join("\n", dependencies)
                 + "\nandroid { compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 } }\nkotlin { jvmToolchain(17) }\n"
         );
     }
 
-    private static async Task<List<PluginProject>> DiscoverPlugins(
+    private static async Task<PluginGraph> DiscoverPlugins(
         string appProject,
-        bool refreshAssets = false
+        bool refreshAssets = false,
+        string? mobileTarget = null
     )
     {
         appProject = Path.GetFullPath(appProject);
@@ -88,7 +99,8 @@ internal static partial class Preview
         if (refreshAssets || !File.Exists(assets))
             await Exec("dotnet", ["restore", appProject], Path.GetDirectoryName(appProject));
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var plugins = new List<PluginProject>();
+        var plugins = new PluginGraph();
+        var mobile = mobileTarget is "ios" or "android";
         await Visit(appProject);
         AddNuGetPlugins(assets);
         return plugins;
@@ -104,14 +116,34 @@ internal static partial class Preview
                         "msbuild",
                         path,
                         "-nologo",
-                        "-getProperty:DotNativePluginEntry,DotNativePluginKind",
-                        "-getItem:ProjectReference",
+                        .. (mobile ? new[] { "-p:Configuration=Release" } : Array.Empty<string>()),
+                        "-getProperty:DotNativePluginEntry,DotNativePluginKind,DefineConstants",
+                        mobile ? "-getItem:ProjectReference,Compile" : "-getItem:ProjectReference",
                     ]
                 )
             );
             var properties = evaluated.RootElement.GetProperty("Properties");
             var entry = properties.GetProperty("DotNativePluginEntry").GetString() ?? "";
             var managed = properties.GetProperty("DotNativePluginKind").GetString() == "Managed";
+            if (mobile && (path == appProject || managed || entry.Length != 0))
+            {
+                var files = evaluated
+                    .RootElement.GetProperty("Items")
+                    .GetProperty("Compile")
+                    .EnumerateArray()
+                    .Select(item => item.GetProperty("FullPath").GetString()!)
+                    .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase));
+                var defines = properties
+                    .GetProperty("DefineConstants")
+                    .GetString()!
+                    .Split(
+                        ';',
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                    );
+                plugins.Declarations.AddRange(
+                    ContractGenerate.ReadDeclarations(files, defines, path == appProject)
+                );
+            }
             if (managed && entry.Length == 0)
                 plugins.Add(new(path, ""));
             if (entry.Length != 0)
@@ -136,6 +168,7 @@ internal static partial class Preview
         void AddNuGetPlugins(string assetsPath)
         {
             using var document = JsonDocument.Parse(File.ReadAllBytes(assetsPath));
+            CheckPluginSdk(document.RootElement);
             if (
                 !document.RootElement.TryGetProperty("libraries", out var libraries)
                 || !document.RootElement.TryGetProperty("packageFolders", out var folders)
@@ -195,6 +228,25 @@ internal static partial class Preview
                     var identity = packageId + "/" + version;
                     if (!seen.Add(identity))
                         break;
+                    if (mobile)
+                    {
+                        // Read only managed libraries shipped by this plugin for the selected target.
+                        var lib = Path.Combine(packageRoot, "lib");
+                        if (Directory.Exists(lib))
+                        {
+                            var target =
+                                Directory
+                                    .GetDirectories(lib, $"net10.0-{mobileTarget}*")
+                                    .Order(StringComparer.Ordinal)
+                                    .FirstOrDefault()
+                                ?? Path.Combine(lib, "net10.0");
+                            if (Directory.Exists(target))
+                                foreach (var dll in Directory.GetFiles(target, "*.dll"))
+                                    plugins.Declarations.AddRange(
+                                        ContractGenerate.ReadPackageDeclarations(dll)
+                                    );
+                        }
+                    }
                     plugins.Add(new(manifest, entry, packageId, version));
                     break;
                 }
@@ -274,7 +326,8 @@ internal static partial class Preview
         List<PluginProject> plugins,
         string output,
         bool device,
-        string platform = "ios"
+        string platform = "ios",
+        NativeRequirements? requirements = null
     )
     {
         string Folder(PluginProject plugin) =>
@@ -299,7 +352,20 @@ internal static partial class Preview
             platform == "mac" ? "arm64-apple-macos13.0"
             : device ? "arm64-apple-ios16.0"
             : "arm64-apple-ios16.0-simulator";
-        if (sources.Count == 0)
+        if (platform == "mac")
+            sources.Add(Path.Combine(Root, "native/plugins/desktop/DesktopMenu.swift"));
+        var systemFrameworks = requirements?.Frameworks.ToArray() ?? [];
+        var manifests =
+            requirements?.AppleManifests
+            ?? (
+                platform == "mac"
+                    ? []
+                    : active
+                        .Select(p => Path.Combine(Folder(p), "apple-dependencies.json"))
+                        .Where(File.Exists)
+                        .ToArray()
+            );
+        if (sources.Count == 0 && systemFrameworks.Length == 0 && manifests.Length == 0)
         {
             AppleDependencies.WritePlan(output, new([], [], []));
             // A weak declaration in the runner still needs a linkable symbol.
@@ -326,6 +392,7 @@ internal static partial class Preview
         WriteIfChanged(
             registration,
             "@_cdecl(\"dotnative_register_plugins\")\n@MainActor public func registerPlugins() {\n"
+                + (platform == "mac" ? "    DesktopMenuHost.register()\n" : "")
                 + string.Join("\n", active.Select(p => $"    {p.Entry}.register()"))
                 + "\n}\n"
         );
@@ -344,13 +411,6 @@ internal static partial class Preview
                     )
                     + ". Generated contract files are named <Plugin>.Contracts.g.swift; run 'dotnative plugin generate' in the plugin."
             );
-        var manifests =
-            platform == "mac"
-                ? []
-                : active
-                    .Select(p => Path.Combine(Folder(p), "apple-dependencies.json"))
-                    .Where(File.Exists)
-                    .ToArray();
         var dependencyPlan = await AppleDependencies.Resolve(
             manifests,
             device ? "ios-arm64" : "iossimulator-arm64",
@@ -374,7 +434,8 @@ internal static partial class Preview
         // in DotNative.NativeBuild. Swift imports alone omit Objective-C categories
         // and transitive SDK dependencies that have no directly referenced symbol.
         var legacyFrameworks = legacy
-            .Frameworks.Concat(
+            .Frameworks.Concat(systemFrameworks)
+            .Concat(
                 legacy
                     .Paths.SelectMany(path => Directory.GetDirectories(path, "*.framework"))
                     .Select(path => Path.GetFileNameWithoutExtension(path))

@@ -14,6 +14,7 @@ internal static partial class Preview
         var originalElementCount = root.Elements().Count();
         string ns;
         string method;
+        var dotnet = args.Value("--dotnet") is { } tool ? Path.GetFullPath(tool) : "dotnet";
         var originalProject = File.ReadAllBytes(app.Project);
         if (Directory.Exists(spec) || File.Exists(spec))
         {
@@ -124,7 +125,6 @@ internal static partial class Preview
                     "Specify an existing plugin project or Package.Id@version."
                 );
             ns = match.Groups[1].Value;
-            method = "Add" + ns.Replace(".", "");
             var version = match.Groups[2].Value;
             var existing = root.Descendants("PackageReference")
                 .FirstOrDefault(e =>
@@ -149,6 +149,14 @@ internal static partial class Preview
                 throw new ArgumentException(
                     "This package already has a different version. Update the project explicitly."
                 );
+            (ns, method) = await InspectPackage(
+                app,
+                dotnet,
+                ns,
+                version,
+                existing is null,
+                args.Has("--registration")
+            );
         }
         if (args.Value("--registration") is { } registration)
         {
@@ -238,11 +246,7 @@ internal static partial class Preview
             }
             if (change.Text != change.Edited)
                 File.WriteAllText(change.File, change.Edited);
-            await Exec(
-                args.Value("--dotnet") is { } tool ? Path.GetFullPath(tool) : "dotnet",
-                ["restore", app.Project],
-                app.Directory
-            );
+            await Exec(dotnet, ["restore", app.Project], app.Directory);
         }
         catch
         {

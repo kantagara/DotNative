@@ -9,6 +9,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsAotCompatible>true</IsAotCompatible>
+    <DefineConstants Condition="'$(DotNativeRenderTimings)' == 'true'"
+      >$(DefineConstants);DOTNATIVE_RENDER_TIMINGS</DefineConstants>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>

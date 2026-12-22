@@ -83,6 +83,7 @@ impl Entry {
             radio_anchor,
             applied: None,
             pan: None,
+            context: None,
             reused: false,
             frame: None,
             parent: 0,

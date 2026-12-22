@@ -1,0 +1,89 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ApplicationId>dev.dotnative.cove</ApplicationId>
+    <ApplicationTitle>Cove</ApplicationTitle>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**</DefaultItemExcludes>
+    <CoveTarget Condition="'$(RuntimeIdentifier)' == 'android-arm64'"
+      >aarch64-linux-android</CoveTarget>
+    <CoveTarget Condition="'$(RuntimeIdentifier)' == 'ios-arm64'">aarch64-apple-ios</CoveTarget>
+    <CoveTarget Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'"
+      >aarch64-apple-ios-sim</CoveTarget>
+    <CoveTarget Condition="'$(RuntimeIdentifier)' == 'osx-arm64'">aarch64-apple-darwin</CoveTarget>
+    <CoveTarget Condition="'$(RuntimeIdentifier)' == 'linux-arm64'"
+      >aarch64-unknown-linux-gnu</CoveTarget>
+    <CoveTarget Condition="'$(RuntimeIdentifier)' == 'linux-x64'"
+      >x86_64-unknown-linux-gnu</CoveTarget>
+    <CoveTarget Condition="'$(RuntimeIdentifier)' == 'win-x64'">x86_64-pc-windows-msvc</CoveTarget>
+    <CoveFeatures Condition="'$(COVE_SERVER)' != ''">--features live</CoveFeatures>
+    <CoveType>staticlib</CoveType>
+    <CoveType
+      Condition="'$(DotNativeBindingsPlatform)' == 'windows' or '$(DotNativeBindingsPlatform)' == 'linux'"
+      >cdylib</CoveType>
+    <CoveDir>../target/$(CoveTarget)/release</CoveDir>
+    <CoveDir Condition="'$(COVE_CORE)' == 'go' or '$(COVE_CORE)' == 'cpp'"
+      >../target/$(CoveTarget)/$(COVE_CORE)</CoveDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../benchmarks/UiProbe.cs" />
+    <Compile
+      Condition="'$(DotNativeBindingsPlatform)' != 'macos'"
+      Include="../bindings/CoveNative.g.cs"
+    />
+  </ItemGroup>
+  <Import
+    Project="../../../eng/DotNative.Bindings.Sample.props"
+    Condition="'$(DotNativeBindingsPlatform)' != ''"
+  />
+  <ItemGroup Condition="'$(DotNativeBindingsPlatform)' == 'windows' or '$(DotNativeBindingsPlatform)' == 'linux'">
+    <Content
+      Include="$(CoveDir)/cove.dll"
+      Condition="'$(DotNativeBindingsPlatform)' == 'windows'"
+      Link="cove.dll"
+      CopyToPublishDirectory="PreserveNewest"
+    />
+    <Content
+      Include="$(CoveDir)/libcove.so"
+      Condition="'$(DotNativeBindingsPlatform)' == 'linux'"
+      Link="libcove.so"
+      CopyToPublishDirectory="PreserveNewest"
+    />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DotNativeBindingsPlatform)' == 'android' or '$(DotNativeBindingsPlatform)' == 'ios' or '$(DotNativeBindingsPlatform)' == 'macos'">
+    <NativeLibrary Include="$(MSBuildProjectDirectory)/$(CoveDir)/libcove.a" />
+    <DirectPInvoke Include="cove" />
+    <LinkerArg Include="-lc++" Condition="'$(COVE_CORE)' == 'cpp'" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CoveFeatures)' != '' and ('$(DotNativeBindingsPlatform)' == 'ios' or '$(DotNativeBindingsPlatform)' == 'macos')">
+    <PartialAppManifest Include="../LocalNetwork.plist" />
+  </ItemGroup>
+  <Target
+    Name="PrepareCoveRunner"
+    BeforeTargets="PrepareForBuild"
+    Condition="'$(DotNativeBindingsPlatform)' == 'android' or '$(DotNativeBindingsPlatform)' == 'ios' or '$(DotNativeBindingsPlatform)' == 'macos'"
+  >
+    <Exec Command="bash ../prepare-runner.sh $(DotNativeBindingsPlatform)" />
+  </Target>
+  <Target Name="BuildCove" BeforeTargets="PrepareForBuild" Condition="'$(CoveTarget)' != ''">
+    <Exec Condition="'$(CoveFeatures)' != ''" Command="bash ../validate-live.sh" />
+    <Error
+      Condition="'$(COVE_CORE)' != '' and '$(COVE_CORE)' != 'rust' and '$(COVE_CORE)' != 'go' and '$(COVE_CORE)' != 'cpp'"
+      Text="COVE_CORE must be rust, go or cpp."
+    />
+    <Error
+      Condition="('$(COVE_CORE)' == 'go' or '$(COVE_CORE)' == 'cpp') and ('$(RuntimeIdentifier)' != 'osx-arm64' or '$(CoveFeatures)' != '' or '$(COVE_WORKLOAD)' == '1')"
+      Text="Go and C++ support the local macOS arm64 inbox only."
+    />
+    <Exec
+      Condition="'$(COVE_CORE)' == 'go' or '$(COVE_CORE)' == 'cpp'"
+      Command="bash ../cores/build.sh $(COVE_CORE) &quot;$(CoveDir)&quot;"
+    />
+    <Exec
+      Condition="'$(COVE_CORE)' == '' or '$(COVE_CORE)' == 'rust'"
+      Command="cargo rustc --locked --release --lib -p cove $(CoveFeatures) --target $(CoveTarget) --crate-type $(CoveType)"
+    />
+  </Target>
+</Project>

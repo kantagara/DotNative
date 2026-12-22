@@ -42,12 +42,31 @@ pub(super) struct MeasureCache {
     /// Contents in `current`.
     live: usize,
     last_token: u64,
+    adaptive: bool,
     /// Tests: every question goes to the platform (the from-scratch oracle).
     #[cfg(test)]
     bypass: bool,
 }
 
 impl MeasureCache {
+    pub(super) fn new(adaptive: bool) -> Self {
+        Self {
+            adaptive,
+            ..Self::default()
+        }
+    }
+
+    // Each cached content pins a whole Node. With mostly unique text a small
+    // view should not retain thousands of obsolete nodes. Allow four working
+    // sets per generation, with room for backscroll even on a tiny surface.
+    fn generation_limit(&self) -> usize {
+        if self.adaptive {
+            self.by_id.len().saturating_mul(4).clamp(256, LIMIT)
+        } else {
+            LIMIT
+        }
+    }
+
     /// The content token of `node` and its cached answer to `query`, if any.
     pub(super) fn get(
         &mut self,
@@ -119,7 +138,7 @@ impl MeasureCache {
         let index = match found {
             Some(index) => index,
             None => {
-                if self.live >= LIMIT {
+                if self.live >= self.generation_limit() {
                     self.previous = std::mem::take(&mut self.current);
                     self.live = 0;
                 }
@@ -358,6 +377,134 @@ mod tests {
         assert!(alike(&|n| n.children = vec![5]));
         assert!(alike(&|n| n.layout_observer = 7));
         assert!(alike(&|n| n.visual.opacity = 0.5));
+    }
+
+    #[test]
+    fn adaptive_history_bounds_unique_text_and_scales_with_the_live_tree() {
+        let e = engine(|b| {
+            b.create(10, 2).text(10, "base").children(1, &[10]);
+        });
+        let mut cache = MeasureCache::new(true);
+        let first = &e.model.nodes[&10];
+        let weak = {
+            let node = Arc::new((**first).clone());
+            cache.insert(10, &node, QUERY, SIZE);
+            Arc::downgrade(&node)
+        };
+        for index in 1..=4096 {
+            let node = Arc::new(Node {
+                text: format!("unique {index}").into(),
+                ..(**first).clone()
+            });
+            cache.insert(10, &node, QUERY, SIZE);
+            assert_eq!(cache.get(10, &node, &QUERY).1, Some(SIZE));
+        }
+        assert!(weak.upgrade().is_none());
+        assert!(cache.current.len() + cache.previous.len() <= 512);
+        for id in 1..=128 {
+            cache.get(id, first, &QUERY);
+        }
+        assert_eq!(cache.generation_limit(), 512);
+        for id in 129..=1024 {
+            cache.get(id, first, &QUERY);
+        }
+        assert_eq!(cache.generation_limit(), LIMIT);
+        assert_eq!(MeasureCache::default().generation_limit(), LIMIT);
+    }
+
+    /// Measures like a platform text view: from the text and the width only.
+    struct FeedMeasure {
+        calls: std::rc::Rc<std::cell::Cell<usize>>,
+        opted_in: bool,
+    }
+    impl crate::Measure for FeedMeasure {
+        fn adaptive_measure_cache(&self) -> bool {
+            self.opted_in
+        }
+        fn width_only_text_measurement(&self) -> bool {
+            self.opted_in
+        }
+        fn measure(
+            &mut self,
+            node: &Node,
+            known: Size<Option<f32>>,
+            available: Size<AvailableSpace>,
+        ) -> crate::Result<Size<f32>> {
+            self.calls.set(self.calls.get() + 1);
+            let full = 8. * node.text.len() as f32;
+            let width = known.width.unwrap_or(match available.width {
+                AvailableSpace::Definite(width) => full.min(width.max(8.)),
+                AvailableSpace::MinContent => 8.,
+                AvailableSpace::MaxContent => full,
+            });
+            Ok(Size {
+                width,
+                height: known.height.unwrap_or(20. * (full / width).ceil()),
+            })
+        }
+    }
+
+    /// 40 visible chat bubbles (row > bubble > text) while `messages` unique ones
+    /// pass through, five per commit. Returns platform measurements, nodes still
+    /// pinned by the cache and the final frames.
+    fn rolling_feed(opted_in: bool, messages: u32) -> (usize, usize, Vec<crate::engine::Frame>) {
+        const VISIBLE: u32 = 40;
+        let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+        let mut e = Engine::new(Box::new(FeedMeasure {
+            calls: calls.clone(),
+            opted_in,
+        }));
+        let ids = |message: u32| [10, 11, 12].map(|slot| slot + message * 3);
+        let add = |b: &mut BatchBuilder, message: u32| {
+            let [row, bubble, text] = ids(message);
+            b.create(row, 1).create(bubble, 1).create(text, 2);
+            b.text(text, &format!("Message {message:05} across the bay"));
+            b.padding(bubble, 13.);
+            b.children(bubble, &[text]).children(row, &[bubble]);
+        };
+        let rows =
+            |first: u32| -> Vec<u32> { (first..first + VISIBLE).map(|m| ids(m)[0]).collect() };
+        let mut b = BatchBuilder::default();
+        b.viewport(390., 844.).create(1, 4).create(2, 1);
+        (0..VISIBLE).for_each(|message| add(&mut b, message));
+        b.children(2, &rows(0)).children(1, &[2]).root(1);
+        e.flush(&b.finish()).unwrap();
+        let mounted = calls.get();
+        for first in (5..=messages).step_by(5) {
+            let mut b = BatchBuilder::default();
+            (first + VISIBLE - 5..first + VISIBLE).for_each(|message| add(&mut b, message));
+            b.children(2, &rows(first));
+            (first - 5..first).for_each(|message| {
+                let [row, bubble, text] = ids(message);
+                b.delete(text).delete(bubble).delete(row);
+            });
+            e.flush(&b.finish()).unwrap();
+        }
+        assert_eq!(e.node_count(), 2 + 3 * VISIBLE as usize);
+        assert!(e.measured.node_count() <= 2 * VISIBLE as usize);
+        let pinned = [&e.measured.current, &e.measured.previous]
+            .iter()
+            .flat_map(|contents| contents.values())
+            .map(Vec::len)
+            .sum();
+        let frames = rows(messages)
+            .into_iter()
+            .flat_map(|row| [row, row + 1, row + 2])
+            .map(|id| e.frame(id).unwrap())
+            .collect();
+        (calls.get() - mounted, pinned, frames)
+    }
+
+    #[test]
+    fn a_rolling_feed_pins_few_departed_messages_and_measures_each_width_once() {
+        let (calls, pinned, frames) = rolling_feed(true, 6000);
+        let (plain_calls, plain_pinned, plain_frames) = rolling_feed(false, 6000);
+        assert_eq!(frames, plain_frames);
+        assert!(pinned <= 512, "{pinned} departed nodes stay pinned");
+        assert!(plain_pinned > 2048);
+        // One platform question per new message instead of one per constraint pair.
+        assert_eq!(calls, 6000);
+        assert!(plain_calls > 2 * calls, "{plain_calls}");
     }
 
     #[test]

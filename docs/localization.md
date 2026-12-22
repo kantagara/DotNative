@@ -119,3 +119,7 @@ your project sets it:
 With invariant globalization, strings, plural rules, language matching and RTL
 detection still work (they don't use ICU); `Culture` falls back to the invariant
 culture, so numbers and dates use invariant formatting.
+
+## Sharing a localization service across sessions
+
+A shell that assigns the same `LocalizationService` to multiple render hosts can keep the service alive across window recreation. Dispose each host on the UI thread when its session ends. The host removes its change subscription before native teardown, including after a failed flush. Disposing the host leaves the shared service available to other sessions. Accessing `RenderHost.Localization` after disposal throws `ObjectDisposedException`.

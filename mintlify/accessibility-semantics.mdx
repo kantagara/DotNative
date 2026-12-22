@@ -6,6 +6,11 @@ DotNative maps every control to its platform's native accessibility element.
 The modifiers below describe what a screen reader should say and do when the
 defaults are not enough. They are in the `DotNative` namespace.
 
+On WinUI, a button's semantic label belongs to the native button that exposes
+the UI Automation Invoke pattern. Use a label that describes the action, such as
+`new Button("Save", SaveDocument).Semantics(label: "Save document")`.
+This gives assistive technology and desktop automation the same named target.
+
 ```csharp
 var status = new AccessibilityFocusTarget();
 
@@ -55,7 +60,10 @@ accessibility.MoveFocus(status);
 
 Both are sent with the next commit and run after the native views are updated,
 so a newly mounted target can be focused. A focus target that is not mounted
-at commit time is ignored.
+at commit time is ignored. The queue keeps the latest 32 announcements.
+Repeated focus requests for one target are coalesced within a pending batch.
+If a host callback requests focus again while the current batch is being
+sent, the new request is delivered with the following commit.
 
 ## Limits
 

@@ -27,20 +27,19 @@ coverage is deliberately narrower:
 | `DotNative.FilePicker` | System document provider | UIKit document picker | AppKit `NSOpenPanel` selected a fixture and read its stream in the Apple Silicon app preview | Windows 11 ARM64 `IFileOpenDialog` selected a fixture; native handler read and released its stream | GTK4 4.8.3 dialog selected a fixture and read its stream in a Debian 12 ARM64 Xvfb preview; NuGet manifest discovery and archive build verified |
 | `DotNative.DeviceInfo` | Unsupported, throws | iOS major version | Unsupported, throws | Unsupported, throws | Unsupported, throws |
 | `DotNative.SecureStorage` | DataStore + Tink + Android Keystore; Kotlin compilation verified, device runtime unverified | Native Keychain; Swift compilation verified, device runtime unverified | Keychain CRUD, enumeration, deletion and separate-process persistence runtime-tested | Credential Manager CRUD and separate-process persistence runtime-tested | Secret Service/libsecret CRUD, enumeration and separate-process persistence runtime-tested on Debian 12 ARM64 with GNOME Keyring |
-| `DotNative.Preferences` | API/package reserved; implementation absent | API/package reserved; implementation absent | JSON file, typed values, concurrent access runtime-tested | JSON file, typed values, concurrent access runtime-tested | JSON file, typed values and concurrent access runtime-tested on Debian 12 ARM64 |
+| `DotNative.Preferences` | SharedPreferences source | UserDefaults source | UserDefaults channel with local file fallback. Earlier JSON store tested | JSON file, typed values, concurrent access runtime-tested | JSON file, typed values and concurrent access runtime-tested on Debian 12 ARM64 |
 | `DotNative.Paths` | API/package reserved; implementation absent | API/package reserved; implementation absent | Runtime-tested | Runtime-tested | Runtime-tested on Debian 12 ARM64 |
 | `DotNative.Launcher` | API/package reserved; implementation absent | API/package reserved; implementation absent | Local-only HTTP URI handed to `/usr/bin/open` and the OS handler started | Local-only HTTP URI handed to the Windows shell URL association | `xdg-open` launched Netsurf under Xvfb with a `BROWSER` override; default desktop association remains unverified |
 | `DotNative.Connectivity` | API/package reserved; implementation absent | API/package reserved; implementation absent | Snapshot, initial watch event and cancellation cleanup runtime-tested; network-change event unverified | Snapshot, initial watch event and cancellation cleanup runtime-tested; network-change event unverified | Snapshot, initial watch event and cancellation cleanup tested on Debian 12 ARM64; network-change event unverified |
 | `DotNative.LocalDatabase` | API/package reserved; implementation absent | API/package reserved; implementation absent | SQLite CRUD, queries and transaction rollback runtime-tested | SQLite CRUD, queries and transaction rollback runtime-tested | SQLite CRUD, queries and transaction rollback runtime-tested on Debian 12 ARM64 |
 
-Six additional capability packages live in separate, unpublished local
-repositories beside this checkout. They expose a shared C# API and package
-manifest shape for all five platforms, but current implementations are desktop
-only. Android Keystore/Tink and iOS native Keychain integration, mobile
-paths/preferences/launcher/connectivity/database adapters, and DeviceInfo
-desktop implementations remain absent. Do not use Preferences or ordinary app
-files for secrets. SecureStorage throws when its OS-protected store is missing;
-it never falls back to plaintext.
+The [1.0 audit](https://github.com/kantagara/DotNative/blob/main/docs/production-roadmap.md)
+tracks independent public repositories, package revisions and outstanding device checks.
+Mobile Preferences and SecureStorage have native implementations. Recheck both
+after restarting the signed app on each device. Paths, Launcher, Connectivity
+and LocalDatabase remain desktop-only in the inspected sources.
+Use SecureStorage for secrets. An unavailable protected store raises an error.
+The following historical validation results apply to the versions exercised.
 
 A validation host referencing these six packages published and ran as macOS
 ARM64 NativeAOT; it exercised Paths, typed Preferences, a Connectivity snapshot,
@@ -66,8 +65,11 @@ both built and started in the VM, but its preview session did not expose the
 modal picker to UI automation, so the full Windows preview-to-managed-stream
 flow remains unconfirmed. The Linux UI run used Xvfb, not a physical desktop.
 
-FilePicker currently supports a single local file and read-only scoped streams;
-it does not persist grants or offer type filters or multi-selection. The Windows
+In the RC6 development branch, the bundled FilePicker exposes scoped, read-only
+streams through `PickAsync` and `PickManyAsync`. Desktop apps can request a local
+path with `PickFilePathAsync` or `PickFolderAsync`. Use `PickFilteredFilePathAsync` for filtered Open
+and `PickSaveFilePathAsync` for a Save As destination. Paths do not persist access
+grants. The Windows
 native plugin was exercised directly in an ARM64 Win32 harness. A later full
 preview attempt built the Rust renderer and WinUI NativeAOT renderer, but the
 VM did not make the modal dialog discoverable to the automation process. Its

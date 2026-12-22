@@ -4,18 +4,23 @@ internal static partial class Preview
 {
     private sealed record CommandResult(int ExitCode, string Output, string Error);
 
-    private static async Task<CommandResult> CommandOutput(string file, string[] args)
+    private static async Task<CommandResult> CommandOutput(
+        string file,
+        string[] args,
+        string? cwd = null,
+        Dictionary<string, string>? env = null
+    )
     {
         var info = new ProcessStartInfo(file)
         {
-            WorkingDirectory = Root,
+            WorkingDirectory = cwd ?? Root,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
         foreach (var argument in args)
             info.ArgumentList.Add(argument);
-        ApplyToolEnvironment(info, null);
+        ApplyToolEnvironment(info, env);
         using var process = Process.Start(info) ?? throw new IOException($"Cannot start {file}.");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();

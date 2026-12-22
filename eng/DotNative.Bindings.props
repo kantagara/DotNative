@@ -2,11 +2,13 @@
   <PropertyGroup>
     <DotNativeRepositoryRoot>$(MSBuildThisFileDirectory)../</DotNativeRepositoryRoot>
     <DotNativeDevelopment>true</DotNativeDevelopment>
+    <!-- The CLI selects a directory in the app for Apple builds on another volume. -->
+    <DotNativeBindingsBuildDirectory Condition="'$(DotNativeBindingsBuildDirectory)' == ''">$(MSBuildThisFileDirectory)../artifacts/bindings-integration/build/$(DotNativeBindingsPlatform)/$(MSBuildProjectName)</DotNativeBindingsBuildDirectory>
     <!-- The application builds under artifacts/ so platform restores do not touch
          its normal obj/. Libraries keep their default output: projects may load
          analyzers from a referenced project's bin/ folder. -->
-    <BaseIntermediateOutputPath Condition="'$(MSBuildProjectFullPath)' == '$(DotNativeBindingsApp)'">$(MSBuildThisFileDirectory)../artifacts/bindings-integration/build/$(DotNativeBindingsPlatform)/$(MSBuildProjectName)/obj/</BaseIntermediateOutputPath>
-    <BaseOutputPath Condition="'$(MSBuildProjectFullPath)' == '$(DotNativeBindingsApp)'">$(MSBuildThisFileDirectory)../artifacts/bindings-integration/build/$(DotNativeBindingsPlatform)/$(MSBuildProjectName)/bin/</BaseOutputPath>
+    <BaseIntermediateOutputPath Condition="'$(MSBuildProjectFullPath)' == '$(DotNativeBindingsApp)'">$(DotNativeBindingsBuildDirectory)/obj/</BaseIntermediateOutputPath>
+    <BaseOutputPath Condition="'$(MSBuildProjectFullPath)' == '$(DotNativeBindingsApp)'">$(DotNativeBindingsBuildDirectory)/bin/</BaseOutputPath>
     <DefaultItemExcludes>$(DefaultItemExcludes);**/bin/**;**/obj/**;**/artifacts/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

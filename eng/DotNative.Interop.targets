@@ -1,0 +1,28 @@
+<Project>
+  <!-- Generate from the header each build so transitive Clang inputs cannot
+       go stale. The CLI preserves the timestamp when the result is unchanged. -->
+  <Target Name="DotNativeGenerateCoreBindings" BeforeTargets="CoreCompile"
+          Condition="'@(DotNativeCore)' != '' and '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_DotNativeCoreTool>dotnative</_DotNativeCoreTool>
+      <_DotNativeCoreTool Condition="'$(DotNativeCoreCli)' != ''">dotnet &quot;$(DotNativeCoreCli)&quot;</_DotNativeCoreTool>
+    </PropertyGroup>
+    <Error Condition="'%(DotNativeCore.Class)' == '' or '%(DotNativeCore.Namespace)' == '' or '%(DotNativeCore.Library)' == ''"
+           Text="DotNativeCore requires Class, Namespace and Library metadata." />
+    <ItemGroup>
+      <_DotNativeBinding Include="@(DotNativeCore)">
+        <BindingFile>$(IntermediateOutputPath)DotNative/Interop/%(DotNativeCore.Namespace).%(DotNativeCore.Class).g.cs</BindingFile>
+      </_DotNativeBinding>
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_DotNativeBinding->'%(BindingFile)')">
+      <Output TaskParameter="HadAnyDuplicates" PropertyName="_DotNativeDuplicateCore" />
+    </RemoveDuplicates>
+    <Error Condition="'$(_DotNativeDuplicateCore)' == 'true'"
+           Text="Each DotNativeCore needs a unique namespace and class pair." />
+    <Exec Command="$(_DotNativeCoreTool) core generate --header &quot;%(_DotNativeBinding.FullPath)&quot; --library &quot;%(_DotNativeBinding.Library)&quot; --namespace &quot;%(_DotNativeBinding.Namespace)&quot; --class &quot;%(_DotNativeBinding.Class)&quot; --output &quot;%(_DotNativeBinding.BindingFile)&quot;" />
+    <ItemGroup>
+      <Compile Include="@(_DotNativeBinding->'%(BindingFile)')" />
+      <FileWrites Include="@(_DotNativeBinding->'%(BindingFile)')" />
+    </ItemGroup>
+  </Target>
+</Project>

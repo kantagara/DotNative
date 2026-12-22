@@ -17,6 +17,17 @@ internal static class FilePickerTests
         // The original ownership scenario against a legacy native (no meta channel: describe
         // answers missing_plugin, as the core does for an unregistered channel) and against a
         // generated native that answers the handshake.
+        using (var fixture = new Fixture(NativeKind.Typed))
+        {
+            Check(
+                Pump(fixture.Picker.PickFilePathAsync(), fixture.Dispatcher) == "/tmp/Ž/App.csproj"
+            );
+            Check(Pump(fixture.Picker.PickFolderAsync(), fixture.Dispatcher) is null);
+            Check(!fixture.Transport.HasMethod("openRead"));
+        }
+        DesktopDestinations();
+        Many(false);
+        Many(true);
         Ownership(NativeKind.Legacy);
         Ownership(NativeKind.Typed);
         CancelWhileHandshakePendingSendsNothing();
@@ -26,6 +37,87 @@ internal static class FilePickerTests
         ReleaseToleratesDisconnect();
         ContractMismatchSurfaces();
         InvalidReadResultIsRejected();
+    }
+
+    private static void DesktopDestinations()
+    {
+        using var fixture = new Fixture(NativeKind.Typed);
+        var picker = fixture.Picker;
+        foreach (var invalid in new[] { "", "../private", "file/name", "a:b", "a\\b", ".." })
+        {
+            try
+            {
+                Pump(picker.PickSaveFilePathAsync(invalid), fixture.Dispatcher);
+                throw new Exception("Accepted a path as a suggested file name");
+            }
+            catch (ArgumentException) { }
+        }
+        foreach (string[] invalid in new string[][] { [], [""], ["*.txt"], ["txt;*"], [".txt"] })
+        {
+            try
+            {
+                Pump(picker.PickFilteredFilePathAsync(invalid), fixture.Dispatcher);
+                throw new Exception("Accepted an invalid filter");
+            }
+            catch (ArgumentException) { }
+        }
+        try
+        {
+            Pump(
+                picker.PickSaveFilePathAsync(
+                    "safe.txt",
+                    cancellationToken: new CancellationToken(true)
+                ),
+                fixture.Dispatcher
+            );
+            throw new Exception("Expected cancellation");
+        }
+        catch (OperationCanceledException) { }
+        Check(!fixture.Transport.HasMethod("chooseFile"));
+        Check(
+            Pump(picker.PickFilteredFilePathAsync(["Cs", "CS", "csproj"]), fixture.Dispatcher)
+                == "/tmp/Ž/App.cs"
+        );
+        Check(
+            Pump(picker.PickSaveFilePathAsync("Ž.txt", ["TXT"]), fixture.Dispatcher) == "/tmp/Ž.txt"
+        );
+        Check(Pump(picker.PickSaveFilePathAsync("cancel"), fixture.Dispatcher) is null);
+        fixture.Transport.FailNext = ("file_access_failed", "Denied");
+        try
+        {
+            Pump(picker.PickSaveFilePathAsync("denied.txt"), fixture.Dispatcher);
+            throw new Exception("Expected access denial");
+        }
+        catch (PluginException error)
+        {
+            Check(error.Code == "file_access_failed");
+        }
+        Check(!fixture.Transport.HasMethod("openRead"));
+    }
+
+    private static void Many(bool cancel)
+    {
+        using var fixture = new Fixture(NativeKind.Typed);
+        var transport = fixture.Transport;
+        var dispatcher = fixture.Dispatcher;
+        using var token = new CancellationTokenSource();
+        var pending = fixture.Picker.PickManyAsync(token.Token);
+        Pump(() => transport.PickReceived, dispatcher);
+        Check(transport.HasMethod("pickMany"));
+        if (cancel)
+            token.Cancel();
+        transport.CompleteMany();
+        try
+        {
+            var files = Pump(pending, dispatcher);
+            Check(!cancel && files.Count == 2 && files[0].Name == "one" && files[1].Name == "two");
+            Pump(files[0].DisposeAsync().AsTask(), dispatcher);
+            var stream = Pump(files[1].OpenReadAsync(), dispatcher);
+            Pump(stream.DisposeAsync().AsTask(), dispatcher);
+            Pump(files[1].DisposeAsync().AsTask(), dispatcher);
+        }
+        catch (OperationCanceledException) when (cancel) { }
+        Pump(() => transport.Released == 2, dispatcher);
     }
 
     private static void Ownership(NativeKind kind)
@@ -426,6 +518,32 @@ internal static class FilePickerTests
             }
             switch (method)
             {
+                case "chooseFile":
+                    Check(channel == NamedChannels.GetId("dotnative.file-picker.paths", 1).Value);
+                    var options = (Dictionary<string, object?>)call["arguments"]!;
+                    var extensions = (object?[])options["extensions"]!;
+                    var suggested = (string)options["name"]!;
+                    if (suggested == "")
+                    {
+                        Check(extensions is ["cs", "csproj"]);
+                        Reply(packet, "/tmp/Ž/App.cs");
+                    }
+                    else if (suggested == "cancel")
+                    {
+                        Check(extensions.Length == 0);
+                        Reply(packet, null);
+                    }
+                    else
+                    {
+                        Check(suggested == "Ž.txt" && extensions is ["txt"]);
+                        Reply(packet, "/tmp/Ž.txt");
+                    }
+                    break;
+                case "choose":
+                    Check(channel == NamedChannels.GetId("dotnative.file-picker.paths", 1).Value);
+                    Reply(packet, (bool)call["arguments"]! ? null : "/tmp/Ž/App.csproj");
+                    break;
+                case "pickMany":
                 case "pick":
                     if (FailPick is { } pickFailure)
                     {
@@ -473,6 +591,30 @@ internal static class FilePickerTests
                     ["generator"] = 1L,
                 }
             );
+
+        public void CompleteMany()
+        {
+            var packet = _pick!;
+            _pick = null;
+            Reply(
+                packet,
+                new object[]
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["handle"] = 1L,
+                        ["name"] = "one",
+                        ["length"] = 2L,
+                    },
+                    new Dictionary<string, object?>
+                    {
+                        ["handle"] = 2L,
+                        ["name"] = "two",
+                        ["length"] = null,
+                    },
+                }
+            );
+        }
 
         public void CompletePick()
         {

@@ -48,6 +48,85 @@ pub(crate) struct Recycling {
 }
 
 impl Recycling {
+    /// AppKit window attachment is expensive even for a passive label. Rebind
+    /// complete, shape-compatible subtrees replaced under the same stack in
+    /// this commit. Never park these views or change the logical node IDs.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn reuse_static_children(
+        &mut self,
+        previous: &imbl::HashMap<u32, Arc<Node>>,
+        engine: &Engine,
+        delta: &PresentDelta,
+    ) {
+        if delta.full || delta.created.is_empty() || delta.removed.is_empty() {
+            return;
+        }
+        // Virtual list documents have cell hosts and their own transfer plan.
+        // Exclude both documents even if a list switched its document.
+        let mut documents = HashSet::new();
+        for list in touched_lists(engine, delta) {
+            if let Some(old) = previous.get(&list) {
+                documents.extend(old.children.first().copied());
+            }
+            if let Some(new) = engine.node(list) {
+                documents.extend(new.children.first().copied());
+            }
+        }
+        for parent in &delta.changed {
+            let (Some(old), Some(new)) = (previous.get(parent), engine.node(*parent)) else {
+                continue;
+            };
+            if old.kind != Kind::VStack
+                || new.kind != Kind::VStack
+                || old.children == new.children
+                || documents.contains(parent)
+                || engine
+                    .parent(*parent)
+                    .and_then(|p| engine.node(p))
+                    .is_some_and(|n| n.virtual_list)
+            {
+                continue;
+            }
+
+            let mut departed: HashMap<Shape, Vec<Vec<u32>>> = HashMap::new();
+            for &id in &old.children {
+                if !delta.removed.contains(&id) {
+                    continue;
+                }
+                let (mut ids, mut shape) = (Vec::new(), Vec::new());
+                if tree(
+                    id,
+                    &|i| previous.get(&i).map(AsRef::as_ref).filter(passive),
+                    &|i| delta.removed.contains(&i),
+                    &mut ids,
+                    &mut shape,
+                ) {
+                    departed.entry(shape).or_default().push(ids);
+                }
+            }
+            if departed.is_empty() {
+                continue;
+            }
+            for &id in &new.children {
+                if !delta.created.contains(&id) {
+                    continue;
+                }
+                let (mut ids, mut shape) = (Vec::new(), Vec::new());
+                if tree(
+                    id,
+                    &|i| engine.node(i).filter(passive),
+                    &|i| delta.created.contains(&i),
+                    &mut ids,
+                    &mut shape,
+                ) {
+                    if let Some(old_ids) = departed.get_mut(&shape).and_then(Vec::pop) {
+                        self.transfers.extend(old_ids.into_iter().zip(ids));
+                    }
+                }
+            }
+        }
+    }
+
     /// `applied` plus the revived nodes: the snapshot in which every `old` of
     /// `transfers` resolves, for planners that diff a transferred view's old
     /// node against its new one (accessibility).
@@ -219,6 +298,16 @@ impl RowPool {
         }
         self.lists.insert(list_id, parked);
     }
+}
+
+#[cfg(target_os = "macos")]
+fn passive(node: &&Node) -> bool {
+    matches!(node.kind, Kind::VStack | Kind::Text)
+        && node.gestures.mask == 0
+        && node.swipe_actions.is_empty()
+        && !node.control.focus_requested
+        && node.semantics == Default::default()
+        && node.accessibility_actions == Default::default()
 }
 
 /// Collects the row tree under `id` and whether all of it can change hands:

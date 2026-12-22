@@ -44,8 +44,53 @@ public final class InteractionInputTest extends ActivityInstrumentationTestCase2
         assertTrue(getInstrumentation().getUiAutomation().injectInputEvent(e,true));e.recycle();
     }
     private void opacity(View view,float expected){await("Expected native opacity "+expected,()->Math.abs(((View)view.getParent()).getAlpha()-expected)<.02f);}
+    // Exercise the same native view across redraw, resize and decoration changes.
+    private void checkBoxDrawing(){
+        NativeHost host=getActivity();
+        int[] pixels=new int[7];
+        getInstrumentation().runOnMainSync(()->{
+            View view=host.create(0,1);
+            int red=0xffff0000,blue=0xff0000ff;
+            host.configure(view,"",0,0,0,0,red,0,0,16);
+            android.graphics.Bitmap target=android.graphics.Bitmap.createBitmap(180,100,android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas=new android.graphics.Canvas(target);
+            view.layout(0,0,100,100);
+            view.draw(canvas);
+            pixels[0]=target.getPixel(1,1);
+            float[] rounded={24,24,24,24,0,0,0,0};
+            host.decoration(view,rounded,new int[4],new int[4]);
+            target.eraseColor(0);
+            view.draw(canvas);
+            pixels[1]=target.getPixel(1,1);
+            view.draw(canvas);
+            pixels[2]=target.getPixel(50,50);
+            view.layout(0,0,180,100);
+            view.draw(canvas);
+            pixels[3]=target.getPixel(140,50);
+            host.decoration(view,new float[]{0,0,0,0,4,4,4,4},
+                new int[]{blue,blue,blue,blue},new int[4]);
+            view.draw(canvas);
+            pixels[4]=target.getPixel(1,50);
+            host.decoration(view,new float[8],new int[4],new int[4]);
+            view.draw(canvas);
+            pixels[5]=target.getPixel(1,50);
+            host.configure(view,"",0,0,0,0,0,0,0,16);
+            target.eraseColor(0);
+            view.draw(canvas);
+            pixels[6]=target.getPixel(60,50);
+            target.recycle();
+        });
+        assertEquals(0xffff0000,pixels[0]);
+        assertEquals(0,pixels[1]);
+        assertEquals(0xffff0000,pixels[2]);
+        assertEquals(0xffff0000,pixels[3]);
+        assertEquals(0xff0000ff,pixels[4]);
+        assertEquals(0xffff0000,pixels[5]);
+        assertEquals(0,pixels[6]);
+    }
     public void testSystemInputRoundTrip(){
-        getActivity();View radio=text("Test radio"),button=text("Test button"),reset=text("Reset");
+        checkBoxDrawing();
+        View radio=text("Test radio"),button=text("Test button"),reset=text("Reset");
         opacity(radio,1);float[] p=center(radio);long down=SystemClock.uptimeMillis();
         touch(MotionEvent.ACTION_DOWN,down,p);opacity(radio,.4f);text("Selections: 0");
         touch(MotionEvent.ACTION_UP,down,p);text("Selections: 1");opacity(radio,.65f);assertSame(radio,text("Test radio"));

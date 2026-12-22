@@ -311,6 +311,96 @@ internal static class ContractGenerate
             .ToList()
     );
 
+    // Parse the evaluated Compile list, never load a plugin into the CLI process.
+    internal static IEnumerable<NativeDeclaration> ReadDeclarations(
+        IEnumerable<string> files,
+        IEnumerable<string> defines,
+        bool app
+    )
+    {
+        var options = new CSharpParseOptions(LanguageVersion.Latest, preprocessorSymbols: defines);
+        var trees = files
+            .Distinct()
+            .Where(File.Exists)
+            .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), options, path))
+            .ToArray();
+        if (!trees.Any(tree => tree.GetCompilationUnitRoot().AttributeLists.Count != 0))
+            yield break;
+        var compilation = CSharpCompilation.Create(
+            "NativeDeclarations",
+            trees.Append(CSharpSyntaxTree.ParseText(ContractSources.Attributes, options)),
+            References.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+        foreach (var attr in compilation.Assembly.GetAttributes())
+        {
+            var location = attr.ApplicationSyntaxReference!.GetSyntax().GetLocation().GetLineSpan();
+            var source = $"{location.Path}:{location.StartLinePosition.Line + 1}";
+            if (Declaration(attr, source, app) is { } declaration)
+                yield return declaration;
+        }
+    }
+
+    private static readonly Lazy<CSharpCompilation> Runtime = new(() =>
+        CSharpCompilation.Create(
+            "DotNative",
+            [CSharpSyntaxTree.ParseText(ContractSources.Attributes)],
+            References.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        )
+    );
+
+    internal static IEnumerable<NativeDeclaration> ReadPackageDeclarations(string file)
+    {
+        var reference = MetadataReference.CreateFromFile(file);
+        var compilation = CSharpCompilation.Create(
+            "PackageInspection",
+            references: References
+                .Value.Append(Runtime.Value.ToMetadataReference())
+                .Append(reference)
+        );
+        if (compilation.GetAssemblyOrModuleSymbol(reference) is not IAssemblySymbol assembly)
+            throw new InvalidDataException($"DNNATIVE001: Cannot inspect {file}.");
+        foreach (var attr in assembly.GetAttributes())
+            if (Declaration(attr, file, false) is { } declaration)
+                yield return declaration;
+    }
+
+    private static NativeDeclaration? Declaration(AttributeData attribute, string source, bool app)
+    {
+        var type = attribute.AttributeClass?.ToDisplayString();
+        var args = attribute.ConstructorArguments;
+        const string prefix = "DotNative.";
+        if (
+            type == "System.Reflection.AssemblyMetadataAttribute"
+            && args.Length == 2
+            && args[0].Value is string key
+            && key.StartsWith(prefix, StringComparison.Ordinal)
+        )
+        {
+            var name = key[prefix.Length..];
+            return IsNative(name) ? new(name, args[1].Value as string ?? "", source, app) : null;
+        }
+        const string ns = "DotNative.Plugins.";
+        if (
+            type == null
+            || !type.StartsWith(ns, StringComparison.Ordinal)
+            || !type.EndsWith("Attribute", StringComparison.Ordinal)
+        )
+            return null;
+        var kind = type[ns.Length..^"Attribute".Length];
+        if (!IsNative(kind))
+            return null;
+        static bool IsNative(string name) =>
+            name is "AndroidPermission" or "IosPermission" or "IosFramework" or "MavenDependency"
+            || name.EndsWith("Usage", StringComparison.Ordinal);
+        if (args.Length != 1 || args[0].Value is not string value)
+            throw new InvalidDataException(
+                $"DNNATIVE001: {source}: {kind} requires a constant string."
+            );
+        return new(kind, value, source, app);
+    }
+
     private static List<GeneratedFile> Emit(string directory, ContractSet set)
     {
         var hasAndroid = Directory.Exists(Absolute(directory, "Platform/Android"));

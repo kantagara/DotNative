@@ -206,6 +206,21 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
     @Override public void onStart(){super.onStart();visible=true;if(started)check(activity(1));}
     @Override public void onResume(){super.onResume();resumed=true;if(started)check(activity(0));Choreographer.getInstance().postFrameCallback(this);}
     @Override public void onPause(){if(backNavigation!=null && backNavigation.predictiveFrom!=null){finishPredictive(backNavigation,false);if(backNavigation.navigationAnimation!=null)backNavigation.navigationAnimation.end();}if(started)check(activity(1));resumed=false;Choreographer.getInstance().removeFrameCallback(this);super.onPause();}
+    private void memoryPressure(int signal) {
+        if (!started) return;
+        decodedImages.evictAll();
+        check(activity(signal));
+    }
+    @Override public void onLowMemory() {
+        super.onLowMemory();
+        memoryPressure(5);
+    }
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // UI_HIDDEN (20) describes visibility only. Preserve legacy running levels.
+        if (level >= 80 || level == 15) memoryPressure(5);
+        else if (level >= 40 || (level >= 5 && level < 15)) memoryPressure(4);
+    }
     @Override public void onStop(){visible=false;if(started)check(activity(2));super.onStop();}
     @Override public void doFrame(long time){if(started){syncAccessibility();check(tick());}if(resumed)Choreographer.getInstance().postFrameCallback(this);}
     private void startWhenReady() {
@@ -435,6 +450,10 @@ private void publishActivation(android.content.Intent intent) {
     }
     public void projection(View view,float[] values) {
         NodeView node=(NodeView)view;
+        // Almost every node is unprojected: no matrix, and no canvas operations in draw.
+        boolean identity=true;
+        for(int i=0;i<16;i++)identity&=values[i]==(i%5==0?1f:0f);
+        if(identity){if(node.projection!=null){node.projection=null;node.invalidate();}return;}
         node.projection=new android.graphics.Matrix();
         node.projection.setValues(new float[]{values[0],values[4],values[12]*density,
             values[1],values[5],values[13]*density,values[3]/density,values[7]/density,values[15]});
@@ -618,18 +637,34 @@ private void publishActivation(android.content.Intent intent) {
     public void accessibilityFocus(View view){a11yTarget((NodeView)view).performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,null);}
     public void decoration(View view,float[] values,int[] colors,int[] styles){
         NodeView n=(NodeView)view;for(int i=0;i<4;i++){n.cornerRadii[i]=(float)Math.min(Float.MAX_VALUE,(double)values[i]*density);n.borderWidths[i]=(float)Math.min(Float.MAX_VALUE,(double)values[i+4]*density);}
-        n.borderColors=colors;n.borderStyles=styles;applyBox(n);
+        n.borderColors=colors;n.borderStyles=styles;
+        n.boxShape=null;
+        n.hasBorder=false;
+        for(int i=0;i<4;i++){
+            if(n.borderWidths[i]>0 && (colors[i]>>>24)!=0)n.hasBorder=true;
+        }
+        applyBox(n);
     }
     private static final class BoxShape {
-        final float[] radii,widths;final android.graphics.Path outer,ring,center;final android.graphics.Path[] wedges;
+        final android.graphics.RectF bounds;
+        final float[] widths;final android.graphics.Path outer,ring,center;final android.graphics.Path[] wedges;
         BoxShape(NodeView n,android.graphics.RectF box){
-            float w=box.width(),h=box.height();radii=n.cornerRadii.clone();widths=n.borderWidths.clone();
+            bounds=box;
+            float w=box.width(),h=box.height();
+            float[] radii=n.cornerRadii.clone();
             double factor=1;int[][] edges={{0,1},{3,2},{0,3},{1,2}};
             for(int i=0;i<4;i++){double sum=(double)radii[edges[i][0]]+radii[edges[i][1]];if(sum>0)factor=Math.min(factor,(i<2?w:h)/sum);}
             for(int i=0;i<4;i++)radii[i]*=Math.max(0,factor);
+            outer=inset(box,radii,0,0,0,0);
+            // Fills and clips never need the four side paths or inner ring.
+            if(!n.hasBorder){
+                widths=null;ring=null;center=null;wedges=null;
+                return;
+            }
+            widths=n.borderWidths.clone();
             for(int axis=0;axis<2;axis++){double sum=(double)widths[axis]+widths[axis+2];float limit=axis==0?w:h;if(sum>limit&&sum>0){double f=Math.max(0,limit)/sum;widths[axis]*=f;widths[axis+2]*=f;}}
             float l=widths[0],t=widths[1],r=widths[2],b=widths[3],x=box.left,y=box.top;
-            outer=inset(box,radii,0,0,0,0);ring=new android.graphics.Path(outer);ring.addPath(inset(box,radii,l,t,r,b));ring.setFillType(android.graphics.Path.FillType.EVEN_ODD);
+            ring=new android.graphics.Path(outer);ring.addPath(inset(box,radii,l,t,r,b));ring.setFillType(android.graphics.Path.FillType.EVEN_ODD);
             center=inset(box,radii,l/2,t/2,r/2,b/2);
             // Side ownership must extend through the rounded corners into the interior.
             // Stopping at the inner border rectangle cuts the curved parts out of the ring.
@@ -662,9 +697,13 @@ private void publishActivation(android.content.Intent intent) {
             canvas.restoreToCount(save);
         }
     }
+    // Creating a node reaches this up to four times (configure, gradient, visual,
+    // decoration). The drawable reads its NodeView when it draws, so one per view is
+    // enough: a change only drops the cached shadow and redraws.
     private void applyBox(NodeView n){
-        android.graphics.drawable.Drawable box=new BoxDrawable(n);
-        n.setBackground(n.kind==3?new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33000000),box,null):box);
+        if(n.box!=null){n.box.changed();n.invalidateOutline();return;}
+        n.box=new BoxDrawable(n);
+        n.setBackground(n.kind==3?new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33000000),n.box,null):n.box);
         n.setLayerType(View.LAYER_TYPE_NONE,null);
         n.setClipToOutline(false);n.invalidateOutline();
     }
@@ -674,8 +713,10 @@ private void publishActivation(android.content.Intent intent) {
         android.graphics.Bitmap shadow;
         android.graphics.RectF shadowBounds;
         BoxDrawable(NodeView node){this.node=node;}
+        void changed(){shadow=null;shadowBounds=null;invalidateSelf();}
         @Override protected void onBoundsChange(android.graphics.Rect bounds){shadow=null;shadowBounds=null;}
-        private void drawShadow(android.graphics.Canvas canvas,android.graphics.RectF r){
+        private void drawShadow(android.graphics.Canvas canvas,BoxShape shape){
+            android.graphics.RectF r=shape.bounds;
             if(node.clip || (node.shadowColor>>>24)==0 || r.width()<=0 || r.height()<=0)return;
             if(shadow==null){
                 // Rasterize only the shadow in a bounded software surface; keep native controls accelerated.
@@ -689,17 +730,24 @@ private void publishActivation(android.content.Intent intent) {
                 android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
                 p.setColor(android.graphics.Color.BLACK);
                 p.setShadowLayer(Math.max(0.001f,node.shadowBlur),node.shadowX,node.shadowY,node.shadowColor);
-                software.drawPath(new BoxShape(node,r).outer,p);
+                software.drawPath(shape.outer,p);
                 p.clearShadowLayer();p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
-                software.drawPath(new BoxShape(node,r).outer,p);
+                software.drawPath(shape.outer,p);
             }
             canvas.drawBitmap(shadow,null,shadowBounds,null);
         }
         @Override public void draw(android.graphics.Canvas canvas){
-            android.graphics.RectF r=new android.graphics.RectF(getBounds());
-            drawShadow(canvas,r);
-            paint.setStyle(android.graphics.Paint.Style.FILL);paint.setColor(node.boxColor);
-            canvas.drawPath(new BoxShape(node,r).outer,paint);
+            boolean fill=(node.boxColor>>>24)!=0 || paint.getColorFilter()!=null;
+            boolean castsShadow=!node.clip && (node.shadowColor>>>24)!=0;
+            if(!fill && !castsShadow && node.gradientKind==0 && node.backgroundBitmap==null)return;
+            BoxShape shape=shape();
+            android.graphics.RectF r=shape.bounds;
+            if(castsShadow)drawShadow(canvas,shape);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            if(fill){
+                paint.setColor(node.boxColor);
+                canvas.drawPath(shape.outer,paint);
+            }
             if(node.gradientKind!=0 && r.width()>0 && r.height()>0){
                 float sx=r.left+node.gradientSx*r.width(),sy=r.top+node.gradientSy*r.height();
                 android.graphics.Shader shader;
@@ -708,7 +756,7 @@ private void publishActivation(android.content.Intent intent) {
                     shader=new android.graphics.SweepGradient(sx,sy,node.gradientColors,node.gradientOffsets);
                     android.graphics.Matrix matrix=new android.graphics.Matrix();matrix.setRotate(-90,sx,sy);shader.setLocalMatrix(matrix);
                 }else shader=new android.graphics.LinearGradient(sx,sy,r.left+node.gradientEx*r.width(),r.top+node.gradientEy*r.height(),node.gradientColors,node.gradientOffsets,android.graphics.Shader.TileMode.CLAMP);
-                paint.setColor(android.graphics.Color.WHITE);paint.setShader(shader);canvas.drawPath(new BoxShape(node,r).outer,paint);paint.setShader(null);
+                paint.setColor(android.graphics.Color.WHITE);paint.setShader(shader);canvas.drawPath(shape.outer,paint);paint.setShader(null);
             }
             if(node.backgroundBitmap!=null && r.width()>0 && r.height()>0){
                 float w=node.backgroundBitmap.getWidth(),h=node.backgroundBitmap.getHeight();
@@ -717,13 +765,17 @@ private void publishActivation(android.content.Intent intent) {
                 else if(node.backgroundFit==3)scale=1;else if(node.backgroundFit==4)scale=Math.min(1,contain);
                 float dw=node.backgroundFit==2?r.width():w*scale,dh=node.backgroundFit==2?r.height():h*scale;
                 android.graphics.RectF dst=new android.graphics.RectF(r.centerX()-dw/2,r.centerY()-dh/2,r.centerX()+dw/2,r.centerY()+dh/2);
-                android.graphics.Path clip=new BoxShape(node,r).outer;
+                android.graphics.Path clip=shape.outer;
                 int save=canvas.save();canvas.clipPath(clip);paint.setColor(android.graphics.Color.WHITE);paint.setFilterBitmap(true);
                 canvas.drawBitmap(node.backgroundBitmap,null,dst,paint);canvas.restoreToCount(save);
             }
 
         }
-        @Override public void getOutline(android.graphics.Outline outline){if(getBounds().width()>0&&getBounds().height()>0)outline.setConvexPath(new BoxShape(node,new android.graphics.RectF(getBounds())).outer);else outline.setEmpty();}
+        private BoxShape shape(){
+            android.graphics.Rect b=getBounds();
+            return node.shape(b.left,b.top,b.right,b.bottom);
+        }
+        @Override public void getOutline(android.graphics.Outline outline){if(getBounds().width()>0&&getBounds().height()>0)outline.setConvexPath(shape().outer);else outline.setEmpty();}
         @Override public void setAlpha(int alpha){paint.setAlpha(alpha);}
         @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);}
         @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
@@ -2274,13 +2326,34 @@ private void publishActivation(android.content.Intent intent) {
             }
         }
         @Override public void draw(android.graphics.Canvas canvas) {
+            if(projection==null){super.draw(canvas);return;}
             int saved=canvas.save();
-            if(projection!=null){canvas.translate(getWidth()/2f,getHeight()/2f);canvas.concat(projection);canvas.translate(-getWidth()/2f,-getHeight()/2f);}
+            canvas.translate(getWidth()/2f,getHeight()/2f);canvas.concat(projection);canvas.translate(-getWidth()/2f,-getHeight()/2f);
             super.draw(canvas);canvas.restoreToCount(saved);
         }
+        private BoxDrawable box;
+        // One geometry per view. Decoration changes clear it and bounds changes
+        // replace it. Never retain paths from previous sizes or other views.
+        private BoxShape boxShape;
+        private boolean hasBorder;
+        private BoxShape shape(int left,int top,int right,int bottom){
+            if(boxShape!=null){
+                android.graphics.RectF b=boxShape.bounds;
+                if(b.left==left && b.top==top && b.right==right && b.bottom==bottom)return boxShape;
+            }
+            return boxShape=new BoxShape(this,new android.graphics.RectF(left,top,right,bottom));
+        }
         @Override protected void dispatchDraw(android.graphics.Canvas canvas){
-            BoxShape shape=new BoxShape(this,new android.graphics.RectF(0,0,getWidth(),getHeight()));int save=canvas.save();if(clip)canvas.clipPath(shape.outer);
-            super.dispatchDraw(canvas);canvas.restoreToCount(save);drawBorders(canvas,this,shape);
+            if(!clip && !hasBorder){
+                super.dispatchDraw(canvas);
+                return;
+            }
+            BoxShape shape=shape(0,0,getWidth(),getHeight());
+            int save=canvas.save();
+            if(clip)canvas.clipPath(shape.outer);
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(save);
+            if(hasBorder)drawBorders(canvas,this,shape);
         }
         public void mountPlatformView(int nodeId, String type) {
             if (kind != 16 || !(content instanceof FrameLayout slot) || type == null) return;

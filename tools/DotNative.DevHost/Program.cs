@@ -337,7 +337,7 @@ internal static class Program
                 session.SetSystemTheme((ThemeMode)U32(body, 0));
                 break;
             case 5 when body.Length == 4:
-                session.SetActivity((ApplicationActivity)U32(body, 0));
+                session.HandleLifecycleSignal((int)U32(body, 0));
                 break;
             default:
                 throw new InvalidDataException($"Invalid preview message {kind}.");

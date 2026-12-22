@@ -87,11 +87,16 @@ other node; recycled list rows are reset when they are rebound to a new item.
 
 | Feature | iOS | Android | macOS | GTK / WinUI / Skia |
 | ------- | --- | ------- | ----- | ------------------ |
-| Tap, long press, pan | UIKit recognizers | touch stream in `NativeHost` | NSClick/NSPress/NSPan | accepted, ignored |
+| Tap, long press, pan | UIKit recognizers | touch stream in `NativeHost` | NSClick/NSPress/NSPan | GTK and WinUI pan only |
 | Pinch, rotation | UIPinch/UIRotation | two-pointer tracking | trackpad magnify/rotate | accepted, ignored |
 | Swipe | UISwipeGestureRecognizer | release velocity | drag release velocity | accepted, ignored |
 | Pull-to-refresh | UIRefreshControl | built-in spinner indicator (no androidx dependency) | overscroll + NSProgressIndicator | accepted, ignored |
 | Swipe actions | custom (bounds shift + action strip) | custom (translation + action strip) | custom (bounds shift + NSButton strip) | accepted, ignored |
+
+On GTK and WinUI, focus a pan target such as a Studio divider and press an
+arrow key along its axis to move it by eight logical pixels. Drag with the
+pointer or press Escape during a drag to cancel. These adapters report zero
+velocity. Skia does not emit pan events.
 
 Unsupported platforms accept every command and never crash; handlers simply do
 not fire. macOS reports trackpad rotation clockwise-positive like the other

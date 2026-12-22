@@ -159,19 +159,53 @@ impl Engine {
         known: Size<Option<f32>>,
         available: Size<AvailableSpace>,
     ) -> Result<Size<f32>> {
+        // Padding wider than a container leaves a negative content size.
+        let known = known.map(|value| value.map(|value| value.max(0.)));
+        let available = available.map(|space| match space {
+            AvailableSpace::Definite(value) => AvailableSpace::Definite(value.max(0.)),
+            other => other,
+        });
         let node = &model.nodes[&id];
         let pure = matches!(node.kind, Kind::Text | Kind::Button) && !self.measured.bypassed();
+        let intrinsic = pure && self.measure.width_only_text_measurement();
+        let query = if intrinsic {
+            let width = known
+                .width
+                .map_or(available.width, AvailableSpace::Definite);
+            (
+                Size {
+                    width: None,
+                    height: None,
+                },
+                Size {
+                    width,
+                    height: AvailableSpace::MaxContent,
+                },
+            )
+        } else {
+            (known, available)
+        };
+        let answer = |size: Size<f32>| {
+            if intrinsic {
+                Size {
+                    width: known.width.unwrap_or(size.width),
+                    height: known.height.unwrap_or(size.height),
+                }
+            } else {
+                size
+            }
+        };
         let mut content = 0;
         if pure {
-            let (token, size) = self.measured.get(id, node, &(known, available));
+            let (token, size) = self.measured.get(id, node, &query);
             if let Some(size) = size {
-                return Ok(size);
+                return Ok(answer(size));
             }
             content = token;
         }
         match self
             .measure
-            .measure_content(node, content, known, available)
+            .measure_content(node, content, query.0, query.1)
         {
             Ok(size)
                 if size.width.is_finite()
@@ -180,9 +214,9 @@ impl Engine {
                     && size.height >= 0. =>
             {
                 if pure {
-                    self.measured.insert(id, node, (known, available), size);
+                    self.measured.insert(id, node, query, size);
                 }
-                Ok(size)
+                Ok(answer(size))
             }
             Ok(size) => {
                 eprintln!("Invalid native measurement: node {id}, kind {:?}, known {known:?}, available {available:?}, result {size:?}", model.nodes[&id].kind);
@@ -414,4 +448,90 @@ fn link_children(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod cell_tests {
+    use super::*;
+    use crate::engine::Measure;
+    use crate::testing::BatchBuilder;
+    use std::{cell::Cell, rc::Rc};
+
+    struct CellMeasure(Rc<Cell<usize>>);
+
+    impl Measure for CellMeasure {
+        fn width_only_text_measurement(&self) -> bool {
+            true
+        }
+        fn measure(
+            &mut self,
+            _: &Node,
+            known: Size<Option<f32>>,
+            available: Size<AvailableSpace>,
+        ) -> Result<Size<f32>> {
+            assert_eq!(
+                known,
+                Size {
+                    width: None,
+                    height: None
+                }
+            );
+            assert_eq!(available.height, AvailableSpace::MaxContent);
+            self.0.set(self.0.get() + 1);
+            Ok(Size {
+                width: 12.,
+                height: if available.width == AvailableSpace::Definite(80.) {
+                    20.
+                } else {
+                    40.
+                },
+            })
+        }
+    }
+
+    #[test]
+    fn reuse_intrinsic_cell_size_but_preserve_each_requests_constraints() {
+        let calls = Rc::new(Cell::new(0));
+        let mut engine = Engine::new(Box::new(CellMeasure(calls.clone())));
+        let mut batch = BatchBuilder::default();
+        batch
+            .viewport(300., 200.)
+            .create(1, 2)
+            .text(1, "cell")
+            .root(1);
+        engine.flush(&batch.finish()).expect("mount test cell");
+        let model = engine.model.clone();
+        let start = calls.get();
+        let mut ask = |width, height, w, h| {
+            engine
+                .measure_leaf(
+                    &model,
+                    1,
+                    Size { width, height },
+                    Size {
+                        width: AvailableSpace::Definite(w),
+                        height: AvailableSpace::Definite(h),
+                    },
+                )
+                .expect("measure test cell")
+        };
+        assert_eq!(
+            ask(Some(80.), Some(33.), 10., 55.),
+            Size {
+                width: 80.,
+                height: 33.
+            }
+        );
+        assert_eq!(
+            ask(None, None, 80., 90.),
+            Size {
+                width: 12.,
+                height: 20.
+            }
+        );
+        assert_eq!(ask(Some(80.), None, 40., 30.).height, 20.);
+        assert_eq!(calls.get(), start + 1);
+        assert_eq!(ask(None, None, 40., 30.).height, 40.);
+        assert_eq!(calls.get(), start + 2);
+    }
 }

@@ -1,0 +1,82 @@
+---
+title: "Bring your own application core"
+sidebarTitle: "Share an application core"
+description: "Connect a native C# UI to Rust, Go or C++ through a shared C interface."
+---
+
+**Bring your own application core. Build your native UI once.**
+
+Suppose your team already maintains a Rust library that validates messages, tracks unread counts and manages a connection. You can keep those rules there. In [Cove](https://github.com/kantagara/DotNative/tree/main/Samples/SharedCoreDemo), a DotNative component displays the inbox and forwards user actions to that library. A second client runs entirely in Rust.
+
+Read [C interop](/core-interop) to generate the low-level C# declarations and keep callback ownership in a managed adapter.
+
+## Switch the local core on Apple Silicon
+
+The local inbox can use three independent implementations of the same C interface. The DotNative component and the C# interop code stay unchanged. Try Go with cgo enabled, or use `COVE_CORE=cpp` with C++17 and ICU headers installed. All variants require the normal macOS build tools including Rust for the renderer.
+
+~~~sh
+unset COVE_SERVER COVE_KEY COVE_WORKLOAD
+COVE_CORE=go dotnet run --project tools/DotNative.Cli -- run mac --bindings --project Samples/SharedCoreDemo/dotnative-app
+~~~
+
+Wait for Mira's fourth message to arrive from the worker. The [core comparison](https://github.com/kantagara/DotNative/tree/main/Samples/SharedCoreDemo/cores) includes the ABI tests and window captures. Go and C++ currently cover the local macOS arm64 example. Use Rust for the live WebSocket client and the terminal.
+
+## Try the same rule in two clients
+
+From a repository checkout with Rust installed, start the terminal client.
+
+~~~sh
+cargo run --release --manifest-path Samples/SharedCoreDemo/Cargo.toml -p cove-cli
+~~~
+
+Wait for Online and type `send 1 Meet at nine?`. Run `list` to see the new preview. Leave the terminal alone for a few seconds. A Rust worker delivers a message while the client waits for input.
+
+On Windows x64 with the [.NET and C++ prerequisites](/quickstart), run the native UI from a developer shell. The project builds the Rust library as part of the CLI build.
+
+~~~powershell
+dotnative run windows --bindings --project Samples/SharedCoreDemo/dotnative-app
+~~~
+
+For a local build of this branch, use the repository CLI from the root. Choose one command for your target after installing its prerequisites. Android NativeAOT is experimental. Linux needs GTK 4. Apple targets require Apple silicon and Xcode.
+
+~~~sh
+app=Samples/SharedCoreDemo/dotnative-app
+dotnet run --project tools/DotNative.Cli -- devices
+dotnet run --project tools/DotNative.Cli -- run mac --bindings --project "$app"
+dotnet run --project tools/DotNative.Cli -- run android --bindings --project "$app"
+dotnet run --project tools/DotNative.Cli -- run ios --bindings --project "$app" --device SIMULATOR_UDID
+dotnet run --project tools/DotNative.Cli -- run ios --bindings --project "$app" --device PHONE_ID --team TEAM_ID
+dotnet run --project tools/DotNative.Cli -- run linux --bindings --project "$app"
+~~~
+
+For a physical iPhone, use the ID from `devices`, enable Developer Mode and install a development profile for `dev.dotnative.cove`. The CLI selects the device archive and signs it with your team. Stop the current iOS session before switching devices.
+
+Open Jon’s thread. Its badge disappears. Send a message and watch the bubble and preview change together. Both clients reject messages longer than 280 Unicode scalar values. Look for that check in [Rust](https://github.com/kantagara/DotNative/blob/main/Samples/SharedCoreDemo/core/src/lib.rs). By default each process owns an independent session, so a message sent in one stays in that process.
+
+## Exchange messages on a LAN
+
+[Cove Live](https://github.com/kantagara/DotNative/blob/main/Samples/SharedCoreDemo/LIVE.md) adds a Rust server and an optional Rust HTTP and WebSocket client. Use a trusted private network and test messages only. The shared room key travels in plaintext and is embedded in each build.
+
+~~~sh
+export COVE_SERVER=192.168.1.20:8787  # replace with the server LAN address
+export COVE_KEY=$(openssl rand -hex 24)
+cargo run --locked --manifest-path Samples/SharedCoreDemo/Cargo.toml -p cove-server
+~~~
+
+Pass the same server and key to each build shell. Set a distinct `COVE_NAME` such as `Mac` or `Android` before running the corresponding command above. Allow local network access on Apple devices. The worker opens a WebSocket before fetching the latest 200 messages via HTTP. Sequence numbers remove overlap. Your bubble appears when the server echoes the message. Server history ends when the server stops.
+
+## Follow a change across the boundary
+
+1. A native button calls the C# bridge. A source-generated `LibraryImport` passes a borrowed UTF-8 span to `cove_send`.
+2. Rust validates the input and updates its store. Background deliveries update the same store. Both paths invoke a short notification callback while holding the store lock.
+3. The callback posts a refresh through `IUiDispatcher`. Reading the store inside the callback would deadlock. Multiple notifications can share a pending refresh because the UI reads the latest snapshot.
+4. The UI thread copies the selected thread and conversation summaries into a render model. It releases the native snapshot in a `finally` block. Assigning the result to `State<Screen?>` invalidates the component.
+5. DotNative reuses unchanged bubbles by conversation and absolute message position. The sample retains at most 40 bubbles. Positions work because this store only appends. Use stable message IDs if history can change order. Below 740 logical pixels the component switches from a split view to one screen at a time.
+
+The [C header](https://github.com/kantagara/DotNative/blob/main/Samples/SharedCoreDemo/core/cove.h) defines the ownership contract. Rust allocates and frees the snapshot. C# owns the callback token. On root disposal, unsubscribe waits for any callback to finish before C# releases its GCHandle. Already queued refreshes check that the handle is still live.
+
+## Choose an integration path
+
+For a library with a small C ABI, direct imports can keep the boundary narrow. For platform services with separate Kotlin, Swift or C++ implementations, see [plugin channels](/plugin-channels). An existing C# library can also be registered through [dependency injection](/startup-and-di).
+
+Cove has run on Windows x64 and ARM64 Android, iOS, macOS and Linux. A C++ or Go library would need its own ABI, packaging and runtime checks. The default demo uses simulated traffic, keeps history in memory and shows the latest 40 messages. See the [platform evidence](https://github.com/kantagara/DotNative/tree/main/Samples/SharedCoreDemo#platform-evidence) and [benchmark methodology](https://github.com/kantagara/DotNative/tree/main/Samples/SharedCoreDemo/benchmarks) before drawing conclusions about a production workload.

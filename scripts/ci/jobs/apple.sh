@@ -11,6 +11,13 @@ step "Swift plugin codec and native service"
 clang -c tests/native/plugins/swift-sdk-stubs.c -o "$ci_temp/plugin-stubs.o"
 swiftc -parse-as-library native/plugins/apple/PluginChannels.swift tests/native/plugins/swift-sdk-test.swift "$ci_temp/plugin-stubs.o" -o "$ci_temp/plugin-swift-test"
 "$ci_temp/plugin-swift-test"
+step "AppKit window settings and checked menu updates"
+bash tests/native/desktop-menus/run.sh
+step "AppKit filtered open and Save As"
+swiftc -parse-as-library native/plugins/apple/{PluginChannels,EventChannels,TypedChannels}.swift \
+  plugins/DotNative.FilePicker/Platform/Mac/*.swift tests/native/plugins/mac-file-picker.swift \
+  "$ci_temp/plugin-stubs.o" -o "$ci_temp/mac-file-picker"
+"$ci_temp/mac-file-picker"
 step "Swift typed contracts (SDK, golden, host calls)"
 swiftc -swift-version 5 -parse-as-library native/plugins/apple/PluginChannels.swift native/plugins/apple/EventChannels.swift native/plugins/apple/TypedChannels.swift tests/native/contracts/golden/Contracts.g.swift tests/native/contracts/swift-contract-test.swift "$ci_temp/plugin-stubs.o" -o "$ci_temp/contract-swift-test"
 "$ci_temp/contract-swift-test"

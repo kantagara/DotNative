@@ -3,6 +3,19 @@ using System.Text;
 using DotNative;
 using Microsoft.Extensions.DependencyInjection;
 
+if (args is ["--session-stress"])
+{
+    LifecycleTests.RepeatedSessions(1024);
+    Console.WriteLine("PASS 1024 sessions, zero retained sessions or hosts, empty dispatcher");
+    return;
+}
+
+if (args is ["--navigation-restart", var phase, var checkpoint])
+{
+    NavigationCompletenessTests.RestartPhase(phase, checkpoint);
+    return;
+}
+
 if (args is ["--export-font-collections", var directory])
 {
     Directory.CreateDirectory(directory);
@@ -59,12 +72,17 @@ var tests = new (string Name, Action Run)[]
     ("Reactive batching, fresh callbacks and disposal", Reactive),
     ("Keyed reorder, insertion, replacement and style reset", Reorder),
     ("Conditional subscriptions and provider integration", Dependencies),
+    (
+        "Listener ownership, retry after wrong-thread disposal and callback lifetime",
+        ListenerTests.Run
+    ),
     ("Build failure, duplicate keys and state mutation", BuildFailure),
     ("Thread affinity and development reload hook", Threading),
     ("Uncertain transport failure faults the host", TransportFailure),
     ("Random keyed edits preserve native tree invariants", RandomEdits),
     ("Composition sample builds and updates", Sample),
     ("Scoped context, themes, layout and input callbacks", ContextAndControls),
+    ("Forms validate and serialize keyboard and button submits", FormTests.Run),
     ("Mobile text input options, submit events, resets and editor replacement", TextInputTests.Run),
     ("Main startup, DI ownership, scopes and failure cleanup", StartupTests.Run),
     ("Cold and warm OS activations", ActivationTests.Run),
@@ -119,6 +137,8 @@ var tests = new (string Name, Action Run)[]
         "Wheel settling preserves subpixels and rejects rounded scroll feedback",
         WheelPickerTests.Run
     ),
+    ("Reactive desktop menus, modifiers, command routing and enabled deltas", DesktopMenuTests.Run),
+    ("Desktop context menu command routing and dismissal", DesktopContextMenuTests.Run),
     ("FilePicker cancellation races and stream ownership", FilePickerTests.Run),
     ("Application-scoped plugin runtime and stale contexts", PluginRuntimeTests.Run),
     ("Binary plugin codec, requests, errors, cancellation and bounds", PluginTests.Run),
@@ -203,6 +223,27 @@ static void ContextAndControls()
     focus.RequestFocus();
     dispatcher.Drain();
     Check(BinaryPrimitives.ReadUInt32LittleEndian(native.Nodes[field].Control.AsSpan(12)) == 1);
+    focus.RequestSelection(1, 2);
+    dispatcher.Drain();
+    void CheckSelection(float start, float marker, float end, uint revision)
+    {
+        var data = native.Nodes[field].Control.AsSpan();
+        Check(BinaryPrimitives.ReadSingleLittleEndian(data) == start);
+        Check(BinaryPrimitives.ReadSingleLittleEndian(data[4..]) == marker);
+        Check(BinaryPrimitives.ReadSingleLittleEndian(data[8..]) == end);
+        Check(BinaryPrimitives.ReadUInt32LittleEndian(data[12..]) == revision);
+        Check(BinaryPrimitives.ReadUInt32LittleEndian(data[16..]) == 1);
+    }
+    CheckSelection(1, -1, 3, 2);
+    focus.RequestCaret(0);
+    dispatcher.Drain();
+    CheckSelection(0, -1, 0, 3);
+    focus.RequestFocus();
+    dispatcher.Drain();
+    CheckSelection(0, 0, 1, 4);
+    Throws<ArgumentOutOfRangeException>(() => focus.RequestCaret(-1));
+    Throws<ArgumentOutOfRangeException>(() => focus.RequestSelection(1, -1));
+    Throws<ArgumentOutOfRangeException>(() => focus.RequestSelection(1, int.MaxValue));
     theme.Value = ThemeData.Light;
     dispatcher.Drain();
     Check(
@@ -837,7 +878,7 @@ sealed class NativeModel : ICommandTransport
                     AccessibilityFocus.Add(id);
                     break;
                 case 60:
-                    Require(length == 13 && p[4] <= 63 && p[5] is >= 1 and <= 3);
+                    Require(length == 13 && p[4] <= 127 && p[5] is >= 1 and <= 3);
                     Nodes[id].Gestures = p[4..].ToArray();
                     break;
                 case 61:

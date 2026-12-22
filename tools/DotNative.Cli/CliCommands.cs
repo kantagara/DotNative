@@ -287,7 +287,7 @@ internal static class CliCommands
             new(
                 "--registration",
                 "Namespace.AddMethod",
-                "Override the generated registration convention."
+                "Specify a custom or ambiguous service registration."
             ),
             Dotnet,
         ],
@@ -309,6 +309,17 @@ internal static class CliCommands
             ),
         ],
         ["dotnative plugin new --name Acme.Device --output ./Acme.Device"]
+    );
+
+    internal static readonly CliCommand PluginPlan = new(
+        "plugin plan",
+        "Resolve mobile permissions and native dependencies as JSON without compiling the app.",
+        [],
+        [
+            new("--project", "path", "Application directory or .csproj (required)."),
+            new("--platform", "platform", "Mobile target (required).", ["android", "ios"]),
+        ],
+        ["dotnative plugin plan --project . --platform ios"]
     );
 
     internal static readonly CliCommand PluginBuild = new(
@@ -372,6 +383,65 @@ internal static class CliCommands
         ["dotnative plugin run ios --project ./Acme.Device"]
     );
 
+    internal static readonly CliCommand CoreAdd = new(
+        "core add",
+        "Register an existing C header for automatic bindings without editing the project.",
+        [new("header", "Path to a C header.")],
+        [
+            Project,
+            new("--library", "name", "Native library (default: header stem)."),
+            new("--namespace", "name", "Managed namespace (default: project root namespace)."),
+            new("--class", "type", "Managed class (default: library in PascalCase + Native)."),
+            new("--platform", "name", "Limit generation to one platform.", CoreProject.Platforms),
+        ],
+        [
+            "dotnative core add ../core/cove.h",
+            "dotnative core add ../ffi/api.h --library chat --platform mac",
+        ]
+    );
+    internal static readonly CliCommand CoreList = new(
+        "core list",
+        "List automatically discovered and registered C headers.",
+        [],
+        [Project]
+    );
+
+    private static readonly CliOption[] CoreOptions =
+    [
+        new("--header", "path", "C header declaring the core ABI (required)."),
+        new("--library", "name", "Native library name for LibraryImport (required)."),
+        new("--namespace", "name", "C# namespace for the bindings (required)."),
+        new("--class", "name", "Name of the generated static C# class (required)."),
+    ];
+
+    private const string CoreExample =
+        "--header core/cove.h --library cove --namespace SharedCoreDemo --class CoveNative";
+
+    internal static readonly CliCommand CoreInspect = new(
+        "core inspect",
+        "Preview C# bindings for a C header on standard output.",
+        [],
+        CoreOptions,
+        ["dotnative core inspect " + CoreExample],
+        "Requires Clang. Does not write source files."
+    );
+
+    internal static readonly CliCommand CoreGenerate = new(
+        "core generate",
+        "Generate C# LibraryImport bindings from a C header using Clang.",
+        [],
+        [
+            .. CoreOptions,
+            new("--output", "path", "Destination .g.cs file (required)."),
+            new("--check", null, "Fail on missing or stale output without writing files."),
+        ],
+        [
+            "dotnative core generate " + CoreExample + " --output CoveNative.g.cs",
+            "dotnative core generate " + CoreExample + " --output CoveNative.g.cs --check",
+        ],
+        "Only files marked by this generator can be replaced. Enable unsafe code in the consuming project."
+    );
+
     internal static readonly CliCommand[] All =
     [
         Run,
@@ -382,9 +452,14 @@ internal static class CliCommands
         Publish,
         Restore,
         Crash,
+        CoreAdd,
+        CoreList,
+        CoreInspect,
+        CoreGenerate,
         PluginAdd,
         PluginNew,
         PluginBuild,
+        PluginPlan,
         PluginGenerate,
         PluginRun,
         BindingsDemo,

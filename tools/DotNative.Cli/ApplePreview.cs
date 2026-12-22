@@ -60,7 +60,8 @@ internal static partial class Preview
         string bundle,
         string archive,
         string team,
-        string? pluginObject
+        string? pluginObject,
+        NativeRequirements requirements
     )
     {
         var projectRoot = Path.Combine(output, "Native");
@@ -124,6 +125,18 @@ ENABLE_USER_SCRIPT_SANDBOXING = NO
 INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown
 OTHER_LDFLAGS = -framework UIKit -framework Foundation -framework QuartzCore -framework CoreGraphics -framework CoreText -framework WebKit -liconv
 """;
+        var overlay = Path.Combine(app, "Platform/iOS/Info.plist");
+        if (File.Exists(overlay) || requirements.PartialPlist(output) != null)
+        {
+            var plist = File.Exists(overlay)
+                ? System.Xml.Linq.XDocument.Load(overlay)
+                : System.Xml.Linq.XDocument.Load(
+                    Path.Combine(output, "DotNative.Permissions.plist")
+                );
+            requirements.MergeIos(plist.Root!.Element("dict")!);
+            plist.Save(Path.Combine(output, "PreviewInfo.plist"));
+            config += "\nINFOPLIST_FILE = $(SRCROOT)/../PreviewInfo.plist";
+        }
         WriteIfChanged(Path.Combine(projectRoot, "Runner.xcconfig"), config + "\n");
         var data = Path.Combine(output, "Xcode");
         var swiftRoot = Path.GetFullPath(

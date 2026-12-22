@@ -66,20 +66,27 @@ public abstract class ReactiveSource : IStateDependency
     {
         ArgumentNullException.ThrowIfNull(onChange);
         VerifyCanWrite();
-        ((IStateDependency)this).Subscribe(onChange);
-        return new Listener(this, onChange);
+        var listener = new Listener(this, onChange);
+        ((IStateDependency)this).Subscribe(listener.Notify);
+        return listener;
     }
 
     private sealed class Listener(ReactiveSource source, Action onChange) : IDisposable
     {
         private ReactiveSource? _source = source;
+        private Action? _callback = onChange;
+
+        // A notification snapshot can outlive a registration disposed by another listener.
+        public void Notify() => _callback?.Invoke();
 
         public void Dispose()
         {
             if (_source is not { } current)
                 return;
+            // Leave ownership intact if the UI thread check fails.
+            ((IStateDependency)current).Unsubscribe(Notify);
             _source = null;
-            ((IStateDependency)current).Unsubscribe(onChange);
+            _callback = null;
         }
     }
 }

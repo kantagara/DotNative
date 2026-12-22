@@ -7,12 +7,55 @@ namespace DotNative.Studio;
 internal sealed class SourceProject
 {
     public string Project { get; }
-    public string Root => Path.GetDirectoryName(Project)!;
+    public string Root { get; }
+
+    internal sealed record Peek(string Title, string[] Kinds, bool Motion, bool Flow);
+
+    private readonly Dictionary<string, Peek> previews = new();
+
+    internal Peek Preview(string name) => previews[name];
+
+    internal void Index(string name, SourceDesign design)
+    {
+        var title = design
+            .Layers.FirstOrDefault(l => l.Fields.Any(f => f.IsText))
+            ?.Fields.First(f => f.IsText);
+        var label =
+            title != null
+                ? design.Value(title)
+                : design.Motions.FirstOrDefault(m => !m.Style)?.Name
+                    ?? design.Links.FirstOrDefault()?.From
+                    ?? design.Layers.FirstOrDefault()?.Kind
+                    ?? "";
+        label = label.ReplaceLineEndings(" ");
+        previews[name] = new(
+            label.Length > 38 ? label[..38] + "…" : label,
+            design
+                .Layers.Where(l => l.Kind is not ("VStack" or "HStack" or "ScrollView"))
+                .Take(4)
+                .Select(l => l.Kind)
+                .ToArray(),
+            design.Motions.Any(m => !m.Style || design.Value(m.Curve) != "None"),
+            design.Links.Count > 0
+        );
+    }
+
     public string[] Files { get; }
 
     public SourceProject(string path)
     {
-        Project = ProjectDiscovery.Resolve(path.Trim());
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim()));
+        if (Directory.Exists(full))
+        {
+            Root = full;
+            var projects = Directory.EnumerateFiles(full, "*.csproj").Take(2).ToArray();
+            Project = projects.Length == 1 ? projects[0] : full;
+        }
+        else
+        {
+            Project = ProjectDiscovery.Resolve(full);
+            Root = Path.GetDirectoryName(Project)!;
+        }
         CheckPath(Project);
         var files = new List<string>();
         var folders = new Stack<string>();
@@ -46,9 +89,41 @@ internal sealed class SourceProject
                     files.Add(Path.GetRelativePath(Root, entry));
             }
         }
-        Files = files.OrderBy(f => f != "App.cs").ThenBy(f => f, StringComparer.Ordinal).ToArray();
+        long total = 0;
+        foreach (var relative in files)
+        {
+            try
+            {
+                var size = new FileInfo(Path.Combine(Root, relative)).Length;
+                if (size > 1024 * 1024)
+                    continue;
+                total += size;
+                if (total <= 32 * 1024 * 1024)
+                    Index(relative, new SourceFile(this, relative).Design);
+            }
+            catch (Exception ex)
+                when (ex
+                        is IOException
+                            or InvalidDataException
+                            or UnauthorizedAccessException
+                            or ArgumentException
+                            or InvalidOperationException
+                            or OverflowException
+                )
+            {
+                continue;
+            }
+            if (total > 32 * 1024 * 1024)
+                throw new InvalidDataException("Choose a smaller folder (32 MiB source limit).");
+        }
+        Files = previews
+            .Keys.OrderBy(f => f != "App.cs")
+            .ThenBy(f => f, StringComparer.Ordinal)
+            .ToArray();
         if (Files.Length == 0)
-            throw new InvalidDataException("No C# source files found.");
+            throw new InvalidDataException(
+                "No supported components, animations or routes in this folder."
+            );
     }
 
     internal void CheckPath(string file)
@@ -63,44 +138,8 @@ internal sealed class SourceProject
         throw new InvalidDataException("Source outside project.");
     }
 
-    public string[] AnimationFiles(bool flow = false)
-    {
-        var result = new List<string>();
-        long bytes = 0;
-        foreach (var relative in Files)
-        {
-            var path = Path.Combine(Root, relative);
-            CheckPath(path);
-            var length = new FileInfo(path).Length;
-            if (length > 1024 * 1024)
-                continue;
-            bytes += length;
-            if (bytes > 32 * 1024 * 1024)
-                throw new InvalidDataException("Source search is limited to 32 MiB of source.");
-            var source = File.ReadAllText(path);
-            if (flow)
-            {
-                if (
-                    !source.Contains("NavigateAuth(")
-                    && !source.Contains("OpenLogin")
-                    && !source.Contains("OpenRegistration")
-                    && !source.Contains("GameEditorScreen")
-                    && !source.Contains(".PushAsync<")
-                    && !source.Contains(".PresentAsync<")
-                )
-                    continue;
-                try
-                {
-                    if (Open(relative).Design.Links.Count > 0)
-                        result.Add(relative);
-                }
-                catch (InvalidDataException) { }
-            }
-            else if (source.Contains("AnimateToAsync") || source.Contains(".Transition("))
-                result.Add(relative);
-        }
-        return result.ToArray();
-    }
+    public string[] AnimationFiles(bool flow = false) =>
+        Files.Where(f => flow ? previews[f].Flow : previews[f].Motion).ToArray();
 
     public SourceFile Open(string relative)
     {
@@ -117,7 +156,117 @@ internal sealed class SourceFile
     private readonly UTF8Encoding encoding;
     private byte[] baseline;
     public string Name { get; }
-    public SourceDesign Design { get; }
+    public SourceDesign Design { get; private set; }
+    internal string Baseline => encoding.GetString(baseline.AsSpan(encoding.Preamble.Length));
+
+    internal static SourceDesign Parse(string source)
+    {
+        if (
+            source.Contains('\0')
+            || source.Contains("<auto-generated", StringComparison.OrdinalIgnoreCase)
+        )
+            throw new InvalidDataException("Select a handwritten UTF-8 source file.");
+        var design = new SourceDesign(source);
+        if (design.Layers.Count == 0 && design.Motions.Count == 0 && design.Links.Count == 0)
+            throw new InvalidDataException("No supported UI, animations or navigation.");
+        return design;
+    }
+
+    private readonly Stack<SourceDesign> older = new(),
+        newer = new();
+    public bool CanUndo => Design.CanUndo || older.Count > 0;
+    public bool CanRedo => Design.CanRedo || newer.Count > 0;
+
+    private SourceRecovery? recovery;
+    internal string RecoveryMessage { get; private set; } = "";
+    internal bool Recovered { get; private set; }
+
+    internal void EnableRecovery(string directory, bool restore)
+    {
+        recovery = new(directory, path);
+        if (!restore)
+            return;
+        try
+        {
+            var draft = recovery.Restore(baseline, Baseline, out var message);
+            RecoveryMessage = message;
+            if (draft != null)
+            {
+                older.Push(Design);
+                Design = draft;
+                Design.CodeBaseline = Baseline;
+                Design.OnEdit = Edited;
+                Recovered = true;
+            }
+        }
+        catch (Exception e)
+            when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            RecoveryMessage = $"Recovery unavailable: {e.Message}";
+        }
+    }
+
+    private void Edited()
+    {
+        newer.Clear();
+        Checkpoint();
+    }
+
+    private void Checkpoint()
+    {
+        if (recovery == null)
+            return;
+        try
+        {
+            recovery.Update(baseline, Design.Dirty ? Design.Render() : null);
+            RecoveryMessage = "";
+        }
+        catch (Exception e)
+            when (e
+                    is IOException
+                        or UnauthorizedAccessException
+                        or InvalidDataException
+                        or ArgumentException
+            )
+        {
+            RecoveryMessage = $"Recovery unavailable: {e.Message}";
+        }
+    }
+
+    internal void DiscardRecovery() => recovery?.Update(baseline, null);
+
+    public void ReplaceDesign(SourceDesign next)
+    {
+        if (next.Render() == Design.Render())
+            return;
+        Design.Branch();
+        older.Push(Design);
+        newer.Clear();
+        Design = next;
+        Design.CodeBaseline = Baseline;
+        Design.OnEdit = Edited;
+        Checkpoint();
+    }
+
+    public void History(bool redo)
+    {
+        var from = redo ? newer : older;
+        if (redo ? Design.CanRedo : Design.CanUndo)
+        {
+            if (redo)
+                Design.Redo();
+            else
+                Design.Undo();
+        }
+        else if (from.TryPop(out var other))
+        {
+            (redo ? older : newer).Push(Design);
+            Design = other;
+            Design.CodeBaseline = Baseline;
+            Design.OnEdit = Edited;
+        }
+        Checkpoint();
+    }
 
     internal SourceFile(SourceProject project, string name)
     {
@@ -132,7 +281,8 @@ internal sealed class SourceFile
             || source.Contains("<auto-generated", StringComparison.OrdinalIgnoreCase)
         )
             throw new InvalidDataException("Select a handwritten UTF-8 source file.");
-        Design = new(source);
+        Design = Parse(source);
+        Design.OnEdit = Edited;
     }
 
     private byte[] Read()
@@ -184,6 +334,8 @@ internal sealed class SourceFile
                 throw new IOException($"Conflicting version preserved in {backup}");
             baseline = bytes;
             Design.MarkSaved();
+            Checkpoint();
+            project.Index(Name, Design);
             File.Delete(backup);
         }
         finally

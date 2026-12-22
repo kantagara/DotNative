@@ -120,7 +120,14 @@ pub fn run_preview(smoke: bool) {
     window.add_controller(keys);
     let main_loop = glib::MainLoop::new(None, false);
     let closing = main_loop.clone();
+    let stopping = std::rc::Rc::new(Cell::new(false));
+    let closing_flag = stopping.clone();
     window.connect_close_request(move |_| {
+        // Async stop iterates GLib. Ignore nested close requests and leave
+        // dispatcher pumping to stop_application until cleanup finishes.
+        if closing_flag.replace(true) {
+            return glib::Propagation::Stop;
+        }
         if !smoke {
             stop_application();
         }
@@ -133,7 +140,7 @@ pub fn run_preview(smoke: bool) {
         run_smoke(&host, &viewport, &window, &main_loop);
         return;
     }
-    let stop_frames = live_frames(&host, &viewport);
+    let stop_frames = live_frames(&host, &viewport, &window, stopping);
     main_loop.run();
     stop_frames();
     window.destroy();
@@ -185,7 +192,14 @@ fn run_smoke(
 
 /// Frame pump of the live preview: forwards theme, accessibility and size changes
 /// to the managed app and ticks it once per frame.
-fn live_frames(host: &gtk::Fixed, viewport: &gtk::Overlay) -> Box<dyn FnOnce()> {
+fn live_frames(
+    host: &gtk::Fixed,
+    viewport: &gtk::Overlay,
+    window: &gtk::Window,
+    stopping: std::rc::Rc<Cell<bool>>,
+) -> Box<dyn FnOnce()> {
+    let window = window.clone();
+    let mut activity = crate::platform::window_activity::WindowActivity::default();
     // Keep the OS preference independent of the per-app GTK dark override.
     let system_theme = super::theme::SystemTheme::new();
     let mut previous_theme = 0;
@@ -194,6 +208,9 @@ fn live_frames(host: &gtk::Fixed, viewport: &gtk::Overlay) -> Box<dyn FnOnce()> 
     // The overlay receives the actual allocation from the compositor.
     let viewport = viewport.clone();
     Box::new(schedule_frames(host, move |_| {
+        if stopping.get() {
+            return;
+        }
         let theme = system_theme.current();
         if theme != previous_theme {
             crate::platform::desktop::require(app::system_theme(theme));
@@ -225,6 +242,14 @@ fn live_frames(host: &gtk::Fixed, viewport: &gtk::Overlay) -> Box<dyn FnOnce()> 
             previous = size;
         }
         if previous != (0, 0) {
+            let minimized = window
+                .surface()
+                .and_then(|surface| surface.downcast::<gtk::gdk::Toplevel>().ok())
+                .is_some_and(|top| top.state().contains(gtk::gdk::ToplevelState::MINIMIZED));
+            if let Some(next) = activity.changed(window.is_mapped(), minimized, window.is_active())
+            {
+                crate::platform::desktop::require(app::activity(next));
+            }
             // Hidden windows are pumped by the 100 ms timer; they still advance
             // animations so transitions complete while the window is unmapped.
             crate::platform::desktop::require(app::tick(true));
