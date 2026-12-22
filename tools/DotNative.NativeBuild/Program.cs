@@ -126,6 +126,8 @@ foreach (var source in sources)
     await Run("xcrun", command.ToArray());
     link.Add(Quote(obj));
 }
+if (sdk == "macosx")
+    swift.Add(Path.Combine(sdkSources, "desktop", "DesktopMenu.swift"));
 if (swift.Count > 0)
 {
     swift.AddRange(Directory.GetFiles(Path.Combine(sdkSources, "apple"), "*.swift"));
@@ -133,6 +135,7 @@ if (swift.Count > 0)
     File.WriteAllText(
         registration,
         "@_cdecl(\"dotnative_register_plugins\")\n@MainActor public func registerPlugins() {\n"
+            + (sdk == "macosx" ? "DesktopMenuHost.register()\n" : "")
             + string.Join("\n", entries.Select(e => $"{e}.register()"))
             + "\n}\n"
     );

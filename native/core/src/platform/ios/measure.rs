@@ -30,6 +30,11 @@ impl NativeMeasurer {
     }
 }
 impl Measure for NativeMeasurer {
+    fn adaptive_measure_cache(&self) -> bool {
+        // Every cached content pins a whole Node. Keep the working set of the
+        // current tree, not thousands of departed feed rows.
+        true
+    }
     fn bottom_safe_area(&self) -> f32 {
         self.host.safeAreaInsets().bottom as f32
     }

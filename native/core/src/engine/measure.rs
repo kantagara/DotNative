@@ -6,6 +6,17 @@ use taffy::prelude::{AvailableSpace, Size};
 /// padding (Taffy adds that exactly once). Respect known dimensions and available
 /// content width when measuring multiline text. No video/pixel buffers enter here.
 pub trait Measure {
+    /// Opt into a smaller measurement history for small live trees.
+    /// This affects retention only. A miss still measures native content.
+    fn adaptive_measure_cache(&self) -> bool {
+        false
+    }
+    /// Opt in only when Text and Button cells measure intrinsic size at the
+    /// effective width, independently of height. The engine applies known
+    /// dimensions after retrieving the intrinsic size.
+    fn width_only_text_measurement(&self) -> bool {
+        false
+    }
     /// Validate platform-specific style support before committing any state.
     fn validate_style(&self, _node: &Node) -> Result<()> {
         Ok(())

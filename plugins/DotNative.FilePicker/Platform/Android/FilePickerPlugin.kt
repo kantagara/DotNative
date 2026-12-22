@@ -19,7 +19,7 @@ class FilePickerPlugin(private val activity: Activity) : FilePickerApi {
     private var next = 0L
     private var picking = false
     private var operation: Long? = null
-    private var pending: NativeResult<FilePickerSelection?>? = null
+    private var pending: (() -> Unit)? = null
     private var pickerCode: Int? = null
 
     init {
@@ -36,7 +36,18 @@ class FilePickerPlugin(private val activity: Activity) : FilePickerApi {
         }
     }
 
-    override fun pick(operation: Long, result: NativeResult<FilePickerSelection?>) {
+    override fun pick(operation: Long, result: NativeResult<FilePickerSelection?>) =
+        choose(operation, result, false) { it.firstOrNull() }
+
+    override fun pickMany(operation: Long, result: NativeResult<List<FilePickerSelection>>) =
+        choose(operation, result, true) { it }
+
+    private fun <T> choose(
+        operation: Long,
+        result: NativeResult<T>,
+        many: Boolean,
+        convert: (List<FilePickerSelection>) -> T,
+    ) {
         if (picking) {
             result.failure(NativeChannelException("busy", "A picker is already open"))
             return
@@ -47,50 +58,60 @@ class FilePickerPlugin(private val activity: Activity) : FilePickerApi {
         }
         picking = true
         this.operation = operation
-        pending = result
+        pending = { result.success(convert(emptyList())) }
         try {
             val intent =
                 Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*")
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many)
             val code =
                 NativeChannels.launch(activity, intent) { status, data ->
                     picking = false
                     pending = null
                     pickerCode = null
-                    val uri = data?.data
-                    if (status != Activity.RESULT_OK || uri == null) {
-                        result.success(null)
+                    val clip = data?.clipData
+                    val uris =
+                        if (many && clip != null) {
+                            (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }.distinct()
+                        } else {
+                            listOfNotNull(data?.data)
+                        }
+                    if (status != Activity.RESULT_OK || uris.isEmpty()) {
+                        result.success(convert(emptyList()))
                         return@launch
                     }
                     io.execute {
+                        val selected = mutableListOf<FilePickerSelection>()
                         try {
-                            var name = "Selected file"
-                            var size: Long? = null
-                            activity.contentResolver
-                                .query(
-                                    uri,
-                                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                                    null,
-                                    null,
-                                    null,
-                                )
-                                ?.use { cursor ->
-                                    if (cursor.moveToFirst()) {
-                                        if (!cursor.isNull(0)) name = cursor.getString(0)
-                                        if (!cursor.isNull(1)) size = cursor.getLong(1)
+                            for (uri in uris) {
+                                var name = "Selected file"
+                                var size: Long? = null
+                                activity.contentResolver
+                                    .query(
+                                        uri,
+                                        arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                                        null,
+                                        null,
+                                        null,
+                                    )
+                                    ?.use { cursor ->
+                                        if (cursor.moveToFirst()) {
+                                            if (!cursor.isNull(0)) name = cursor.getString(0)
+                                            if (!cursor.isNull(1)) size = cursor.getLong(1)
+                                        }
                                     }
-                                }
-                            val handle = id()
-                            files[handle] = uri
-                            val selection = FilePickerSelection(handle, name, size)
+                                val handle = id()
+                                files[handle] = uri
+                                selected.add(FilePickerSelection(handle, name, size))
+                            }
                             NativeChannels.main.post {
-                                result.success(selection)
-                                // Nobody receives the file (session reset): release it.
+                                result.success(convert(selected))
                                 if (result.isCancelled && !io.isShutdown)
-                                    io.execute { files.remove(handle) }
+                                    io.execute { selected.forEach { files.remove(it.handle) } }
                             }
                         } catch (error: Exception) {
+                            selected.forEach { files.remove(it.handle) }
                             result.failure(accessFailed(error))
                         }
                     }
@@ -111,7 +132,7 @@ class FilePickerPlugin(private val activity: Activity) : FilePickerApi {
 
     override fun cancelPick(operation: Long, result: NativeResult<Unit>) {
         if (operation == this.operation) {
-            pending?.success(null)
+            pending?.invoke()
             pending = null
             this.operation = null
             picking = false

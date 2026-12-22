@@ -63,11 +63,13 @@ internal static partial class Preview
     /// configuration; both are conditioned on the application project, so
     /// referenced libraries build unchanged.
     /// </summary>
-    private static (string Project, string[] Arguments) WriteBindingsProject(
+    private static async Task<(string Project, string[] Arguments)> WriteBindingsProject(
         BindingsProject app,
         string platform,
         string tfm,
-        string? applePlugin
+        string? applePlugin,
+        NativeRequirements requirements,
+        string target
     )
     {
         var output = Path.Combine(
@@ -83,6 +85,13 @@ internal static partial class Preview
         // output redirection for every project, defaults for the application.
         var props = new XElement(
             "Project",
+            new XElement(
+                "PropertyGroup",
+                new XElement(
+                    "DotNativeBindingsBuildDirectory",
+                    BindingsBuildDirectory.Resolve(Root, app.Directory, platform, app.Name)
+                )
+            ),
             new XElement(
                 "Import",
                 new XAttribute("Project", Path.Combine(Root, "eng/DotNative.Bindings.props"))
@@ -101,6 +110,7 @@ internal static partial class Preview
                 ),
                 new XElement("DotNativeAppDirectory", app.Directory),
                 new XElement("DotNativeStartupType", app.Startup),
+                new XElement("DotNativeCoreCli", typeof(Preview).Assembly.Location),
                 new XElement("ApplicationId", app.ApplicationId),
                 new XElement(
                     "ApplicationTitle",
@@ -127,6 +137,7 @@ internal static partial class Preview
             new XElement(
                 "ItemGroup",
                 new XAttribute("Condition", isApp),
+                await BuildApplicationCores(app.Project, platform, output, target, managed: false),
                 // The DotNative.App package is the non-bindings host; bindings
                 // builds link the repository runtime directly.
                 new XElement("PackageReference", new XAttribute("Remove", "DotNative.App")),
@@ -150,6 +161,14 @@ internal static partial class Preview
                 )
             )
         );
+        if (platform == "ios" && requirements.PartialPlist(output) is { } usage)
+            targets.Add(
+                new XElement(
+                    "ItemGroup",
+                    new XAttribute("Condition", isApp),
+                    new XElement("PartialAppManifest", new XAttribute("Include", usage))
+                )
+            );
         if (applePlugin is not null)
             targets.Add(
                 new XElement(

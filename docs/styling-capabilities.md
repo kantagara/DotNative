@@ -69,6 +69,9 @@ new Container(
     .ClipToBounds(false);
 ```
 
+Text inside a container with `MaxWidth` wraps at that width and the container grows to fit every line. A shorter text
+keeps its own width.
+
 Percent dimensions use 100 for the parent's full size. Fixed Width/Height clear
 corresponding percentages. AutoWidth/AutoHeight clear both. Null removes a
 min/max dimension, aspect ratio, flex basis or position edge. Min must not exceed
@@ -172,6 +175,12 @@ in clockwise order. `BorderLeft`, `BorderTop`, `BorderRight`, and `BorderBottom`
 accept a `BorderSide(width, color, BorderLineStyle)`; Solid, Dashed and Dotted are
 implemented in UIKit, AppKit, Android, GTK and Win32. The three-argument `Border`
 overload sets all four sides. Colors include alpha.
+
+On Android, the renderer reuses one set of paths per view for backgrounds,
+clipping, outlines and borders. It replaces the paths when the bounds or
+decoration change. A view without a visible border skips the inner ring and
+side paths. Transparent backgrounds without shadows, images, gradients or
+color filters skip the fill pass. Existing C# styling calls need no changes.
 
 Borders paint inside the box without changing layout. Oversized corner radii
 shrink proportionally to fit the box; opposing border widths similarly shrink
@@ -451,6 +460,15 @@ startup, plugin replies and shutdown can progress when display callbacks pause.
 Callbacks and timers are removed at shutdown. These paths have runtime checks for
 visible frames, hidden-window progress and cleanup.
 
+When other windows fully cover a macOS window, the system can apply
+[App Nap](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/AppNap.html)
+to the process. The app keeps running and rendering, at low priority on the
+efficiency cores. An app that updates continuously then uses more CPU time for
+the same work, and a busy Mac can delay a single update by seconds. Normal
+scheduling returns when the window comes forward. DotNative leaves this policy to
+the system. Do not depend on frame timing or short timeouts on the UI thread while
+the window is covered.
+
 Windows 11 dynamically resolves
 [`DCompositionWaitForCompositorClock`](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-dcompositionwaitforcompositorclock)
 and waits off the UI thread with a 100 ms timeout. Notifications are coalesced
@@ -461,7 +479,7 @@ UI timer. IPC wakeups never generate extra animation frames. The worker's queue,
 shutdown and backoff are unit tested; frame delivery and callback cleanup also pass in a Windows 11 ARM64 VM running
 the x64 renderer under emulation. Physical Windows hardware remains untested.
 
-Run the AppKit runner smoke in a logged-in macOS session (it briefly opens a window):
+Run the AppKit runner smoke in an unlocked macOS session. It opens a window, checks display callbacks, hides the app, verifies background progress, restores activation and checks for callbacks after shutdown.
 
 ```sh
 xcrun clang -fobjc-arc -framework AppKit -framework QuartzCore tests/native/macos-runner-smoke.m -o /tmp/dotnative-runner-smoke

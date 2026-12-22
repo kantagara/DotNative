@@ -4,11 +4,13 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <ApplicationIcon
+      Condition="'$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64'"
+      >Platform/Windows/AppIcon.ico</ApplicationIcon>
     <ApplicationId>dev.dotnative.studio</ApplicationId>
     <DotNativeStartupType>DotNative.Studio.Program</DotNativeStartupType>
   </PropertyGroup>
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'osx-arm64' and '$(DotNativeBindingsPlatform)' == ''">
-    <DefineConstants>$(DefineConstants);STUDIO_APPKIT</DefineConstants>
     <StudioMacBundle>true</StudioMacBundle>
     <PublishAot>true</PublishAot>
     <DotNativeDevelopment>true</DotNativeDevelopment>
@@ -28,10 +30,170 @@
       Include="../../src/DotNative/DotNative.csproj"
     />
     <ProjectReference Include="../DotNative.Tooling/DotNative.Tooling.csproj" />
+    <ProjectReference Include="../../plugins/DotNative.FilePicker/DotNative.FilePicker.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
     <Compile Include="../../Samples/Tempo/App.cs" Link="Tempo.cs" />
+    <Content
+      Include="Platform/Mac/AppIcon.png"
+      Link="dev.dotnative.studio.png"
+      CopyToPublishDirectory="PreserveNewest"
+      Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-'))"
+    />
     <EmbeddedResource Include="Assets/*.png" LogicalName="Studio.%(Filename).png" />
     <EmbeddedResource Include="../../Samples/Tempo/App.cs" LogicalName="Tempo.cs" />
     <InternalsVisibleTo Include="DotNative.Studio.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/.gitignore"
+      LogicalName="Starter/.gitignore"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/App.cs"
+      LogicalName="Starter/App.cs"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/AppName.csproj"
+      LogicalName="Starter/AppName.csproj"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/README.md"
+      LogicalName="Starter/Platform/Android/README.md"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/app/build.gradle"
+      LogicalName="Starter/Platform/Android/app/build.gradle"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/app/src/main/AndroidManifest.xml"
+      LogicalName="Starter/Platform/Android/app/src/main/AndroidManifest.xml"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/app/src/main/java/com/dotnative/runtime/NativeHost.java"
+      LogicalName="Starter/Platform/Android/app/src/main/java/com/dotnative/runtime/NativeHost.java"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/build.gradle"
+      LogicalName="Starter/Platform/Android/build.gradle"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/gradle.properties"
+      LogicalName="Starter/Platform/Android/gradle.properties"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/gradle/wrapper/gradle-wrapper.jar"
+      LogicalName="Starter/Platform/Android/gradle/wrapper/gradle-wrapper.jar"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/gradle/wrapper/gradle-wrapper.properties"
+      LogicalName="Starter/Platform/Android/gradle/wrapper/gradle-wrapper.properties"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/gradlew"
+      LogicalName="Starter/Platform/Android/gradlew"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/gradlew.bat"
+      LogicalName="Starter/Platform/Android/gradlew.bat"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/run.sh"
+      LogicalName="Starter/Platform/Android/run.sh"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Android/settings.gradle"
+      LogicalName="Starter/Platform/Android/settings.gradle"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Linux/README.md"
+      LogicalName="Starter/Platform/Linux/README.md"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Mac/README.md"
+      LogicalName="Starter/Platform/Mac/README.md"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Mac/Runner/main.m"
+      LogicalName="Starter/Platform/Mac/Runner/main.m"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Mac/run.sh"
+      LogicalName="Starter/Platform/Mac/run.sh"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/README.md"
+      LogicalName="Starter/Platform/README.md"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Windows/README.md"
+      LogicalName="Starter/Platform/Windows/README.md"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/Windows/run.cmd"
+      LogicalName="Starter/Platform/Windows/run.cmd"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/iOS/README.md"
+      LogicalName="Starter/Platform/iOS/README.md"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/iOS/Runner.xcconfig"
+      LogicalName="Starter/Platform/iOS/Runner.xcconfig"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/iOS/Runner.xcodeproj/project.pbxproj"
+      LogicalName="Starter/Platform/iOS/Runner.xcodeproj/project.pbxproj"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/iOS/Runner/SceneLifecycle.h"
+      LogicalName="Starter/Platform/iOS/Runner/SceneLifecycle.h"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/iOS/Runner/main.m"
+      LogicalName="Starter/Platform/iOS/Runner/main.m"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/iOS/build-managed.sh"
+      LogicalName="Starter/Platform/iOS/build-managed.sh"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/Platform/iOS/run.sh"
+      LogicalName="Starter/Platform/iOS/run.sh"
+      WithCulture="false"
+    />
+    <EmbeddedResource
+      Include="../../templates/DotNative.App/README.md"
+      LogicalName="Starter/README.md"
+      WithCulture="false"
+    />
+  </ItemGroup>
+  <Import Project="../../plugins/DotNative.FilePicker/buildTransitive/DotNative.FilePicker.targets" />
 </Project>

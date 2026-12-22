@@ -8,7 +8,7 @@ namespace DotNative.Plugins;
 // packet: [call id u64][channel u32][4][status u32][value].
 public sealed partial class PlatformChannels
 {
-    private readonly ConcurrentDictionary<uint, NativeCallbackHandler> _hostHandlers = new();
+    private readonly ConcurrentDictionary<uint, HostRegistration> _hostHandlers = new();
     private readonly ConcurrentDictionary<long, CancellationTokenSource> _hostCalls = new();
     private readonly ConcurrentQueue<(byte[] Request, Action<byte[]> Reply)> _syncHostCalls = new();
 
@@ -16,11 +16,17 @@ public sealed partial class PlatformChannels
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         var channel = handler.Contract.Id.Value;
-        if (!_hostHandlers.TryAdd(channel, handler))
+        var registration = new HostRegistration(this, channel, handler);
+        if (!_hostHandlers.TryAdd(channel, registration))
             throw new InvalidOperationException(
                 $"A native callback handler for '{handler.Contract.Name}' v{handler.Contract.Version} is already registered."
             );
-        return new HostRegistration(this, channel, handler);
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            registration.Dispose();
+            throw new ObjectDisposedException(nameof(PlatformChannels));
+        }
+        return registration;
     }
 
     private sealed class HostRegistration(
@@ -29,15 +35,24 @@ public sealed partial class PlatformChannels
         NativeCallbackHandler handler
     ) : IDisposable
     {
-        public void Dispose() =>
-            owner._hostHandlers.TryRemove(
-                new KeyValuePair<uint, NativeCallbackHandler>(channel, handler)
-            );
+        private PlatformChannels? _owner = owner;
+        private NativeCallbackHandler? _handler = handler;
+        public NativeCallbackHandler? Handler => Volatile.Read(ref _handler);
+
+        public void Dispose()
+        {
+            Volatile.Write(ref _handler, null);
+            Interlocked
+                .Exchange(ref _owner, null)
+                ?._hostHandlers.TryRemove(new KeyValuePair<uint, HostRegistration>(channel, this));
+        }
     }
 
-    private void DisposeHost()
+    private void DisposeHost(List<Exception> errors)
     {
-        _hostHandlers.Clear();
+        foreach (var registration in _hostHandlers.Values)
+            registration.Dispose();
+        DrainSyncHostCalls();
         foreach (var call in _hostCalls.Values)
         {
             try
@@ -45,8 +60,12 @@ public sealed partial class PlatformChannels
                 call.Cancel();
             }
             catch (ObjectDisposedException) { }
+            catch (Exception error)
+            {
+                errors.Add(error);
+            }
         }
-        _uiWaiter?.Set();
+        SignalUiWaiter();
     }
 
     private readonly struct HostRequest(long id, uint channel, uint kind, byte[] payload)
@@ -89,7 +108,10 @@ public sealed partial class PlatformChannels
 
     private HostCall Prepare(HostRequest request)
     {
-        if (!_hostHandlers.TryGetValue(request.Channel, out var handler))
+        if (
+            !_hostHandlers.TryGetValue(request.Channel, out var registration)
+            || registration.Handler is not { } handler
+        )
             throw new NativeChannelException(
                 "missing_callback",
                 $"No native callback handler is registered for channel {request.Channel}."
@@ -234,6 +256,8 @@ public sealed partial class PlatformChannels
         long id = request.Length >= 8 ? BinaryPrimitives.ReadInt64LittleEndian(request) : 0;
         try
         {
+            if (Volatile.Read(ref _disposed) != 0)
+                return HostErrorReply(id, "disposed", "The host session has stopped.");
             var parsed = ParseHostRequest(request);
             if (parsed.Kind != 1)
                 throw new NativeChannelException(
@@ -274,7 +298,8 @@ public sealed partial class PlatformChannels
             var parsed = ParseHostRequest(request);
             background =
                 parsed.Kind == 1
-                && _hostHandlers.TryGetValue(parsed.Channel, out var handler)
+                && _hostHandlers.TryGetValue(parsed.Channel, out var registration)
+                && registration.Handler is { } handler
                 && PeekKind(handler, parsed.Payload) == NativeCallbackKind.SyncBackground;
         }
         catch (Exception error) when (error is not OutOfMemoryException) { }
@@ -284,11 +309,14 @@ public sealed partial class PlatformChannels
             return;
         }
         _syncHostCalls.Enqueue((request, reply));
-        try
+        // Publish first so either this reader or Dispose drains the call, even
+        // when the UI pump has already stopped. Deliver rejects retired sessions.
+        if (Volatile.Read(ref _disposed) != 0)
         {
-            _uiWaiter?.Set();
+            DrainSyncHostCalls();
+            return;
         }
-        catch (ObjectDisposedException) { }
+        SignalUiWaiter();
         try
         {
             dispatcher.Post(DrainSyncHostCalls);
@@ -297,6 +325,15 @@ public sealed partial class PlatformChannels
         {
             // A stopped dispatcher: a waiting UI thread (or Dispose) still drains the queue.
         }
+    }
+
+    private void SignalUiWaiter()
+    {
+        try
+        {
+            Volatile.Read(ref _uiWaiter)?.Set();
+        }
+        catch (ObjectDisposedException) { } // The UI thread already left its wait.
     }
 
     private static NativeCallbackKind PeekKind(NativeCallbackHandler handler, byte[] payload) =>
@@ -334,6 +371,8 @@ public sealed partial class PlatformChannels
     /// <summary>Async host request from native (UI thread): kind 1 invokes, kind 2 cancels.</summary>
     public void AcceptHostCall(ReadOnlySpan<byte> message)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+            return;
         var request = ParseHostRequest(message);
         if (request.Kind == 2)
         {

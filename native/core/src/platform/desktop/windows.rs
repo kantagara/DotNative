@@ -134,9 +134,45 @@ unsafe extern "system" fn host_proc(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
                 )
                 .is_some()) as LRESULT
         },
+        // SAFETY: Windows supplies a writable MINMAXINFO for the duration of
+        // WM_GETMINMAXINFO. Preserve the default frame limits before applying
+        // the primary window's logical content minimum at its current DPI.
+        WM_GETMINMAXINFO => unsafe {
+            extern "C" {
+                fn dotnative_window_minimum(host: HWND, bounds: *mut MINMAXINFO);
+            }
+            let result = DefWindowProcW(hwnd, message, w, l);
+            dotnative_window_minimum(hwnd, l as *mut MINMAXINFO);
+            result
+        },
+        // SAFETY: this is the live host HWND on its UI thread. Refresh before
+        // a menu is shown or TranslateAccelerator checks a command's state.
+        WM_INITMENU => unsafe {
+            extern "C" {
+                fn dotnative_menu_refresh_history(host: HWND);
+            }
+            dotnative_menu_refresh_history(hwnd);
+            DefWindowProcW(hwnd, message, w, l)
+        },
+        // SAFETY: only menu and accelerator commands have a null control handle.
+        WM_COMMAND if l == 0 => unsafe {
+            extern "C" {
+                fn dotnative_menu_command(tag: usize) -> i32;
+            }
+            if dotnative_menu_command(w & 0xffff) != 0 {
+                return 0;
+            }
+            DefWindowProcW(hwnd, message, w, l)
+        },
         // SAFETY: `PostQuitMessage` takes no pointers and runs on the UI thread that owns the
         //         message loop.
         WM_CLOSE => unsafe {
+            extern "C" {
+                fn dotnative_window_intercept_close(host: HWND) -> i32;
+            }
+            if dotnative_window_intercept_close(hwnd) != 0 {
+                return 0;
+            }
             // Let the runner dispose the registry before destroying its parent.
             PostQuitMessage(0);
             0
@@ -271,9 +307,12 @@ pub fn run_preview(smoke: bool) {
         #[cfg(feature = "dev-host")]
         if smoke {
             flush(&super::smoke_commands()).expect("WinUI create/layout");
-            REGISTRY.with(|slot| slot.borrow().as_ref().unwrap().renderer.smoke(3));
+            REGISTRY.with(|slot| slot.borrow().as_ref().unwrap().renderer.smoke(0));
             let mut msg = MSG::default();
-            for _ in 0..30 {
+            for tick in 0..60 {
+                if tick == 30 {
+                    REGISTRY.with(|slot| slot.borrow().as_ref().unwrap().renderer.smoke(3));
+                }
                 while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
@@ -299,6 +338,7 @@ pub fn run_preview(smoke: bool) {
         let mut last_frame = std::time::Instant::now();
         let mut message: MSG = std::mem::zeroed();
         let mut previous = (0, 0, 0u32);
+        let mut activity = crate::platform::window_activity::WindowActivity::default();
         let mut text_scale = system_text_scale();
         let mut theme = system_theme();
         super::require(app::system_theme(theme));
@@ -381,12 +421,25 @@ pub fn run_preview(smoke: bool) {
                     previous = size;
                 }
                 if previous != (0, 0, 0) {
+                    if let Some(next) = activity.changed(
+                        IsWindowVisible(host) != 0,
+                        IsIconic(host) != 0,
+                        windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow() == host,
+                    ) {
+                        super::require(app::activity(next));
+                    }
                     super::require(app::tick(emit_frame));
                 }
             }
             // XAML owns keyboard navigation and text entry inside its island; the dialog
             // manager would consume WM_CHAR/WM_KEYDOWN before the island's HWND sees them.
             let keyboard = (WM_KEYFIRST..=WM_KEYLAST).contains(&message.message);
+            extern "C" {
+                fn dotnative_menu_key(message: *mut MSG) -> i32;
+            }
+            if keyboard && dotnative_menu_key(&mut message) != 0 {
+                continue;
+            }
             if keyboard || IsDialogMessageW(host, &message) == 0 {
                 TranslateMessage(&message);
                 DispatchMessageW(&message);

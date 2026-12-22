@@ -8,7 +8,40 @@ internal static class LocalizationTests
         Plurals();
         Catalogs();
         Rendering();
+        SharedServiceReleasesDisposedHosts();
         Wire();
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(
+        System.Runtime.CompilerServices.MethodImplOptions.NoInlining
+    )]
+    private static WeakReference RetireHost(LocalizationService service)
+    {
+        var dispatcher = new Dispatcher();
+        var host = new RenderHost(
+            new Builder(_ => new Text("retired")),
+            dispatcher,
+            new NativeModel()
+        )
+        {
+            Localization = service,
+        };
+        dispatcher.Drain();
+        host.Dispose();
+        host.Dispose();
+        return new WeakReference(host);
+    }
+
+    private static void SharedServiceReleasesDisposedHosts()
+    {
+        var service = new LocalizationService();
+        var retired = Enumerable.Range(0, 64).Select(_ => RetireHost(service)).ToArray();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        int retained = retired.Count(r => r.IsAlive);
+        GC.KeepAlive(service);
+        Require(retained == 0, $"Shared localization retained {retained} disposed hosts.");
     }
 
     private static void Plurals()

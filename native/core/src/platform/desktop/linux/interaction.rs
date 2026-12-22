@@ -253,3 +253,48 @@ pub(super) fn bind_pan(slot: &mut Option<Pan>, widget: &gtk::Widget, id: u32, no
         active,
     });
 }
+
+pub(super) struct Context {
+    id: u32,
+    click: gtk::GestureClick,
+    keys: gtk::EventControllerKey,
+}
+
+pub(super) fn bind_context(
+    slot: &mut Option<Context>,
+    widget: &gtk::Widget,
+    id: u32,
+    node: &crate::Node,
+) {
+    let enabled = node.enabled && node.gestures.mask & 64 != 0;
+    if slot.as_ref().is_some_and(|c| enabled && c.id == id) {
+        return;
+    }
+    if let Some(old) = slot.take() {
+        widget.remove_controller(&old.click);
+        widget.remove_controller(&old.keys);
+    }
+    if !enabled {
+        return;
+    }
+    let click = gtk::GestureClick::new();
+    click.set_button(3);
+    click.connect_pressed(move |gesture, _, _, _| {
+        if gesture.set_state(gtk::EventSequenceState::Claimed) {
+            crate::events::emit(id, crate::events::kinds::EVENT_ACTION, -2., String::new());
+        }
+    });
+    let keys = gtk::EventControllerKey::new();
+    keys.connect_key_pressed(move |_, key, _, modifiers| {
+        if key == gtk::gdk::Key::Menu
+            || (key == gtk::gdk::Key::F10 && modifiers.contains(gtk::gdk::ModifierType::SHIFT_MASK))
+        {
+            crate::events::emit(id, crate::events::kinds::EVENT_ACTION, -2., String::new());
+            return glib::Propagation::Stop;
+        }
+        glib::Propagation::Proceed
+    });
+    widget.add_controller(click.clone());
+    widget.add_controller(keys.clone());
+    *slot = Some(Context { id, click, keys });
+}

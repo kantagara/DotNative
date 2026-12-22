@@ -72,13 +72,13 @@ impl Engine {
             tree,
             ids: HashMap::new(),
             context: None,
+            measured: measure_cache::MeasureCache::new(measure.adaptive_measure_cache()),
             measure,
             spare: None,
             dirty_since_layout: HashSet::new(),
             reported_layouts: HashMap::new(),
             present: delta::PresentState::new(),
             actions: Vec::new(),
-            measured: measure_cache::MeasureCache::default(),
             #[cfg(test)]
             layout_passes: 0,
             #[cfg(test)]

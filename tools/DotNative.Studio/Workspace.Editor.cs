@@ -10,8 +10,8 @@ public sealed partial class Workspace
         new("Heading", "Text", "HeadingSize"),
         new("Total", "Text", "TotalSize"),
         new("Run count", "Text", "CountSize"),
-        new("Day bars", "VStack × 7", "BarWidth", "BarRadius", "BarGap"),
-        new("Day labels", "Text × 7", "DaySize"),
+        new("Day bars", "VStack", "BarWidth", "BarRadius", "BarGap"),
+        new("Day labels", "Text", "DaySize"),
     ];
     private readonly State<int> layer = new(0);
     private readonly State<bool> running = new(false);
@@ -23,22 +23,42 @@ public sealed partial class Workspace
         running.Value = !running.Value;
     }
 
-    internal void Pick(int i)
+    private static readonly string[] Week =
+    [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    private readonly State<int> dayIndex = new(-1),
+        expanded = new(-1);
+    private string LayerTitle =>
+        dayIndex.Value < 0
+            ? Layers[layer.Value].Name
+            : Week[dayIndex.Value] + (layer.Value == 4 ? " bar" : " label");
+
+    internal void Pick(int i, int day = -1)
     {
         if (running.Value)
             return;
         layer.Value = i;
-        Select(Layers[i].Fields[0]);
+        dayIndex.Value = day;
+        if (i >= 4)
+            expanded.Value = i;
+        Select(ChartDocument.Scoped(Layers[i].Fields[0], day));
     }
 
-    private T Target<T>(T node, int index)
+    private T Target<T>(T node, int index, int day = -1)
         where T : Node, IVisualBox
     {
-        if (running.Value)
+        if (running.Value || Coding)
             return node;
-        if (layer.Value == index)
+        if (layer.Value == index && (dayIndex.Value < 0 || day == dayIndex.Value))
             node = node.Border(2, SelectionColor);
-        return node.OnTap(() => Pick(index));
+        return node.OnTap(() => Pick(index, day));
     }
 
     private VStack CanvasChart()
@@ -50,20 +70,32 @@ public sealed partial class Workspace
             Target(text.FontSize(Value(Layers[index].Fields[0])), index);
         var columns = days
             .Children.Cast<VStack>()
-            .Select(column =>
-            {
-                var bar = (VStack)column.Children[0];
-                return (Element)
-                    column
-                        .WithChildren(
-                            Target(
-                                bar.Width(Value("BarWidth")).CornerRadius(Value("BarRadius")),
-                                4
-                            ),
-                            Decorate((Text)column.Children[1], 5)
-                        )
-                        .Spacing(Value("BarGap"));
-            })
+            .Select(
+                (column, day) =>
+                {
+                    var bar = (VStack)column.Children[0];
+                    return (Element)
+                        column
+                            .WithChildren(
+                                Target(
+                                    bar.Width(Value(ChartDocument.Scoped("BarWidth", day)))
+                                        .CornerRadius(
+                                            Value(ChartDocument.Scoped("BarRadius", day))
+                                        ),
+                                    4,
+                                    day
+                                ),
+                                Target(
+                                    ((Text)column.Children[1]).FontSize(
+                                        Value(ChartDocument.Scoped("DaySize", day))
+                                    ),
+                                    5,
+                                    day
+                                )
+                            )
+                            .Spacing(Value(ChartDocument.Scoped("BarGap", day)));
+                }
+            )
             .ToArray();
         var chart = source
             .WithChildren(

@@ -8,6 +8,8 @@
     The generator reads dotnative/contracts.lock (written by 'dotnative plugin generate') through
     AdditionalFiles and fails the build with DNCH100 when the native files are stale. Projects
     without native sources opt out with <DotNativeContractNatives>false</DotNativeContractNatives>.
+
+    It also rejects a graph that mixes the framework with the standalone plugin SDK.
   -->
   <PropertyGroup>
     <DotNativeContractNatives Condition="'$(DotNativeContractNatives)' == ''">true</DotNativeContractNatives>
@@ -21,6 +23,29 @@
       Condition="Exists('$(MSBuildProjectDirectory)/dotnative/contracts.lock')"
     />
   </ItemGroup>
+  <!--
+    DotNative.Plugins.Core declares the same public types as DotNative (IUiDispatcher,
+    IPlatformChannels, PluginRuntime and others). 'dotnative plugin add' refuses such a package,
+    but 'dotnet package add' and hand-edited projects bypass the CLI and used to end in CS0433
+    inside AppEntry.cs. Fail with the same diagnostic and name the cause.
+  -->
+  <Target
+    Name="_DotNativeRejectStandalonePluginSdk"
+    AfterTargets="ResolveAssemblyReferences"
+    BeforeTargets="CoreCompile"
+  >
+    <ItemGroup>
+      <_DotNativeStandalonePluginSdk
+        Include="@(ReferencePath)"
+        Condition="'%(ReferencePath.NuGetPackageId)' == 'DotNative.Plugins.Core' or '%(ReferencePath.Filename)' == 'DotNative.Plugins.Core'"
+      />
+    </ItemGroup>
+    <Error
+      Code="DNPLUGIN003"
+      Condition="'@(_DotNativeStandalonePluginSdk)' != ''"
+      Text="A package uses the standalone DotNative.Plugins.Core SDK, which conflicts with DotNative framework types. Run 'dotnet nuget why &quot;$(MSBuildProjectFullPath)&quot; DotNative.Plugins.Core' to find it, then select a version that depends on DotNative."
+    />
+  </Target>
   <!--
     CoreCompile's incremental inputs list the files that exist, so deleting contracts.lock would
     leave a previous successful compile up to date and hide DNCH100. This stamp records whether

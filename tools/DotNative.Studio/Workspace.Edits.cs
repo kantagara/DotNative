@@ -19,8 +19,14 @@ public sealed partial class Workspace
     {
         this.clock = clock;
         this.preference = preference;
+        LoadTempo();
         if (preference == null)
             return;
+        home.Value = string.IsNullOrEmpty(
+            Environment.GetEnvironmentVariable("DOTNATIVE_STUDIO_KEY")
+        );
+        recent.Value = preference.LoadRecent();
+        options.Value = preference.LoadOptions();
         if (preference.Load() is { } useDark)
             dark.Value = useDark;
         else
@@ -30,17 +36,19 @@ public sealed partial class Workspace
     public Workspace(
         IUiDispatcher dispatcher,
         IApplicationLifecycle lifecycle,
-        DotNative.Hosting.IPreviewMenu? menu = null
+        DotNative.FilePicker.IFilePicker picker
     )
         : this(TimeProvider.System, ThemePreference.Current())
     {
         ui = dispatcher;
+        filePicker = picker;
         playback = new AnimationController(dispatcher);
         lifecycle.Changed += activity =>
         {
             if (activity == ApplicationActivity.Stopping)
             {
                 StopLive();
+                desktopLifetime.Cancel();
                 playback.Dispose();
             }
         };
@@ -54,8 +62,6 @@ public sealed partial class Workspace
             if (project != null)
                 LoadSource(relative.Replace('/', Path.DirectorySeparatorChar));
         }
-        if (menu != null)
-            menu.Invoked += Menu;
         var path =
             Environment.GetEnvironmentVariable("DotNativePreviewAppProject")
             ?? Environment.GetEnvironmentVariable("DOTNATIVE_STUDIO_PROJECT");
@@ -117,6 +123,8 @@ public sealed partial class Workspace
 
     private void Cancel()
     {
+        dragKey = null;
+        status.Value = "";
         review.Value = null;
         proposal.Value = null;
     }
@@ -132,7 +140,17 @@ public sealed partial class Workspace
         StudioReply Result(string status) => new(status, session, document.Version);
         if (review.Value is { } expired && expired.Expires <= clock.GetUtcNow())
             Cancel();
-        if (NeedsTheme || InProject || snapshot.Value != null || refreshing || running.Value)
+        if (
+            NeedsTheme
+            || creating.Value
+            || AtHome
+            || Coding
+            || settingsOpen.Value
+            || InProject
+            || snapshot.Value != null
+            || refreshing
+            || running.Value
+        )
             return Result("Open the Tempo editor.");
         if (request.Operation == "read")
         {

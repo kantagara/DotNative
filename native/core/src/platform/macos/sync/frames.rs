@@ -6,8 +6,8 @@ use super::*;
 impl Registry {
     /// Positions the views of `frames` (created, changed and moved nodes, plus
     /// scroll views whose document follows a child; everything on a full
-    /// present) from the layout frames and returns the ids whose geometry
-    /// changed. Frames are compared with the `self.frames` cache, which holds
+    /// present) from the layout frames and returns the ids whose layers
+    /// need a geometry refresh. Frames are compared with the `self.frames` cache, which holds
     /// the frame of every other node unchanged.
     pub(super) fn apply_frames(
         &mut self,
@@ -22,23 +22,44 @@ impl Registry {
             }
             let p = engine.node(id).unwrap().padding().map(f64::from);
             let geometry_changed = self.frames.get(&id) != Some(&f);
-            if geometry_changed {
-                moved.insert(id);
-            }
+
             let padding_changed = self
                 .applied
                 .get(&id)
                 .is_none_or(|old| old.padding().map(f64::from) != p);
             if geometry_changed {
-                if let Some(layer) = e.view.layer() {
-                    layer.setTransform(objc2_quartz_core::CATransform3D::new_scale(1., 1., 1.));
-                }
                 // The children of a desktop navigation are its sidebar items.
                 let in_sidebar = engine
                     .parent(id)
                     .and_then(|parent| engine.node(parent))
                     .is_some_and(|parent| parent.kind == Kind::DesktopNavigation);
                 let is_row = self.index.is_row(engine, id);
+                // A plain stack moving within the same coordinate system keeps
+                // its bounds and all layer-local geometry. Row cells and sidebars
+                // position their own content and transformed frames need a reset.
+                let node = engine.node(id).unwrap();
+                let layer = e.view.layer();
+                if node.kind == Kind::VStack
+                    && !in_sidebar
+                    && !is_row
+                    && self
+                        .applied
+                        .get(&id)
+                        .is_some_and(|old| std::ptr::eq(&**old, node))
+                    && self
+                        .frames
+                        .get(&id)
+                        .is_some_and(|old| old.width == f.width && old.height == f.height)
+                    && layer.as_ref().is_some_and(|l| l.transform().is_identity())
+                {
+                    e.view.setFrameOrigin(CGPoint::new(f.x as _, f.y as _));
+                    self.frames.insert(id, f);
+                    continue;
+                }
+                moved.insert(id);
+                if let Some(layer) = layer {
+                    layer.setTransform(objc2_quartz_core::CATransform3D::new_scale(1., 1., 1.));
+                }
                 e.view.setFrame(CGRect::new(
                     CGPoint::new(
                         if in_sidebar || is_row { 0. } else { f.x as f64 },
@@ -179,12 +200,43 @@ impl Registry {
                     Some(text) => Some(text),
                     None => e.extra.as_deref().map(|v| &**v),
                 };
-                window.makeFirstResponder(if n.control.focus_requested {
+                let accepted = window.makeFirstResponder(if n.control.focus_requested {
                     target
                 } else {
                     None
                 });
+                if accepted && n.control.focus_requested && n.control.minimum == -1.0 {
+                    if let Some(text) = &e.text_view {
+                        set_editor_range(text, &n.control);
+                    } else if let Some(editor) = e
+                        .extra
+                        .as_deref()
+                        .and_then(|field| field.downcast_ref::<NSTextField>())
+                        .and_then(|field| field.currentEditor())
+                    {
+                        set_editor_range(&editor, &n.control);
+                    }
+                }
             }
+        }
+    }
+}
+
+fn set_editor_range(editor: &objc2_app_kit::NSView, control: &crate::protocol::ControlProperties) {
+    // SAFETY: the live field editor and multiline NSTextView both implement
+    // NSTextInputClient. The range is bounded by their current UTF-16 length.
+    unsafe {
+        let marked: bool = msg_send![editor, hasMarkedText];
+        if marked {
+            return;
+        }
+        let text: Retained<NSString> = msg_send![editor, string];
+        if let Some((start, end)) =
+            crate::platform::text_echo::requested_selection(control, &text.to_string(), false)
+        {
+            let range = objc2_foundation::NSRange::new(start, end - start);
+            let _: () = msg_send![editor, setSelectedRange: range];
+            let _: () = msg_send![editor, scrollRangeToVisible: range];
         }
     }
 }

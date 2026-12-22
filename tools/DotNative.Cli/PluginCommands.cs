@@ -57,6 +57,14 @@ internal static partial class Preview
         if (Directory.Exists(path))
             path = Directory.GetFiles(path, "*.csproj").Single();
         var platform = Required("--platform").ToLowerInvariant();
+        if (args.Command == CliCommands.PluginPlan)
+        {
+            await Capture("dotnet", ["restore", path, "--verbosity", "quiet"]);
+            var graph = await DiscoverPlugins(path, mobileTarget: platform);
+            var plan = graph.Plan(Path.GetDirectoryName(path)!, platform);
+            Console.WriteLine(plan.Describe());
+            return 0;
+        }
         if (
             (platform == "mac" && !OperatingSystem.IsMacOS())
             || (platform == "windows" && !OperatingSystem.IsWindows())

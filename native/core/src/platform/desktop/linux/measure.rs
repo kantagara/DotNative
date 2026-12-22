@@ -12,11 +12,6 @@ pub(super) struct NativeMeasurer {
 impl Measure for NativeMeasurer {
     // Optional presentation degrades; only invalid input rejects a batch.
     fn validate_style(&self, node: &Node) -> Result<()> {
-        if node.kind == Kind::TextField && node.text_input.multiline() {
-            crate::platform::desktop::warn_once(
-                "GTK: multiline TextField renders as a single-line entry",
-            );
-        }
         if node.kind != Kind::Text
             && node.typography.max_lines > 0
             && matches!(node.typography.overflow, 1 | 2)
@@ -53,7 +48,7 @@ impl Measure for NativeMeasurer {
                 | Kind::Slider
                 | Kind::RadioButton
         );
-        let widget = if reusable {
+        let widget = if reusable && !(node.kind == Kind::TextField && node.text_input.multiline()) {
             if let Some(widget) = self.prototypes.get(&(node.kind as u8)) {
                 configure_control(widget, node);
                 widget.clone()

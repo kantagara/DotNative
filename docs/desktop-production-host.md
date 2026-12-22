@@ -28,10 +28,41 @@ the two-process preview (native renderer plus managed DevHost over authenticated
 loopback). `dotnative run windows|linux --bindings` now builds and launches the
 same in-process application that `publish` produces.
 
+## Window activity
+
+Both the Windows and Linux preview and standalone hosts expose the main
+window's activity through `IApplicationLifecycle`. Read it during a build for
+reactive UI, or check it before refreshing a foreground-only view.
+
+```csharp
+using DotNative;
+using Microsoft.Extensions.DependencyInjection;
+
+// Inside a refresh method with access to the application's IServiceProvider.
+var lifecycle = services.GetRequiredService<IApplicationLifecycle>();
+if (lifecycle.Activity != ApplicationActivity.Active)
+    return;
+await RefreshInboxAsync();
+```
+
+The session starts `Inactive`. Once the window appears, activation reports
+`Active` and switching to another window reports `Inactive`. Hiding the main
+window or minimizing it reports `Background` when the OS exposes that state.
+Restoring it reports the observed activation state. Closing the session
+transitions to `Stopping`. Keep initial rendering independent of activation
+because Windows shows the window after its first committed layout.
+
+The UI pump samples the top-level window before dispatching work. Repeated
+states are suppressed, and a focus change entirely between two samples may
+be missed. On Wayland a compositor may withhold minimized state, so a hidden
+window can appear inactive. Treat these signals as hints for scheduling.
+Save important edits when they happen, since forced termination can bypass
+shutdown.
+
 ## Lifecycle and threading
 
 - The main thread owns the native loop. Managed callbacks (`start`, `resize`,
-  `tick`, `pump`, `stop`, theme, accessibility, insets) run on that thread, so
+  `tick`, `pump`, `stop`, `activity`, theme, accessibility, insets) run on that thread, so
   managed UI work and native UI calls share one thread, as on Apple platforms.
 - Managed ticks happen inside the loop. A frame tick advances animation; the
   `pump` callback (below) drains work without advancing a frame.
@@ -40,6 +71,13 @@ same in-process application that `publish` produces.
 - Unhandled startup errors and managed errors are written to a log file:
   Windows `%LOCALAPPDATA%\DotNative\Logs\`, Linux
   `$XDG_STATE_HOME/dotnative/logs/` (default `~/.local/state/dotnative/logs/`).
+
+Custom hosts using `ApplicationSession.Start` may dispose synchronously on
+the UI thread after initialization. Both disposal paths signal Stopping once,
+cancel cooperative background work and detach the renderer. A throwing
+lifecycle subscriber does not skip cleanup. During startup or with services
+requiring asynchronous disposal, await `DisposeAsync()` and keep pumping the
+dispatcher until it completes.
 
 ## ABI additions
 
@@ -149,3 +187,13 @@ These passed on Windows 11 ARM64 (Parallels VM) and on Ubuntu 24.04 arm64
 runs the same checks on `windows-latest` x64 and `ubuntu-24.04` x64 for pull
 requests, with arm64 runners as non-blocking entries. Results apply to the exact
 commit that ran; the Linux runs used X11, not Wayland.
+
+## Session lifetime regression check
+
+Run `dotnet run --project tests/DotNative.Tests -c Release -- --session-stress`
+to open and retire 1,024 managed application sessions in one process. Each
+session renders, receives Active and Background, and shuts down. The test
+alternates synchronous and asynchronous disposal, keeps the dispatcher and
+localization service alive, drains callbacks and forces collection. It fails
+if any session or host remains reachable or any work is queued. It uses a
+sink transport, so native window and GPU lifetimes need separate tests.

@@ -11,6 +11,12 @@ publish() {
   dotnet publish tools/DotNative.DevHost/DotNative.DevHost.csproj -c Release -r "$rid" --self-contained true \
     -p:DotNativeApp="$PWD/tests/native/$1" -p:DotNativeStartupType=InteractionApp.Program -p:DotNativePlatform=LINUX -o "$2"
 }
+step "GTK window settings and checked menu updates"
+xvfb-run -a dbus-run-session -- bash tests/native/desktop-menus/run.sh
+step "GTK filtered open and Save As"
+g++ -std=c++17 -Wno-deprecated-declarations -Inative/plugins/cpp tests/native/plugins/gtk-file-picker.cpp \
+  $(pkg-config --cflags --libs gtk4) -o "$ci_temp/gtk-file-picker"
+GSETTINGS_BACKEND=memory xvfb-run -a dbus-run-session -- "$ci_temp/gtk-file-picker"
 step "Lint GTK renderer"
 cargo clippy --locked --manifest-path native/core/Cargo.toml --features desktop,dev-host --all-targets -- -D warnings
 step "Build GTK renderer and managed fixtures"

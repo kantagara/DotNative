@@ -23,3 +23,7 @@ unicode-bidi = "=0.3.18"
 debug = "line-tables-only"
 split-debuginfo = "packed"
 strip = "none"
+
+# Taffy 0.11.0 with local fixes, see native/third_party/taffy/PATCHES.md.
+[patch.crates-io]
+taffy = { path = "../third_party/taffy" }

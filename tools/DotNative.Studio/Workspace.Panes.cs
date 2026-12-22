@@ -50,33 +50,4 @@ public sealed partial class Workspace
                 () => Resize(right, Width(right) - 8)
             )
             .OnPan(p => Drag(right, p), PanAxis.Horizontal);
-
-    internal void Menu(uint id)
-    {
-        if (snapshot.Value != null)
-            return;
-        if (InProject && id == 1)
-        {
-            if (!browsing.Value && !reviewing.Value && sourceFile != null)
-                UpdateSource(sourceFile.Design.Undo);
-            return;
-        }
-        if (id == 1 && document.CanUndo)
-            Undo();
-        if (budget <= 0)
-            return;
-        if (id == 2)
-            Resize(false, Width(false) - 16);
-        if (id == 3)
-            Resize(false, Width(false) + 16);
-        if (id == 4)
-        {
-            leftWidth.Value = 220;
-            rightWidth.Value = 278;
-        }
-        if (id == 5)
-            Resize(true, Width(true) - 16);
-        if (id == 6)
-            Resize(true, Width(true) + 16);
-    }
 }

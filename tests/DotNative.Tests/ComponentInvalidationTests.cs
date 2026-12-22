@@ -2,8 +2,41 @@ using DotNative;
 
 internal static class ComponentInvalidationTests
 {
+    private sealed class Sink : ICommandTransport
+    {
+        public void Flush(ReadOnlySpan<byte> commands) { }
+    }
+
+    private static void CheckRetainedTreeAllocations()
+    {
+        var dispatcher = new Dispatcher();
+        var counter = new Counter();
+        var stable = new Builder(_ => new VStack(
+            Enumerable.Range(0, 10_000).Select(i => (Element)new Text($"row {i}")).ToArray()
+        ));
+        var root = new Builder(_ => new VStack(stable, counter));
+        // NativeModel independently walks the entire tree and allocates its own visited set.
+        using var host = new RenderHost(root, dispatcher, new Sink());
+        host.RenderNow();
+        counter.Value.Value = 1;
+        dispatcher.Drain();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        counter.Value.Value = 2;
+        dispatcher.Drain();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Require(counter.Builds == 3 && host.LastDiffedNodes < 10);
+        // One iterator per retained leaf would exceed this budget.
+        if (allocated >= 256 * 1024)
+            throw new Exception($"Counter update allocated {allocated} bytes for a retained tree.");
+    }
+
     public static void Run()
     {
+        CheckRetainedTreeAllocations();
+        WideSiblingAllocations(keyed: false);
+        WideSiblingAllocations(keyed: true);
+        SameLengthOccurrenceChanges();
+        ChangedKeysAndKinds();
         var dispatcher = new Dispatcher();
         var native = new NativeModel();
         var counter = new Counter();
@@ -90,6 +123,118 @@ internal static class ComponentInvalidationTests
         counter.Value.Value = 6;
         dispatcher.Drain();
         RetainedInsertionAndSharedOccurrences();
+        RejectDuplicateAcrossRetainedBranch();
+    }
+
+    private static void WideSiblingAllocations(bool keyed)
+    {
+        var dispatcher = new Dispatcher();
+        var version = new State<int>(0);
+        var rows = Enumerable
+            .Range(0, 5_000)
+            .Select(i => (Element)(keyed ? new Text("row").WithKey($"r{i}") : new Text("row")))
+            .ToArray();
+        var root = new Factory(() =>
+        {
+            var changed = new Text(version.Value.ToString());
+            rows[2500] = keyed ? changed.WithKey("r2500") : changed;
+            return new VStack(rows);
+        });
+        using var host = new RenderHost(root, dispatcher, new Sink());
+        host.RenderNow();
+        version.Value = 1;
+        dispatcher.Drain();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        version.Value = 2;
+        dispatcher.Drain();
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Require(host.LastDiffedNodes == rows.Length + 1);
+        // Four reference arrays plus normal rendering overhead. A dictionary
+        // and queue per child would cost over a MiB even without native work.
+        if (allocated >= 320 * 1024)
+            throw new Exception(
+                $"Wide sibling update (keyed={keyed}) allocated {allocated} bytes."
+            );
+    }
+
+    private static void SameLengthOccurrenceChanges()
+    {
+        var dispatcher = new Dispatcher();
+        var native = new NativeModel();
+        int builds = 0;
+        var shared = new Builder(_ => new Text($"occurrence {++builds}"));
+        var repeat = new State<bool>(false);
+        var other = new Text("other");
+        var root = new Factory(() => new VStack(repeat.Value ? shared : other, shared));
+        using var host = new RenderHost(root, dispatcher, native);
+        host.RenderNow();
+        repeat.Value = true;
+        dispatcher.Drain();
+        Require(builds == 2);
+        Require(native.Nodes[native.Root].Children[0] == native.Find("occurrence 1"));
+        repeat.Value = false;
+        dispatcher.Drain();
+        Require(builds == 2);
+        Require(native.Nodes[native.Root].Children[1] == native.Find("occurrence 1"));
+    }
+
+    private static void ChangedKeysAndKinds()
+    {
+        var dispatcher = new Dispatcher();
+        var native = new NativeModel();
+        var first = new Text("first").WithKey("a");
+        Element last = new Text("last").WithKey("b");
+        var root = new Factory(() => new VStack(first, last));
+        using var host = new RenderHost(root, dispatcher, native);
+        host.RenderNow();
+        uint original = native.Find("last");
+        last = new Text("collision").WithKey("a");
+        try
+        {
+            host.RenderNow();
+            throw new Exception("Expected a duplicate key error");
+        }
+        catch (InvalidOperationException error)
+            when (error.Message.Contains("Duplicate sibling key")) { }
+        Require(native.Find("last") == original);
+        last = new Button("changed", () => { }).WithKey("b");
+        host.RenderNow();
+        Require(!native.Nodes.ContainsKey(original));
+        Require(native.Nodes[native.Root].Children[1] == native.Find("changed"));
+    }
+
+    private static void RejectDuplicateAcrossRetainedBranch()
+    {
+        var dispatcher = new Dispatcher();
+        var native = new NativeModel();
+        var controller = new ScrollController();
+        var add = new State<bool>(false);
+        int builds = 0;
+        var retained = new Builder(_ =>
+        {
+            builds++;
+            return new ScrollView(new Text("first")) { Controller = controller };
+        });
+        var sibling = new Builder(_ =>
+            add.Value
+                ? new ScrollView(new Text("duplicate")) { Controller = controller }
+                : new Text("original")
+        );
+        using var host = new RenderHost(
+            new Factory(() => new VStack(retained, sibling)),
+            dispatcher,
+            native
+        );
+        host.RenderNow();
+        int flushes = native.Flushes;
+        add.Value = true;
+        try
+        {
+            dispatcher.Drain();
+            throw new Exception("A retained controller was mounted twice.");
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("ScrollController")) { }
+        Require(builds == 1 && native.Flushes == flushes && native.Find("original") != 0);
     }
 
     private static void RetainedInsertionAndSharedOccurrences()

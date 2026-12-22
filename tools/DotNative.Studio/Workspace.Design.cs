@@ -93,29 +93,15 @@ public sealed partial class Workspace
                 }
                 var current = int.Parse(value);
                 var min = field.Name == "FontSize" ? 1 : 0;
-                void Adjust(int delta) =>
-                    Set(Math.Clamp(current + delta, min, field.Max).ToString());
                 items.Add(
-                    Row(
-                        Type(field.Name, 13, dirty ? Blue : Ink, true),
-                        new Spacer(),
-                        Type(value, 13, Blue, true)
-                    )
-                );
-                items.Add(
-                    Row(
-                        ActionButton("−", () => Adjust(-1)),
-                        new Slider(
-                            current,
-                            v => Set(((int)Math.Round(v)).ToString()),
-                            min,
-                            field.Max
-                        )
-                            .Grow()
-                            .FlexBasis(0)
-                            .Height(26)
-                            .Semantics(label: field.Name),
-                        ActionButton("+", () => Adjust(1))
+                    MeasureField(
+                        $"source-{sourceSelection.Value}-{field.Token.SpanStart}",
+                        field.Name,
+                        current,
+                        min,
+                        field.Max,
+                        (number, _) => Set(number.ToString()),
+                        dirty ? () => Set(design.SavedValue(field)) : null
                     )
                 );
             }
@@ -147,7 +133,7 @@ public sealed partial class Workspace
 
     private VStack SourceCanvas(SourceDesign design, float width, float height)
     {
-        if (activeMotion.Value is { } m)
+        if (!Coding && activeMotion.Value is { } m)
             return MotionCanvas(design, m, width, height);
         Element Render(int index)
         {
@@ -174,7 +160,12 @@ public sealed partial class Workspace
                     button ? Color.White
                     : literal == null ? new Color(105, 113, 134)
                     : new Color(31, 36, 49);
-                view = new VStack(Type(text, Number("FontSize") ?? 16, ink, button));
+                view = new VStack(
+                    new Text(text)
+                        .FontSize(Math.Max(1, Number("FontSize") ?? 16))
+                        .TextColor(ink)
+                        .Bold(button)
+                );
                 if (button)
                     view = view.BackgroundColor(Accent)
                         .Padding(12, 9)
@@ -189,6 +180,8 @@ public sealed partial class Workspace
                 view = view.Width(w);
             if (Number("Height") is int h)
                 view = view.Height(h);
+            if (Coding)
+                return view.MinHeight(8);
             if (sourceSelection.Value == index)
                 view = view.Border(1, SelectionColor);
             return view.MinHeight(8)
@@ -218,6 +211,6 @@ public sealed partial class Workspace
             .Spacing(10)
             .CrossAlignment(CrossAxisAlignment.Center)
             .BackgroundColor(Stage)
-            .BackgroundImage(Asset(dark.Value ? "grid-dark" : "grid"));
+            .BackgroundImage(Options.HideGrid ? null : Asset(dark.Value ? "grid-dark" : "grid"));
     }
 }

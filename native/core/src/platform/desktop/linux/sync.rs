@@ -310,6 +310,7 @@ fn configure_node(entry: &mut Entry, id: &u32, node: &Arc<Node>, changed: bool) 
     let reused = std::mem::take(&mut entry.reused);
     if changed {
         entry.surface.imp().style.set(node.style);
+        super::interaction::bind_context(&mut entry.context, entry.surface.upcast_ref(), *id, node);
         super::interaction::bind_pan(&mut entry.pan, entry.surface.upcast_ref(), *id, node);
         entry.surface.imp().decoration.set(node.decoration);
         entry.surface.imp().visual.set(node.visual);
@@ -540,6 +541,17 @@ fn layout_scroll(entry: &Entry, engine: &Engine, node: &Arc<Node>, frame: &Frame
     }
     Ok(())
 }
+fn composing(widget: &gtk::Widget) -> bool {
+    use super::text_input::{TextEchoRef, TEXT_ECHO};
+    // SAFETY: both GtkEntry and GtkTextView store TextEchoRef at this key
+    // for their entire lifetime and we only read it within the widget borrow.
+    unsafe {
+        widget
+            .data::<TextEchoRef>(TEXT_ECHO)
+            .is_some_and(|echo| echo.as_ref().borrow().composing())
+    }
+}
+
 /// Grants or drops keyboard focus when the managed side changed the focus request.
 fn request_focus(entry: &Entry, node: &Arc<Node>) {
     if node.kind == Kind::TextField
@@ -550,7 +562,42 @@ fn request_focus(entry: &Entry, node: &Arc<Node>) {
             .is_none_or(|old| old.control.focus_revision != node.control.focus_revision)
     {
         if node.control.focus_requested {
-            entry.control.as_ref().unwrap().grab_focus();
+            let control = entry.control.as_ref().unwrap();
+            if let Some(view) = super::text_input::text_view(control) {
+                view.grab_focus();
+                if node.control.minimum == -1.0 && !composing(view.upcast_ref()) {
+                    let buffer = view.buffer();
+                    let (first, last) = buffer.bounds();
+                    let text = buffer.text(&first, &last, true);
+                    if let Some((start, end)) =
+                        crate::platform::text_echo::requested_selection(&node.control, &text, true)
+                    {
+                        let mut cursor =
+                            buffer.iter_at_offset(i32::try_from(end).unwrap_or(i32::MAX));
+                        buffer.select_range(
+                            &cursor,
+                            &buffer.iter_at_offset(i32::try_from(start).unwrap_or(i32::MAX)),
+                        );
+                        view.scroll_to_iter(&mut cursor, 0., false, 0., 0.);
+                    }
+                }
+            } else {
+                control.grab_focus();
+                if let Some(entry) = control.downcast_ref::<gtk::Entry>() {
+                    if node.control.minimum == -1.0 && !composing(control) {
+                        if let Some((start, end)) = crate::platform::text_echo::requested_selection(
+                            &node.control,
+                            &entry.text(),
+                            true,
+                        ) {
+                            entry.select_region(
+                                i32::try_from(start).unwrap_or(i32::MAX),
+                                i32::try_from(end).unwrap_or(i32::MAX),
+                            );
+                        }
+                    }
+                }
+            }
         } else if let Some(window) = entry.surface.root().and_downcast::<gtk::Window>() {
             gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
         }
@@ -581,3 +628,54 @@ fn apply_window_theme(engine: &Engine, nodes: &Nodes) {
 const IDENTITY_PROJECTION: [f32; 16] = [
     1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.,
 ];
+
+#[cfg(feature = "dev-host")]
+pub(super) fn smoke_selection(host: &gtk::Fixed) {
+    for flags in [0, 2] {
+        let mut node = crate::session::ENGINE
+            .with(|engine| engine.borrow().as_ref().unwrap().node(2).unwrap().clone());
+        node.kind = Kind::TextField;
+        node.text_input.flags = flags;
+        node.text = "a😀b".into();
+        node.control.focus_requested = true;
+        node.control.focus_revision = 1;
+        node.control.minimum = -1.;
+        node.control.value = 1.;
+        node.control.maximum = 3.;
+        let mut entry =
+            Entry::new(&node, 903, std::rc::Rc::new(std::cell::Cell::new(true))).unwrap();
+        host.put(&entry.surface, 0., 0.);
+        let control = entry.control.as_ref().unwrap().clone();
+        let mut node = Arc::new(node);
+        request_focus(&entry, &node);
+        entry.applied = Some(node.clone());
+        if let Some(view) = super::text_input::text_view(&control) {
+            let buffer = view.buffer();
+            let (start, end) = buffer.selection_bounds().expect("selected emoji");
+            assert_eq!((start.offset(), end.offset()), (1, 2));
+            buffer.place_cursor(&buffer.end_iter());
+            request_focus(&entry, &node);
+            assert_eq!(buffer.cursor_position(), 3);
+        } else {
+            let field = control.downcast_ref::<gtk::Entry>().unwrap();
+            assert_eq!(field.selection_bounds(), Some((1, 2)));
+            field.set_position(3);
+            request_focus(&entry, &node);
+            assert_eq!(field.position(), 3);
+        }
+        let next = Arc::make_mut(&mut node);
+        next.control.focus_revision = 2;
+        next.control.value = 2.;
+        next.control.maximum = 2.;
+        request_focus(&entry, &node);
+        if let Some(view) = super::text_input::text_view(&control) {
+            assert_eq!(view.buffer().cursor_position(), 1);
+        } else {
+            assert_eq!(control.downcast_ref::<gtk::Entry>().unwrap().position(), 1);
+        }
+        host.remove(&entry.surface);
+    }
+    println!(
+        "PASS GTK entry and multiline UTF-16 selection, retained caret and surrogate boundary"
+    );
+}

@@ -15,11 +15,73 @@ public sealed partial class Workspace
     private SourceFile? sourceFile;
     private bool InProject => browsing.Value || sourceFile != null;
 
-    private void Browse()
+    private Action? pendingSwitch;
+    internal SourceFile? CurrentFile => sourceFile;
+    internal bool ReviewingSource => reviewing.Value;
+
+    private void RequestSwitch(Action? next)
+    {
+        if (Coding || reviewing.Value)
+            return;
+        StopLive();
+        shownScene = null;
+        playback?.Stop();
+        if (sourceFile?.Design.Dirty == true)
+        {
+            pendingSwitch = next;
+            sourceMessage.Value = "";
+            reviewing.Value = true;
+            return;
+        }
+        if (next != null)
+            SourceAction(next);
+    }
+
+    internal void CancelSwitch()
+    {
+        pendingSwitch = null;
+        reviewing.Value = false;
+        sourceMessage.Value = "";
+        if (sourceFile != null)
+            SyncScene(sourceFile.Design);
+    }
+
+    internal void ResolveReview(bool save)
+    {
+        if (!reviewing.Value || sourceFile is not { } file)
+            return;
+        SourceAction(() =>
+        {
+            // A failed save leaves the diff, buffer and destination available for retry.
+            if (save)
+                file.Save();
+            var next = pendingSwitch;
+            pendingSwitch = null;
+            reviewing.Value = false;
+            next?.Invoke();
+            // A failed open throws before the edited file is released.
+            if (!save)
+                file.DiscardRecovery();
+            if (!save && sourceFile == file)
+            {
+                sourceFile = null;
+                browsing.Value = true;
+                sourceSelection.Value = 0;
+            }
+            if (save && next == null)
+            {
+                SyncScene(file.Design);
+                sourceMessage.Value = "Saved";
+            }
+        });
+    }
+
+    private void Browse() => RequestSwitch(OpenBrowser);
+
+    private void OpenBrowser()
     {
         Cancel();
-        StopLive();
-        playback?.Stop();
+        home.Value = false;
         browsing.Value = true;
         sourceMessage.Value = "";
         filter.Value = "";
@@ -47,16 +109,16 @@ public sealed partial class Workspace
     }
 
     internal void LoadProject(string path) =>
-        SourceAction(() =>
+        RequestSwitch(() =>
         {
-            if (sourceFile?.Design.Dirty == true)
-                throw new InvalidDataException("Review pending edits before changing projects.");
             if (string.IsNullOrWhiteSpace(path))
                 throw new InvalidDataException("Enter a project folder or .csproj path.");
             var opened = new SourceProject(path);
             Cancel();
             sourceFile = null;
             project = opened;
+            home.Value = false;
+            RememberProject(opened.Project);
             flowFiles = null;
             animationFiles.Value = null;
             flowFilter.Value = false;
@@ -65,21 +127,26 @@ public sealed partial class Workspace
             filter.Value = "";
         });
 
-    internal void LoadSource(string relative) =>
-        SourceAction(() =>
+    internal void LoadSource(string relative, bool flowScreen = false) =>
+        RequestSwitch(() =>
         {
-            if (project == null || sourceFile?.Design.Dirty == true)
-                throw new InvalidDataException("Review pending edits before switching files.");
+            if (project == null)
+                throw new InvalidDataException("Open a project first.");
             var file = project.Open(relative);
+            if (preference?.RecoveryDirectory is { } directory)
+                file.EnableRecovery(
+                    directory,
+                    sourceFile?.Name != relative || !sourceFile.Design.Dirty
+                );
             sourceFile = file;
             SelectMotion(file.Design.Motions.FirstOrDefault(m => !m.Style));
             var flowOnly = file.Design.Layers.Count == 0 && file.Design.Motions.Count == 0;
             SelectConnection(
                 file.Design,
-                (flowFilter.Value || flowOnly) && file.Design.Links.Count > 0 ? 0 : -1
+                (flowScreen || flowFilter.Value || flowOnly) && file.Design.Links.Count > 0 ? 0 : -1
             );
             sourceSelection.Value = 0;
-            reviewing.Value = false;
+            reviewing.Value = file.Recovered;
             browsing.Value = false;
         });
 
@@ -93,6 +160,51 @@ public sealed partial class Workspace
         sourceRevision.Value++;
     }
 
+    private Element FilePreview(string name)
+    {
+        var peek = project!.Preview(name);
+        var shapes = peek
+            .Kinds.Select(
+                (kind, i) =>
+                    (Element)
+                        new VStack()
+                            .Height(kind is "Image" or "Button" or "PrimaryButton" ? 8 : 4)
+                            .Width(
+                                kind is "Button" or "PrimaryButton" ? 46
+                                : i % 2 == 0 ? 36
+                                : 26
+                            )
+                            .CornerRadius(2)
+                            .BackgroundColor(
+                                kind is "Button" or "PrimaryButton" ? Accent
+                                : kind == "Image" ? Blue
+                                : Dim
+                            )
+            )
+            .ToArray();
+        Element thumbnail =
+            shapes.Length == 0
+                ? Mark(peek.Motion ? "play" : "frame", Blue, 18)
+                : new VStack(shapes).Spacing(3);
+        return Row(
+                new VStack(thumbnail)
+                    .Width(66)
+                    .Height(52)
+                    .BackgroundColor(Surface)
+                    .CornerRadius(5)
+                    .Padding(8, 4)
+                    .MainAlignment(MainAxisAlignment.Center),
+                new VStack(Type(name, 13, Ink, true), Type(peek.Title, 12, Muted))
+                    .Spacing(4)
+                    .Grow()
+                    .FlexBasis(0),
+                StartAction("Open", () => LoadSource(name)).Semantics(label: "Open " + name)
+            )
+            .Padding(10, 7)
+            .BackgroundColor(Paper)
+            .CornerRadius(6);
+    }
+
     private Element ProjectBrowser(float width, float height)
     {
         var controls = new List<Element>
@@ -100,13 +212,14 @@ public sealed partial class Workspace
             Row(
                 Mark("file", Blue, 20),
                 Type("Open project", 19, Ink, true),
+                SettingsButton(),
                 new Spacer(),
                 ActionButton(
-                    sourceFile == null ? "Back to Tempo" : "Back to editor",
+                    sourceFile == null ? "Projects" : "Back to editor",
                     () =>
                     {
                         if (sourceFile == null)
-                            LeaveProject();
+                            ShowProjects();
                         else
                             browsing.Value = false;
                     }
@@ -147,7 +260,7 @@ public sealed partial class Workspace
             controls.Add(
                 new TextField(filter.Value, v => filter.Value = v)
                 {
-                    Placeholder = "Filter source files",
+                    Placeholder = "Find a file or preview text",
                 }
                     .TextColor(Ink)
                     .BackgroundColor(Paper)
@@ -157,7 +270,7 @@ public sealed partial class Workspace
             controls.Add(
                 Row(
                     ActionButton(
-                        "All files",
+                        "All UI",
                         () =>
                         {
                             animationFiles.Value = null;
@@ -188,17 +301,16 @@ public sealed partial class Workspace
                 )
             );
             var matches = (animationFiles.Value ?? project.Files)
-                .Where(f => f.Contains(filter.Value, StringComparison.OrdinalIgnoreCase))
+                .Where(f =>
+                    f.Contains(filter.Value, StringComparison.OrdinalIgnoreCase)
+                    || project
+                        .Preview(f)
+                        .Title.Contains(filter.Value, StringComparison.OrdinalIgnoreCase)
+                )
                 .Take(101)
                 .ToArray();
             foreach (var name in matches.Take(100))
-                controls.Add(
-                    Row(Mark("file"), Type(name).Grow().FlexBasis(0), Mark("right", Dim, 13))
-                        .Padding(10, 7)
-                        .BackgroundColor(Paper)
-                        .CornerRadius(5)
-                        .OnTap(() => LoadSource(name))
-                );
+                controls.Add(FilePreview(name));
             if (matches.Length > 100)
                 controls.Add(Type("Showing 100 files. Type to narrow the list.", 12, Muted));
             if (matches.Length == 0)
@@ -212,6 +324,22 @@ public sealed partial class Workspace
         )
             .HeightPercent(100)
             .BackgroundColor(Stage);
+    }
+
+    private void History(bool redo)
+    {
+        if (sourceFile is not { } file)
+            return;
+        var before = file.Design;
+        file.History(redo);
+        if (file.Design != before)
+        {
+            StopLive();
+            SelectMotion(null);
+            sourceSelection.Value = 0;
+            SelectConnection(file.Design, -1);
+        }
+        UpdateSource(() => { });
     }
 
     private void UpdateSource(Action action)
@@ -230,60 +358,62 @@ public sealed partial class Workspace
         var design = file.Design;
         var rows = new List<Element>
         {
-            Type("Review changes", 19, Ink, true),
+            Type(
+                pendingSwitch != null ? "Save changes before switching?"
+                    : file.Recovered ? "Review recovered changes"
+                    : "Review changes",
+                19,
+                Ink,
+                true
+            ),
             Type(Path.Combine(project!.Root, file.Name), 13, Muted),
             Rule(),
         };
-        foreach (var (owner, field) in design.ReviewFields)
+        if (design.CodeChanged)
         {
-            if (design.SavedValue(field) == design.Value(field))
-                continue;
-            rows.Add(Type($"{owner}  ·  {field.Name}  ·  line {field.Line}", 13, Ink, true));
+            var old = file.Baseline.Split('\n');
+            var current = design.Render().Split('\n');
+            int start = 0,
+                end = 0,
+                limit = Math.Min(old.Length, current.Length);
+            while (start < limit && old[start] == current[start])
+                start++;
+            while (end < limit - start && old[^(end + 1)] == current[^(end + 1)])
+                end++;
+            rows.Add(Type($"C# · line {start + 1}", 13, Ink, true));
+            rows.Add(Type(string.Join("\n", old[start..^end].Select(x => "− " + x)), 13, Removed));
             rows.Add(
-                Type(
-                    "−  " + (design.SavedValue(field) == "" ? "Default" : design.SavedValue(field)),
-                    14,
-                    Removed
-                )
+                Type(string.Join("\n", current[start..^end].Select(x => "+ " + x)), 13, Added)
             );
-            rows.Add(Type("+  " + design.Value(field), 14, Added));
         }
+        else
+            foreach (var (owner, field) in design.ReviewFields)
+            {
+                if (design.SavedValue(field) == design.Value(field))
+                    continue;
+                rows.Add(Type($"{owner}  ·  {field.Name}  ·  line {field.Line}", 13, Ink, true));
+                rows.Add(
+                    Type(
+                        "−  "
+                            + (
+                                design.SavedValue(field) == ""
+                                    ? "Default"
+                                    : design.SavedValue(field)
+                            ),
+                        14,
+                        Removed
+                    )
+                );
+                rows.Add(Type("+  " + design.Value(field), 14, Added));
+            }
         if (sourceMessage.Value.Length > 0)
             rows.Add(Type(sourceMessage.Value, 13, Removed));
         rows.Add(
             Row(
-                ActionButton(
-                    "Back",
-                    () =>
-                    {
-                        reviewing.Value = false;
-                        SyncScene(design);
-                    }
-                ),
-                ActionButton(
-                    "Discard edits",
-                    () =>
-                        SourceAction(() =>
-                        {
-                            sourceFile = null;
-                            browsing.Value = true;
-                            sourceSelection.Value = 0;
-                            reviewing.Value = false;
-                        })
-                ),
+                ActionButton(pendingSwitch == null ? "Back" : "Cancel", CancelSwitch),
+                ActionButton("Discard edits", () => ResolveReview(false)),
                 new Spacer(),
-                ActionButton(
-                    "Save file",
-                    () =>
-                        SourceAction(() =>
-                        {
-                            file.Save();
-                            SyncScene(design);
-                            reviewing.Value = false;
-                            sourceMessage.Value = "Saved";
-                        }),
-                    true
-                )
+                ActionButton("Save file", () => ResolveReview(true), true)
             )
         );
         return new ScrollView(
@@ -380,26 +510,28 @@ public sealed partial class Workspace
         if (reviewing.Value)
             return ReviewSource(file, width, height);
         var design = file.Design;
-        void Switch(Action action)
-        {
-            StopLive();
-            shownScene = null;
-            playback?.Stop();
-            if (design.Dirty)
-                reviewing.Value = true;
-            else
-                action();
-        }
         var bar = Row(
-                ActionButton("Files", () => Switch(Browse)).Width(70),
-                Type(file.Name + (design.Dirty ? "  •" : ""), 13, Ink, true).Grow().FlexBasis(0),
+                StartAction("Projects", ShowProjects),
+                ActionButton("Files", Browse).Width(62),
+                Type(Path.GetFileName(file.Name) + (design.Dirty ? "  •" : ""), 13, Ink, true)
+                    .MinWidth(0)
+                    .Grow()
+                    .FlexBasis(0),
+                ActionButton("Code", OpenCode),
+                ActionButton("Save", SaveDocument, design.Dirty),
                 ModeTabs(design, width),
-                Tool(dark.Value ? "sun" : "moon", "Switch theme", () => ChooseTheme(!dark.Value)),
-                Tool("undo", "Undo", () => UpdateSource(design.Undo), false, design.CanUndo),
-                Tool("redo", "Redo", () => UpdateSource(design.Redo), false, design.CanRedo),
+                SettingsButton(),
+                Tool("undo", "Undo", () => History(false), false, file.CanUndo),
+                Tool("redo", "Redo", () => History(true), false, file.CanRedo),
                 ActionButton(
                     design.Dirty ? "Review" : "Reload",
-                    () => Switch(() => LoadSource(file.Name)),
+                    () =>
+                    {
+                        if (design.Dirty)
+                            RequestSwitch(null);
+                        else
+                            LoadSource(file.Name);
+                    },
                     design.Dirty
                 )
             )
@@ -411,7 +543,8 @@ public sealed partial class Workspace
                 Type(Path.GetFileName(project!.Project), 12, Muted),
                 new Spacer(),
                 Type(
-                    sourceMessage.Value != "" ? sourceMessage.Value
+                    file.RecoveryMessage != "" ? file.RecoveryMessage
+                        : sourceMessage.Value != "" ? sourceMessage.Value
                         : design.Dirty ? "Unsaved changes"
                         : connection.Value >= 0 ? "Flow"
                         : activeMotion.Value != null ? "Motion preview"

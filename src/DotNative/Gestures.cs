@@ -127,12 +127,14 @@ internal readonly record struct GestureConfig(
         Pan = 4,
         Pinch = 8,
         Rotation = 16,
-        SwipeBit = 32;
+        SwipeBit = 32,
+        Context = 64;
     internal static GestureConfig Default => new(0, 1, 0.5f, PanAxis.Free, SwipeDirection.None, 0);
 }
 
 internal sealed record GestureHandlers
 {
+    internal Action? ContextRequested { get; init; }
     internal Action<TapGesture>? Tap { get; init; }
     internal int TapCount { get; init; } = 1;
     internal Action<LongPressGesture>? LongPress { get; init; }
@@ -149,6 +151,8 @@ internal sealed record GestureHandlers
         get
         {
             byte mask = 0;
+            if (ContextRequested is not null)
+                mask |= GestureConfig.Context;
             if (Tap is not null)
                 mask |= GestureConfig.Tap;
             if (LongPress is not null)
@@ -183,6 +187,14 @@ internal sealed record GestureHandlers
 /// </summary>
 public static class GestureExtensions
 {
+    /// <summary>Handle a desktop secondary click or keyboard context request.</summary>
+    public static T OnContextRequested<T>(this T node, Action handler)
+        where T : Node
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        return With(node, g => g with { ContextRequested = handler });
+    }
+
     private static T With<T>(T node, Func<GestureHandlers, GestureHandlers> change)
         where T : Node
     {

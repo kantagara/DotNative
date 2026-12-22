@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="UiProbe.cs" />
+    <Compile Include="../bindings/CoveNative.g.cs" />
+    <Compile Include="../dotnative-app/Core.cs" />
+    <Content
+      Include="../target/release/cove.dll"
+      Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+      Link="cove.dll"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="../target/release/libcove.so"
+      Condition="$([MSBuild]::IsOSPlatform('Linux'))"
+      Link="libcove.so"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <Content
+      Include="../target/release/libcove.dylib"
+      Condition="$([MSBuild]::IsOSPlatform('OSX'))"
+      Link="libcove.dylib"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+  </ItemGroup>
+  <Target Name="BuildCove" BeforeTargets="PrepareForBuild">
+    <Exec Command="cargo build --locked --release -p cove" />
+  </Target>
+</Project>

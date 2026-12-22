@@ -326,5 +326,10 @@ finally
 Console.WriteLine("PASS Apple device schema compatibility and release signing/profile safety");
 
 CliToolingTests.Run();
+NativeRequirementsTests.Run();
+AppleBundleIdentityTests.Run();
+BindingsBuildDirectoryTests.Run();
+MobileCoreTests.Run();
+CoreCommandTests.Run();
 ContractGenerateTests.Run();
 KotlinGenerateTests.Run();

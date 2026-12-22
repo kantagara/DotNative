@@ -91,3 +91,77 @@ fn placeholder_color(field: &gtk::Entry, color: Option<[u8; 4]>) {
         }
     }
 }
+
+pub(super) fn multiline(node: &Node, id: u32, suppress: Rc<std::cell::Cell<bool>>) -> gtk::Widget {
+    let view: gtk::TextView = super::accessibility::widget_with_role(node.semantics.role);
+    view.set_wrap_mode(gtk::WrapMode::WordChar);
+    let echo = TextEchoRef::default();
+    // SAFETY: TEXT_ECHO always stores TextEchoRef on this widget.
+    unsafe { view.set_data(TEXT_ECHO, echo.clone()) };
+    let ime = echo.clone();
+    view.connect_preedit_changed(move |_, text| ime.borrow_mut().set_composing(!text.is_empty()));
+    let buffer = view.buffer();
+    buffer.set_enable_undo(true);
+    buffer.set_text(&node.text);
+    buffer.connect_changed(move |b| {
+        if !suppress.get() {
+            let (start, end) = b.bounds();
+            let text = b.text(&start, &end, true).to_string();
+            echo.borrow_mut().emitted(&text);
+            crate::events::emit(id, 2, 0., text);
+        }
+    });
+    gtk::ScrolledWindow::builder()
+        .child(&view)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build()
+        .upcast()
+}
+
+pub(super) fn configure_multiline(view: &gtk::TextView, node: &Node) {
+    let buffer = view.buffer();
+    let (start, end) = buffer.bounds();
+    let current = buffer.text(&start, &end, true);
+    // SAFETY: the view is alive throughout the read and only multiline writes this key.
+    if let Some(echo) = unsafe { view.data::<TextEchoRef>(TEXT_ECHO) } {
+        // SAFETY: the pointer refers to the view's retained TextEchoRef.
+        let apply = unsafe { echo.as_ref() }
+            .borrow_mut()
+            .should_apply(current.as_str(), &node.text);
+        if apply {
+            let (cursor, anchor) = crate::platform::text_echo::clamp_selection(
+                buffer.cursor_position(),
+                buffer.iter_at_mark(&buffer.selection_bound()).offset(),
+                node.text.chars().count() as i32,
+            );
+            buffer.set_text(&node.text);
+            buffer.select_range(
+                &buffer.iter_at_offset(cursor),
+                &buffer.iter_at_offset(anchor),
+            );
+        }
+    }
+    view.set_input_hints(if node.text_input.autocorrect() {
+        gtk::InputHints::SPELLCHECK
+    } else {
+        gtk::InputHints::NO_SPELLCHECK
+    });
+    let table = buffer.tag_table();
+    let tag = table.lookup("dotnative").unwrap_or_else(|| {
+        let tag = gtk::TextTag::new(Some("dotnative"));
+        table.add(&tag);
+        tag
+    });
+    tag.set_family((!node.typography.family.is_empty()).then_some(node.typography.family.as_ref()));
+    tag.set_size_points(f64::from(node.style.font_size) * 0.75);
+    tag.set_foreground_rgba(Some(&super::text::rgba(node.style.foreground)));
+    let (start, end) = buffer.bounds();
+    buffer.apply_tag(&tag, &start, &end);
+}
+
+pub(super) fn text_view(control: &gtk::Widget) -> Option<gtk::TextView> {
+    control
+        .downcast_ref::<gtk::ScrolledWindow>()?
+        .child()
+        .and_downcast::<gtk::TextView>()
+}

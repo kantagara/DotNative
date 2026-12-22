@@ -1,3 +1,4 @@
+using DotNative.FilePicker;
 using DotNative.Tooling;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -8,30 +9,14 @@ public static class Program
     public static void Main()
     {
         var builder = DotNativeApplication.CreateBuilder();
-#if STUDIO_APPKIT
-        builder.Services.AddSingleton<Hosting.IPreviewMenu>(Menu);
-#endif
+        builder.Services.AddFilePicker();
         builder.Build().Run<Workspace>();
     }
-
-#if STUDIO_APPKIT
-    private static readonly AppMenu Menu = new();
-
-    [System.Runtime.InteropServices.UnmanagedCallersOnly(EntryPoint = "dotnative_preview_menu")]
-    public static void InvokeMenu(uint command) => Menu.Invoke(command);
-
-    private sealed class AppMenu : Hosting.IPreviewMenu
-    {
-        public event Action<uint>? Invoked;
-
-        public void Invoke(uint command) => Invoked?.Invoke(command);
-    }
-#endif
 }
 
 public sealed partial class Workspace : Component
 {
-    private readonly ChartDocument document = ChartDocument.Open();
+    private ChartDocument document = ChartDocument.Open();
     private readonly State<string> property = new("Padding");
     private readonly State<ChartDocument.Change?> proposal = new(null);
     private readonly State<bool> time = new(false);
@@ -41,12 +26,12 @@ public sealed partial class Workspace : Component
     private readonly State<string> status = new("");
 
     private Text Label(string text, int size = 14, bool bold = false) =>
-        new Text(text).FontSize(size).Bold(bold).TextColor(bold ? Ink : Muted);
+        new Text(text).FontSize(EditorSize(size)).Bold(bold).TextColor(bold ? Ink : Muted);
 
     private Button ActionButton(string text, Action action, bool primary = false) =>
         new Button(text, action)
-            .Semantics(label: text)
-            .FontSize(13)
+            .Semantics(role: AccessibilityRole.Button, label: text)
+            .FontSize(EditorSize(13))
             .Padding(10, 7)
             .BackgroundColor(primary ? Accent : Tint)
             .TextColor(primary ? Color.White : Blue)
@@ -222,15 +207,30 @@ public sealed partial class Workspace : Component
     public override Element Build(BuildContext context)
     {
         var size = context.Get<ViewportSize>();
+        if (closing.Value)
+            return ClosePrompt();
         if (NeedsTheme)
             return Welcome(size.Width, size.Height);
+        if (settingsOpen.Value)
+            return Settings(size.Width, size.Height);
+        if (creating.Value)
+            return NewProject(size.Width, size.Height);
+        if (AtHome)
+            return ProjectHome(size.Width, size.Height);
+        return Content(size.Width, size.Height);
+    }
+
+    private Element Content(float width, float height)
+    {
+        if (Coding)
+            return CodeEditor(width, height);
         if (InProject)
-            return ProjectEditor(size.Width, size.Height);
+            return ProjectEditor(width, height);
         var live = snapshot.Value;
         if (live == null)
-            return Editor(size.Width, size.Height);
+            return Editor(width, height);
         return new VStack(
-            Toolbar(size.Width),
+            Toolbar(width),
             new ScrollView(
                 new VStack(
                     Row(

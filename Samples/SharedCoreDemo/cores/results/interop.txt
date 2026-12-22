@@ -1,0 +1,24 @@
+Testing rust
+Local stream PASS 18000 deliveries, 3600 snapshots in 15,20 ms
+Interop lifecycle PASS
+Read 18,33 ns, callback 5,12 ns
+Read 15,15 ns, callback 4,16 ns
+Read 12,61 ns, callback 3,30 ns
+Read 11,06 ns, callback 3,32 ns
+Read 10,36 ns, callback 3,15 ns
+Testing go
+Local stream PASS 18000 deliveries, 3600 snapshots in 13,97 ms
+Interop lifecycle PASS
+Read 86,24 ns, callback 22,41 ns
+Read 70,32 ns, callback 22,49 ns
+Read 70,26 ns, callback 22,30 ns
+Read 70,33 ns, callback 22,30 ns
+Read 70,55 ns, callback 22,41 ns
+Testing cpp
+Local stream PASS 18000 deliveries, 3600 snapshots in 24,33 ms
+Interop lifecycle PASS
+Read 12,72 ns, callback 3,33 ns
+Read 12,91 ns, callback 3,59 ns
+Read 12,60 ns, callback 3,12 ns
+Read 12,49 ns, callback 3,29 ns
+Read 12,79 ns, callback 3,31 ns

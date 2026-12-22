@@ -1,0 +1,39 @@
+name: Browser WASM
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/web-wasm.yml'
+      - 'src/DotNative.Web/**'
+      - 'native/web-layout/**'
+      - 'native/third_party/**'
+      - 'examples/WebCounter/**'
+      - 'tests/web/**'
+      - 'plugins/DotNative.FilePicker/**'
+      - 'native/core/**'
+      - 'src/DotNative/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --locked --release --target wasm32-unknown-unknown --manifest-path native/web-layout/Cargo.toml
+      - run: dotnet publish examples/WebCounter -c Release -o artifacts/browser
+      - run: |
+          npm install --prefix tests/web --no-save playwright@1.66.0
+          tests/web/node_modules/.bin/playwright install --with-deps chromium webkit
+      - run: |
+          python3 -m http.server 8142 --bind 127.0.0.1 --directory artifacts/browser/wwwroot &
+          trap 'kill $!' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8142/ >/dev/null
+          node tests/web/smoke.cjs
+          BROWSER=webkit node tests/web/smoke.cjs

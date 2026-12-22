@@ -4,6 +4,7 @@
 //! All AppKit calls below require the main thread, proven by `MainThreadMarker`; `unsafe`
 //! blocks that are plain objc2 binding calls carry no further invariant, the others say why.
 mod button;
+mod context;
 mod controls;
 mod gestures;
 mod interaction;
@@ -65,6 +66,7 @@ use text_view::*;
 use views::*;
 
 struct Registry {
+    _context: Option<context::ContextMonitor>,
     #[cfg(feature = "dev-host")]
     picker: Option<picker::Picker>,
     toolbar: Option<Retained<toolbar::NativeToolbar>>,
@@ -118,6 +120,7 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
             return -1;
         };
         *r = Some(Registry {
+            _context: context::ContextMonitor::install(),
             #[cfg(feature = "dev-host")]
             picker: picker::Picker::install(),
             toolbar: None,
@@ -147,7 +150,8 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
 impl crate::session::Presenter for Registry {
     fn present(&mut self, engine: &mut Engine, delta: &crate::PresentDelta) -> Result<()> {
         self.update_index(engine, delta);
-        let recycling = self.pool.plan(&self.applied, engine, delta);
+        let mut recycling = self.pool.plan(&self.applied, engine, delta);
+        recycling.reuse_static_children(&self.applied, engine, delta);
         // Revived views present nodes the snapshot no longer holds.
         let previous = recycling.previous(&self.applied);
         let plan = accessibility::plan(self, &previous, engine, delta, &recycling.transfers);

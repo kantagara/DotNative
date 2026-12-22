@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <WasmMainJSPath>main.js</WasmMainJSPath>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../plugins/DotNative.FilePicker/DotNative.FilePicker.csproj" />
+    <ProjectReference Include="../../src/DotNative.Web/DotNative.Web.csproj" />
+    <Compile Include="../../Samples/Counter/App.cs" Link="Counter.cs" />
+    <Content Include="../../src/DotNative.Web/dom.js" Link="wwwroot/dom.js" />
+    <Content
+      Include="../../native/web-layout/target/wasm32-unknown-unknown/release/dotnative_web_layout.wasm"
+      Link="wwwroot/layout.wasm"
+    />
+  </ItemGroup>
+  <Import Project="../../plugins/DotNative.FilePicker/buildTransitive/DotNative.FilePicker.targets" />
+</Project>

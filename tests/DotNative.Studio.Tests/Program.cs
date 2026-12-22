@@ -2,6 +2,12 @@ using DotNative;
 using DotNative.Studio;
 using DotNative.Tooling;
 
+if (args is ["--source-recovery-child", var recoveryRoot])
+{
+    SourceTests.EditThenWait(recoveryRoot);
+    return;
+}
+
 static void Check(bool ok)
 {
     if (!ok)
@@ -18,6 +24,44 @@ static void Reject(Action action)
         return;
     }
     throw new Exception("Expected rejection.");
+}
+var sample = new Workspace(TimeProvider.System);
+MenuItem Command(string title) =>
+    sample.BuildMenu().Menus.SelectMany(g => g.Items).Single(i => i.Title == title);
+Check(!Command("Save").IsEnabled && !Command("Undo").IsEnabled);
+sample.EditStyle("BarWidth:Mon", 24);
+Check(Command("Save").IsEnabled && Command("Undo").IsEnabled && !Command("Redo").IsEnabled);
+Command("Undo").InvokeAsync().GetAwaiter().GetResult();
+Check(!Command("Save").IsEnabled && Command("Redo").IsEnabled);
+Command("Redo").InvokeAsync().GetAwaiter().GetResult();
+Check(Command("Save").IsEnabled && Command("Undo").IsEnabled);
+
+var profileDir = Directory.CreateTempSubdirectory();
+try
+{
+    var store = new ThemePreference(profileDir.FullName);
+    var editor = new Workspace(TimeProvider.System, store);
+    editor.Pick(4, 0);
+    editor.EditStyle("BarWidth:Mon", 24, true);
+    editor.EditStyle("BarWidth:Mon", 26, true);
+    editor.Pick(4, 1);
+    editor.EditStyle("BarWidth:Tue", 13);
+    editor.EditStyle("BarRadius:Tue", 3);
+    Check(!File.Exists(store.TempoPath));
+    editor.SaveDocument();
+    var reloaded = new Workspace(TimeProvider.System, store);
+    Check(
+        reloaded.ChartSource == editor.ChartSource
+            && reloaded.ChartSource.Contains("\"Mon\" => 26")
+            && reloaded.ChartSource.Contains("\"Tue\" => 13")
+    );
+    File.WriteAllText(store.TempoPath, "external");
+    editor.SaveDocument();
+    Check(File.ReadAllText(store.TempoPath) == "external");
+}
+finally
+{
+    profileDir.Delete(true);
 }
 var doc = ChartDocument.Open();
 var original = doc.Source;
@@ -87,6 +131,33 @@ Check(
 );
 layers.Pick(4);
 Check(layers.Handle(new("read")) is { Property: "BarWidth", Value: 23 });
+var days = ChartDocument.Open();
+var tue = days.Propose("BarWidth:Tue", 15);
+Check(tue.After.Contains("\"Tue\" => 15"));
+days.Apply(tue);
+days.Apply(days.Propose("BarWidth:Fri", 16));
+days.Apply(days.Propose("BarWidth", 21));
+Check(
+    days.Read("BarWidth:Tue") == 15
+        && days.Read("BarWidth:Mon") == 21
+        && days.Read("BarWidth:Fri") == 16
+);
+days.Undo();
+Check(days.Read("BarWidth:Sun") == 23);
+days.Redo();
+days.Apply(days.Propose("BarWidth:Tue", 21));
+Check(!days.HasOverride("BarWidth:Tue") && days.HasOverride("BarWidth:Fri"));
+days.Apply(days.Propose("BarWidth:Fri", 21));
+days.Apply(days.Propose("BarWidth", 23));
+Check(days.Source == original);
+days.Apply(days.Propose("DaySize:Sat", 16));
+Check(days.Read("DaySize:Sat") == 16 && days.Read("DaySize:Tue") == 12);
+var method = days.MethodText("DaySize");
+var preview = days.PreviewMethod("DaySize", method.Replace("=> 16", "=> 18"));
+Check(preview.Read("DaySize:Sat") == 18 && days.Read("DaySize:Sat") == 16);
+days.Commit(preview);
+days.Undo();
+Check(days.Read("DaySize:Sat") == 16);
 var fixture = ChartDocument.Open();
 foreach (
     var (name, initial, next) in new (string, int, int)[]
@@ -141,12 +212,32 @@ try
     var settings = new ThemePreference(temp.FullName);
     var first = new Workspace(clock, settings);
     Check(first.NeedsTheme);
-    first.ChooseTheme(false);
+    first.PreviewTheme(false);
+    Check(first.NeedsTheme && settings.Load() == null);
+    first.ConfirmTheme();
+    Check(first.AtHome && first.Recent.Length == 0);
+    var folder = Path.Combine(temp.FullName, "Sample");
+    Directory.CreateDirectory(folder);
+    File.WriteAllText(
+        Path.Combine(folder, "App.cs"),
+        "class App { object Build()=>new Text(\"Hello\"); }"
+    );
+    first.LoadProject(folder);
+    first.LoadProject(folder);
+    Check(!first.AtHome && first.Recent.Length == 1);
     var reopened = new Workspace(clock, settings);
-    Check(!reopened.NeedsTheme && !reopened.IsDark);
+    Check(!reopened.NeedsTheme && !reopened.IsDark && reopened.AtHome);
+    Check(reopened.Recent.Single() == folder);
+    reopened.RememberProject(folder, true);
+    Check(settings.LoadRecent().Length == 0 && File.Exists(Path.Combine(folder, "App.cs")));
     reopened.ChooseTheme(true);
     var third = new Workspace(clock, settings);
     Check(!third.NeedsTheme && third.IsDark);
+    third.SetOptions(new(true, true, true));
+    var persisted = new Workspace(clock, settings);
+    Check(persisted.Options == new EditorOptions(true, true, true) && persisted.IsDark);
+    File.WriteAllText(Path.Combine(temp.FullName, "editor.txt"), "999");
+    Check(new Workspace(clock, settings).Options == default);
     File.WriteAllText(Path.Combine(temp.FullName, "theme.txt"), "bad-data");
     Check(new Workspace(clock, settings).NeedsTheme);
     Check(!new ThemePreference("").Save(true));

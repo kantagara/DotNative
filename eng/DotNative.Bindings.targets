@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="DotNative.Interop.targets" />
   <!-- Opt-in integration proof: compile the existing app and Rust renderer with
        the platform SDK's NativeAOT bindings support. Never used by normal builds. -->
   <PropertyGroup>

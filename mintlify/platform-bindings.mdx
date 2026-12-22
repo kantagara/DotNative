@@ -85,6 +85,12 @@ selects the SDK executable. The Mac proof defaults to the isolated SDK under
 update workloads automatically. Set `JAVA_HOME` to JDK 17 and `ANDROID_HOME` to
 the Android SDK when necessary.
 
+The installed CLI builds in its SDK cache under `~/.dotnative/sdk`. iOS and
+macOS bindings builds use `obj/DotNative/bindings` in the app instead when the
+app and the cache have no common top-level folder, for example an app in
+`/Volumes` or `/private/tmp`. The Apple SDK cannot assemble the app bundle
+across those locations. The CLI prints the final bundle path in both cases.
+
 Validated Mac SDK configuration: .NET SDK 10.0.300, Android workload 36.1.69,
 iOS/macOS workloads 26.5.10315, Xcode 26.6, Android NDK 29.0.14206865. Android
 staging currently pins those workload asset paths deliberately. A newer SDK

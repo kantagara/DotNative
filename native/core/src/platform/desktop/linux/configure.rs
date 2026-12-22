@@ -41,6 +41,9 @@ pub(super) fn configure_control(widget: &gtk::Widget, node: &Node) {
             configure_label(&label, node);
         }
     }
+    if let Some(view) = super::text_input::text_view(widget) {
+        super::text_input::configure_multiline(&view, node);
+    }
     if let Some(field) = widget.downcast_ref::<gtk::Entry>() {
         let current = field.text();
         // SAFETY: TEXT_ECHO is only ever set to a TextEchoRef in native_control.

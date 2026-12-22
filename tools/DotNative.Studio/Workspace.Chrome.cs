@@ -23,7 +23,7 @@ public sealed partial class Workspace
 
     private Text Type(string text, int size = 13, Color? color = null, bool heavy = false) =>
         new Text(text)
-            .FontSize(size)
+            .FontSize(EditorSize(size))
             .FontWeight(heavy ? FontWeight.SemiBold : FontWeight.Normal)
             .TextColor(color ?? Ink);
 
@@ -77,10 +77,10 @@ public sealed partial class Workspace
         }
         if (!live && !running.Value)
             items.Add(
-                Row(Mark("file"), Type("Open"))
+                Row(Mark("file"), Type("Projects"))
                     .Padding(6)
                     .Semantics(label: "Open project")
-                    .OnTap(Browse)
+                    .OnTap(ShowProjects)
             );
         items.Add(new Spacer());
         if (!live && width > 800)
@@ -94,13 +94,9 @@ public sealed partial class Workspace
             items.Add(Type(device.Value == 0 ? "Fit" : $"{device.Value} px", 12, Muted));
             items.Add(new Spacer());
         }
-        items.Add(
-            Tool(
-                dark.Value ? "sun" : "moon",
-                dark.Value ? "Use light theme" : "Use dark theme",
-                () => ChooseTheme(!dark.Value)
-            )
-        );
+        if (!live && !running.Value)
+            items.Add(ActionButton("Save", SaveDocument, TempoDirty));
+        items.Add(SettingsButton());
         if (!live && width > 580)
         {
             items.Add(Tool("undo", "Undo", Undo, false, document.CanUndo));
@@ -134,18 +130,20 @@ public sealed partial class Workspace
 
     private HStack StatusBar()
     {
-        var item = Layers[layer.Value];
+        _ = version.Value;
         return Row(
                 Mark("file", Muted, 13),
                 Type("App.cs", 12),
                 Mark("right", Dim, 11),
                 Type("Weekly chart", 12),
-                layer.Value > 0 ? Row(Mark("right", Dim, 11), Type(item.Name, 12)) : new VStack(),
+                layer.Value > 0 ? Row(Mark("right", Dim, 11), Type(LayerTitle, 12)) : new VStack(),
                 new Spacer(),
                 Type(
                     saveFailed.Value ? "Theme could not be saved"
                         : status.Value != "" ? status.Value
-                        : $"In memory   ·   Rev {version.Value}",
+                        : TempoDirty ? "Unsaved changes"
+                        : tempoExists ? "Saved"
+                        : "Tempo demo",
                     12,
                     Muted
                 ),
@@ -167,15 +165,29 @@ public sealed partial class Workspace
     {
         var items = new List<Element>
         {
-            Row(Mark("layers", Ink), Type("Layers", 13, Ink, true)).Height(43).Padding(14, 0),
+            Row(
+                    Mark("layers", Ink),
+                    Type("Layers", 13, Ink, true),
+                    new Spacer(),
+                    ActionButton("Code", OpenCode)
+                )
+                .Height(46)
+                .Padding(14, 0),
             Rule(),
-            Row(Mark("file", Muted, 15), Type("App.cs", 13, Ink, true)).Padding(14, 14),
+            Row(
+                    Mark("file", Muted, 15),
+                    Type("App.cs", 13, Ink, true),
+                    new Spacer(),
+                    Type(TempoDirty ? "Edited" : "", 11, Muted)
+                )
+                .Padding(12, 10)
+                .OnTap(OpenCode),
         };
         for (int i = 0; i < (collapsed.Value ? 1 : Layers.Length); i++)
         {
             int index = i;
             var item = Layers[i];
-            bool selected = layer.Value == i;
+            bool selected = layer.Value == i && dayIndex.Value < 0;
             var color = selected ? Blue : Ink;
             Element leading =
                 i == 0
@@ -189,7 +201,9 @@ public sealed partial class Workspace
                         Mark(Glyph(i), selected ? Blue : Muted, 15),
                         Type(item.Name, 13, color, selected),
                         new Spacer(),
-                        i >= 4 ? Type("×7", 11, Muted) : new VStack()
+                        i >= 4
+                            ? Mark(expanded.Value == i ? "down" : "right", Muted, 13)
+                            : new VStack()
                     )
                     .Padding(6, 0)
                     .Height(31)
@@ -200,9 +214,40 @@ public sealed partial class Workspace
                     .OnTap(() =>
                     {
                         collapsed.Value = false;
+                        var close = expanded.Value == index;
                         Pick(index);
+                        if (close)
+                            expanded.Value = -1;
                     })
             );
+            if (i >= 4 && expanded.Value == i)
+                for (int d = 0; d < Week.Length; d++)
+                {
+                    int day = d;
+                    bool active = layer.Value == i && dayIndex.Value == day;
+                    var custom = item.Fields.Any(f =>
+                        document.HasOverride(ChartDocument.Scoped(f, day))
+                    );
+                    items.Add(
+                        Row(
+                                Mark(Glyph(i), active ? Blue : Dim, 13),
+                                Type(Week[d], 12, active ? Blue : Ink, active),
+                                new Spacer(),
+                                Type(
+                                    $"{document.Read(ChartDocument.Scoped(item.Fields[0], day))} pt",
+                                    11,
+                                    custom ? Blue : Muted
+                                )
+                            )
+                            .Semantics(label: Week[d] + (i == 4 ? " bar" : " label"))
+                            .Height(29)
+                            .Padding(8, 0)
+                            .Margin(34, 1, 8, 1)
+                            .CornerRadius(4)
+                            .BackgroundColor(active ? Tint : Surface)
+                            .OnTap(() => Pick(index, day))
+                    );
+                }
         }
         return new VStack(items.ToArray()).BackgroundColor(Surface);
     }

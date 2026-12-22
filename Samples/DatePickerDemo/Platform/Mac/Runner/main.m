@@ -40,6 +40,8 @@ static void SyncSystemTheme(void) {
 @property(strong) NSTimer *timer;
 @property(strong) CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
 @property CFTimeInterval lastFrame;
+@property BOOL hidden;
+@property int32_t lastActivityCode;
 @end
 @implementation AppDelegate
 - (void)renderFrame {
@@ -63,7 +65,9 @@ static void SyncSystemTheme(void) {
     SyncSystemTheme();
     Check(dotnative_app_start(host.bounds.size.width,host.bounds.size.height));
     host.started = YES;
-    Check(dotnative_app_activity(NSApp.isActive ? 0 : 1));
+    self.hidden = NSApp.isHidden;
+    self.lastActivityCode = -1;
+    [self reportActivity:NSApp.isActive ? 0 : 1];
     NSTimeInterval interval = 1.0/60.0;
     if (@available(macOS 14.0, *)) {
         self.displayLink = [host displayLinkWithTarget:self selector:@selector(displayFrame:)];
@@ -81,10 +85,24 @@ static void SyncSystemTheme(void) {
     [self.window center]; [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
 }
-- (void)applicationDidBecomeActive:(NSNotification *)notification { Check(dotnative_app_activity(0)); }
-- (void)applicationDidResignActive:(NSNotification *)notification { Check(dotnative_app_activity(1)); }
-- (void)applicationDidHide:(NSNotification *)notification { Check(dotnative_app_activity(2)); }
-- (void)applicationDidUnhide:(NSNotification *)notification { Check(dotnative_app_activity(NSApp.isActive ? 0 : 1)); }
+- (void)reportActivity:(int32_t)activity {
+    if (!((MountView *)self.window.contentView).started) return;
+    // A late resign-active must not undo did-hide before the matching unhide.
+    int32_t next = self.hidden ? 2 : activity;
+    if (next == self.lastActivityCode) return;
+    self.lastActivityCode = next;
+    Check(dotnative_app_activity(next));
+}
+- (void)applicationDidBecomeActive:(NSNotification *)notification { [self reportActivity:0]; }
+- (void)applicationDidResignActive:(NSNotification *)notification { [self reportActivity:1]; }
+- (void)applicationDidHide:(NSNotification *)notification {
+    self.hidden = YES;
+    [self reportActivity:2];
+}
+- (void)applicationDidUnhide:(NSNotification *)notification {
+    self.hidden = NO;
+    [self reportActivity:NSApp.isActive ? 0 : 1];
+}
 // Custom schemes need CFBundleURLTypes in Info.plist; payloads are untrusted.
 - (void)application:(NSApplication *)application openURLs:(NSArray<NSURL *> *)urls {
     for (NSURL *url in urls) {

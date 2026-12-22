@@ -3,7 +3,10 @@
 Install the .NET tool to get the `dotnative` command. Requires the .NET 10 SDK.
 The package includes versioned SDK sources and templates; a repository clone is
 not required. Release packages restore prebuilt Rust renderers on demand.
-Build intermediates live in the local application-data directory (`~/.dotnative/sdk` on macOS).
+The installed tool creates its versioned SDK cache on first use. Linux uses
+`$XDG_DATA_HOME/DotNative/sdk` (default `~/.local/share/DotNative/sdk`), Windows
+uses `%LOCALAPPDATA%\DotNative\sdk` and macOS uses `~/.dotnative/sdk`.
+The cache directory need not exist yet. Its parent must be writable.
 
 To build a local feed with prebuilt renderers, run these steps on the target
 build host before packing the CLI. Replace the triple with your target.
@@ -63,6 +66,56 @@ tools and simulators, the Android SDK/NDK/JDK/adb devices, MSVC and the Windows
 SDK, or GTK 4. Each problem includes a fix command. Errors (`✗`) block builds and
 make the exit code 1; warnings (`!`) only affect some modes, such as a missing
 workload that hot reload does not need. `--json` writes a machine-readable report.
+
+## Generate bindings for a native core
+
+Install Clang on PATH.
+
+For automatic generation put `chat.h` in the app's `Cores/` folder and run
+`dotnative run mac --bindings`. This selects library `chat` and class
+`ChatNative` in the project's root namespace. Only top-level headers are
+discovered. To keep an existing header in place, run these commands from
+the app directory.
+
+```sh
+dotnative core add ../core/chat.h
+dotnative core list
+```
+
+Commit the resulting `Cores/chat.core.json` registration. Use `--platform mac`
+to restrict generation, or `--library`, `--class` and `--namespace` to
+override the inferred names. The CLI leaves the project file unchanged.
+Choose either automatic generation or the following manual commands.
+Run these commands from the repository root to preview the C# declarations
+for Cove's C header, write them to a generated file, then check for drift.
+
+```sh
+dotnative core inspect --header Samples/SharedCoreDemo/core/cove.h --library cove --namespace Demo --class CoveNative
+dotnative core generate --header Samples/SharedCoreDemo/core/cove.h --library cove --namespace Demo --class CoveNative --output Demo/CoveNative.g.cs
+dotnative core generate --header Samples/SharedCoreDemo/core/cove.h --library cove --namespace Demo --class CoveNative --output Demo/CoveNative.g.cs --check
+```
+
+Inspect prints only the generated C# to standard output. Generate creates
+parent directories and updates the destination only when its contents change.
+The path must end in `.g.cs`. The CLI refuses to replace symbolic links or files
+missing this generator's marker. A missing or stale file fails `--check`
+without writing. This checks generated source against the header. Test the
+compiled library separately to verify its exports and behavior.
+
+Enable `AllowUnsafeBlocks` in the consuming project. The generated class
+contains low-level `LibraryImport` methods and sequential structs. Desktop and
+manual generation require separate native packaging.
+
+For Android and iOS bindings or mobile publish, place Cargo.toml next to
+the registered header. After `dotnative core add ../trail/trail.h`, the next
+mobile build compiles the sibling trail crate and generates `TrailNative`. Install the Rust
+target for your device (`aarch64-linux-android` or `aarch64-apple-ios`) or
+simulator (`aarch64-apple-ios-sim`). Managed Android packages a cdylib.
+NativeAOT and iOS use a staticlib. Without a manifest, supply the compiled
+library under the target triple next to the header, such as
+`../trail/aarch64-apple-ios/libtrail.a`. See [mobile Rust integration](../../mintlify/core-interop.mdx).
+Keep ownership, callback lifetime, cancellation and dispatch rules in the managed adapter.
+See [Cove's managed adapter](../../Samples/SharedCoreDemo/dotnative-app/Core.cs).
 
 ## Repair missing dependencies
 

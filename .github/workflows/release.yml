@@ -27,7 +27,7 @@ on:
       publish:
         description: "Publish to nuget.org, tag and create the GitHub Release (off = dry run)"
         type: boolean
-        default: true
+        default: false
 
 concurrency:
   group: release
@@ -48,6 +48,11 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
+      - name: Require the public release repository for publication
+        if: inputs.publish && !(github.repository_id == '1502409452' && github.repository == 'kantagara/DotNative' && github.ref == 'refs/heads/main' && github.event.repository.private == false)
+        run: |
+          echo "::error::Use a dry run here. Publication requires the public DotNative main branch."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -195,6 +200,9 @@ jobs:
         run: |
           python3 scripts/pack-renderers.py artifacts/packages
           bash scripts/pack.sh artifacts/packages
+      # Separate public repositories, pinned in scripts/plugin-set.txt and published with the framework.
+      - name: Pack the pinned plugin set
+        run: bash scripts/pack-plugins.sh artifacts/packages
       - name: Generate CycloneDX SBOMs
         run: bash scripts/sbom.sh artifacts/sbom
       - name: Checksums
@@ -228,6 +236,8 @@ jobs:
         include:
           - platform: linux
             os: ubuntu-24.04
+          - platform: windows
+            os: windows-2025
           - platform: mac
             os: macos-15
           - platform: ios
@@ -266,14 +276,24 @@ jobs:
         with:
           name: release-packages
           path: release
+      - if: matrix.platform == 'windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
       - name: Apply release version
-        run: python3 scripts/check-versions.py --set "${{ needs.version.outputs.version }}"
+        shell: bash
+        run: |
+          python=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then python=python; fi
+          "$python" scripts/check-versions.py --set "${{ needs.version.outputs.version }}"
       - name: Build a new template app from the packed feed
+        shell: bash
         run: bash scripts/ci/template-smoke.sh release/packages ${{ matrix.platform }}
+      - name: Install the pinned plugin set from the packed feed
+        if: matrix.platform == 'mac'
+        run: bash scripts/ci/plugin-consumer.sh release/packages
 
   publish:
     needs: [version, pack, template-smoke]
-    if: inputs.publish
+    if: inputs.publish && github.repository_id == '1502409452' && github.repository == 'kantagara/DotNative' && github.ref == 'refs/heads/main' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # Required reviewers on this environment gate the release; the nuget.org

@@ -14,11 +14,16 @@ public sealed partial class RenderHost
     /// </summary>
     public LocalizationService Localization
     {
-        get => _localization ?? Attach(new LocalizationService());
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _localization ?? Attach(new LocalizationService());
+        }
         set
         {
             ArgumentNullException.ThrowIfNull(value);
             VerifyThread();
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (ReferenceEquals(value, _localization))
                 return;
             Attach(value);

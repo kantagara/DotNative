@@ -45,6 +45,8 @@
         "pages": [
           "components",
           "startup-and-di",
+          "shared-core",
+          "core-interop",
           "navigation",
           "adaptive-navigation",
           "navigation-headers",
@@ -77,6 +79,7 @@
         "pages": [
           "platforms",
           "desktop-preview",
+          "desktop-menus",
           "platform-bindings",
           "skia-renderer"
         ]

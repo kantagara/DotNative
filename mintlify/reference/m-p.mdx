@@ -36,6 +36,93 @@ Extends or implements `Attribute`
 MainThreadAttribute()
 ```
 
+## `MemoryPressureLevel`
+
+`DotNative` · Enum
+
+```csharp
+Warning = 0
+Critical = 1
+```
+
+## `Menu`
+
+`DotNative` · Class
+
+```csharp
+Menu(string title, params MenuItem[] items)
+string Title { get; }
+IReadOnlyList<MenuItem> Items { get; }
+```
+
+## `MenuBar`
+
+`DotNative` · Class
+
+```csharp
+MenuBar(params Menu[] menus)
+IReadOnlyList<Menu> Menus { get; }
+```
+
+## `MenuItem`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<MenuItem>`
+
+```csharp
+MenuItem(string title, Func<Task> action)
+MenuItem(string title, Action action)
+MenuItem Enabled(bool enabled)
+MenuItem Checked(bool isChecked)
+MenuItem Role(MenuRole role)
+MenuItem Shortcut(Key key, params Modifier[] modifiers)
+Task InvokeAsync()
+override string ToString()
+static bool operator !=(MenuItem? left, MenuItem? right)
+static bool operator ==(MenuItem? left, MenuItem? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(MenuItem? other)
+string Title { get; }
+bool IsEnabled { get; }
+bool? IsChecked { get; }
+MenuRole CommandRole { get; }
+MenuShortcut? Gesture { get; }
+```
+
+## `MenuRole`
+
+`DotNative` · Enum
+
+```csharp
+Normal = 0
+Settings = 1
+Undo = 2
+Redo = 3
+Layout = 4
+```
+
+## `MenuShortcut`
+
+`DotNative` · Struct
+
+Extends or implements `IEquatable<MenuShortcut>`
+
+```csharp
+MenuShortcut()
+MenuShortcut(Key Key, Modifier Modifiers)
+override string ToString()
+static bool operator !=(MenuShortcut left, MenuShortcut right)
+static bool operator ==(MenuShortcut left, MenuShortcut right)
+override int GetHashCode()
+override bool Equals(object obj)
+bool Equals(MenuShortcut other)
+void Deconstruct(out Key Key, out Modifier Modifiers)
+Key Key { get; init; }
+Modifier Modifiers { get; init; }
+```
+
 ## `MethodChannel`
 
 `DotNative.Plugins` · Class
@@ -76,6 +163,18 @@ Action<int>? DetentChanged { get; init; }
 ```csharp
 FullScreen = 0
 Sheet = 1
+```
+
+## `Modifier`
+
+`DotNative` · Enum
+
+```csharp
+None = 0
+Primary = 1
+Ctrl = 2
+Shift = 4
+Alt = 8
 ```
 
 ## `NamedChannels`
@@ -285,6 +384,7 @@ Android = 2
 MacOS = 3
 Windows = 4
 Linux = 5
+Web = 6
 ```
 
 ## `NativeProtocolMismatchException`
@@ -352,6 +452,17 @@ bool HandleDeepLinks { get; set; }
 TimeSpan NativeConfirmationTimeout { get; set; }
 ```
 
+## `NavigationRestoreResult`
+
+`DotNative` · Enum
+
+```csharp
+Restored = 0
+Missing = 1
+Invalid = 2
+Superseded = 3
+```
+
 ## `NavigationServices`
 
 `DotNative` · Class
@@ -359,6 +470,27 @@ TimeSpan NativeConfirmationTimeout { get; set; }
 ```csharp
 static IServiceCollection AddDotNativeNavigation(this IServiceCollection services, ScreenOptions? defaults = null)
 static IServiceCollection AddDotNativeNavigation(this IServiceCollection services, Action<NavigationOptions> configure)
+```
+
+## `NavigationSnapshot`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<NavigationSnapshot>`
+
+```csharp
+const int CurrentVersion = 1
+NavigationSnapshot(int Version, string AccountId, string[] Locations)
+override string ToString()
+static bool operator !=(NavigationSnapshot? left, NavigationSnapshot? right)
+static bool operator ==(NavigationSnapshot? left, NavigationSnapshot? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(NavigationSnapshot? other)
+void Deconstruct(out int Version, out string AccountId, out string[] Locations)
+int Version { get; init; }
+string AccountId { get; init; }
+string[] Locations { get; init; }
 ```
 
 ## `NavigationTitleDisplay`
@@ -407,6 +539,7 @@ None = 3
 Extends or implements `ReactiveSource`, `IAsyncDisposable`
 
 ```csharp
+IAsyncDisposable ObserveCheckpoints(IApplicationLifecycle lifecycle, INavigationStateStore store, string accountId, Action<Exception> onError)
 Navigator(IServiceScopeFactory scopes, IUiDispatcher dispatcher, PresentationTarget? target = null)
 Task PushAsync<T>(string? title = null)
 Task<TResult?> PushAsync<TScreen, TResult>(object? arguments = null, string? title = null)
@@ -422,6 +555,8 @@ Task<bool> DismissAsync<TResult>(TResult result)
 Task<bool> MaybeDismissAsync()
 Task<bool> OpenUriAsync(string uri)
 IReadOnlyList<string> SaveState()
+Task SaveCheckpointAsync(INavigationStateStore store, string accountId, CancellationToken cancellationToken = default(CancellationToken))
+Task<NavigationRestoreResult> RestoreOnLaunchAsync(INavigationStateStore store, string accountId, CancellationToken cancellationToken = default(CancellationToken))
 Task<bool> RestoreAsync(IEnumerable<string> locations)
 IDisposable ConnectActivations(IApplicationActivations activations)
 ValueTask DisposeAsync()
@@ -845,6 +980,14 @@ bool Equals(PresentationTarget? other)
 void Deconstruct(out NativePlatform Platform)
 NativePlatform Platform { get; init; }
 static PresentationTarget Local { get; }
+```
+
+## `PreviewSourceExtensions`
+
+`DotNative` · Class
+
+```csharp
+static T TrackSource<T>(this T node, string file = "", int line = 0, string member = "")
 ```
 
 ## `PrimaryButton`

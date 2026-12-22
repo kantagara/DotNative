@@ -55,3 +55,13 @@ mod virtual_list_smoke;
     all(feature = "desktop", target_os = "linux")
 ))]
 pub(crate) mod row_recycling;
+
+#[cfg(any(
+    test,
+    all(
+        any(target_os = "windows", target_os = "linux"),
+        feature = "desktop",
+        any(feature = "dev-host", feature = "managed-host")
+    )
+))]
+mod window_activity;

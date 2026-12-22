@@ -106,7 +106,7 @@ pub extern "C" fn dotnative_app_system_theme(theme: i32) -> i32 {
 }
 #[no_mangle]
 pub extern "C" fn dotnative_app_activity(activity: i32) -> i32 {
-    if !(0..=2).contains(&activity) {
+    if !matches!(activity, 0..=2 | 4 | 5) {
         return -1;
     }
     queue(5, &activity.to_le_bytes());

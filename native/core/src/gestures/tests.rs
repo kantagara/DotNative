@@ -31,8 +31,9 @@ fn gesture_payload_validation() {
         (63, 2, 1, 3, 1)
     );
     assert!(parse(60, &gestures(0, 1, 0.5, 0, 0, 0)).is_ok());
+    assert!(parse(60, &gestures(64, 1, 0.5, 0, 0, 0)).is_ok());
     for bad in [
-        gestures(64, 1, 0.5, 0, 0, 0),
+        gestures(128, 1, 0.5, 0, 0, 0),
         gestures(1, 0, 0.5, 0, 0, 0),
         gestures(1, 4, 0.5, 0, 0, 0),
         gestures(2, 1, 0.05, 0, 0, 0),

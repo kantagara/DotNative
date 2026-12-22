@@ -68,6 +68,10 @@ internal static partial class Preview
                 Console.Write(CommandLine.FormatHelp(command));
                 return 0;
             }
+            if (command == CliCommands.CoreAdd || command == CliCommands.CoreList)
+                return CoreProject.Run(parsed, Console.Out, CoreBindings.Generate);
+            if (command == CliCommands.CoreInspect || command == CliCommands.CoreGenerate)
+                return CoreCommand.Run(parsed, Console.Out, Console.Error, CoreBindings.Generate);
             if (command == CliCommands.Mcp)
             {
                 await DeveloperServer.Run(
@@ -291,7 +295,12 @@ internal static partial class Preview
                 physicalIos ? "ios-device" : platform
             );
             Directory.CreateDirectory(output);
-            var plugins = await DiscoverPlugins(projectFile, refreshAssets: true);
+            var plugins = await DiscoverPlugins(
+                projectFile,
+                refreshAssets: true,
+                mobileTarget: platform
+            );
+            var requirements = plugins.Plan(app, platform);
             if (plugins.Any(p => p.Entry.Length == 0))
                 throw new NotSupportedException(
                     "This app references managed native plugins. Use run <platform> --bindings --project <path>; remote mobile preview cannot execute device SDK bindings."
@@ -343,7 +352,12 @@ internal static partial class Preview
             string[] launchArgs;
             if (physicalIos)
             {
-                var pluginObject = await BuildApplePlugins(plugins, output, true);
+                var pluginObject = await BuildApplePlugins(
+                    plugins,
+                    output,
+                    true,
+                    requirements: requirements
+                );
                 var product = await BuildPhysicalIos(
                     app,
                     output,
@@ -351,7 +365,8 @@ internal static partial class Preview
                     bundle,
                     previewCore ?? Path.Combine(cargoOut, target, "release/libcore.a"),
                     team!,
-                    pluginObject
+                    pluginObject,
+                    requirements
                 );
                 await Exec(
                     "xcrun",
@@ -382,6 +397,7 @@ internal static partial class Preview
                 StageAndroidPlugins(
                     plugins,
                     native,
+                    requirements,
                     Path.Combine(app, "Platform/Android/app/build.gradle"),
                     bundle
                 );
@@ -389,21 +405,13 @@ internal static partial class Preview
                 var xml = XDocument.Load(
                     Path.Combine(app, "Platform/Android/app/src/main/AndroidManifest.xml")
                 );
-                xml.Root!.AddFirst(
-                    new XElement(
-                        "uses-permission",
-                        new XAttribute(
-                            XName.Get("name", "http://schemas.android.com/apk/res/android"),
-                            "android.permission.INTERNET"
-                        )
-                    )
-                );
                 AndroidManifestFragments.Merge(
                     xml,
                     plugins.Select(plugin =>
                         AndroidManifestFragments.FragmentPath(plugin.Directory)
                     )
                 );
+                requirements.MergeAndroid(xml, preview: true);
                 WriteIfChanged(manifest, xml.ToString());
                 var libs = Path.Combine(native, "obj/DotNative/jniLibs/arm64-v8a");
                 Directory.CreateDirectory(libs);
@@ -473,7 +481,13 @@ internal static partial class Preview
                 var sdkPath = (
                     await Capture("xcrun", ["--sdk", appleSdk, "--show-sdk-path"])
                 ).Trim();
-                var pluginObject = await BuildApplePlugins(plugins, output, false, platform);
+                var pluginObject = await BuildApplePlugins(
+                    plugins,
+                    output,
+                    false,
+                    platform,
+                    requirements
+                );
                 string[] pluginLink = pluginObject is null
                     ? []
                     :
@@ -505,6 +519,7 @@ internal static partial class Preview
                     Path.Combine(output, "bundle.stamp.json"),
                     [
                         Path.Combine(app, ios ? "Platform/iOS" : "Platform/Mac"),
+                        Path.Combine(output, "apple-frameworks.args"),
                         previewCore ?? Path.Combine(cargoOut, target, "release/libcore.a"),
                         .. (pluginObject is null ? Array.Empty<string>() : new[] { pluginObject }),
                         .. entitlementLink.Where(File.Exists),
@@ -513,6 +528,7 @@ internal static partial class Preview
                         Path.Combine(sdkPath, "SDKSettings.json"),
                     ],
                     [dest],
+                    requirements.Describe(),
                     name,
                     bundle,
                     target,
@@ -566,7 +582,8 @@ internal static partial class Preview
                         name,
                         bundle,
                         ios,
-                        Path.Combine(app, "Platform", ios ? "iOS" : "Mac", "Info.plist")
+                        Path.Combine(app, "Platform", ios ? "iOS" : "Mac", "Info.plist"),
+                        requirements
                     );
                     if (ios)
                         await BuildLaunchScreen(app, dest, appleSdk);
@@ -893,7 +910,8 @@ internal static partial class Preview
         string name,
         string bundle,
         bool ios,
-        string? overlayPath = null
+        string? overlayPath = null,
+        NativeRequirements? requirements = null
     )
     {
         var dict = new XElement("dict");
@@ -954,6 +972,7 @@ internal static partial class Preview
                 Add(key, new XElement(entries[index + 1]));
             }
         }
+        requirements?.MergeIos(dict);
         new XDocument(
             new XDeclaration("1.0", "UTF-8", null),
             new XElement("plist", new XAttribute("version", "1.0"), dict)

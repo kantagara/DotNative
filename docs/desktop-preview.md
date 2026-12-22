@@ -52,6 +52,15 @@ host do not execute in the renderer process.
 
 ## Publishing a standalone application
 
+On Windows, generated projects recognize both `win-x64` and `win-arm64`.
+Use the matching Visual Studio developer shell. If an older template produces
+a DLL without an executable on ARM64, add `win-arm64` alongside `win-x64` in
+the Windows `_DesktopHost` condition or regenerate the project with RC6.
+
+The installed Linux CLI creates its SDK cache under `$XDG_DATA_HOME/DotNative/sdk`
+or `~/.local/share/DotNative/sdk` on first publish. A clean account can start
+with an empty data directory. Use a writable absolute path for `XDG_DATA_HOME`.
+
 `dotnative publish windows` and `dotnative publish linux` build an application that
 runs in a single process, with no development host, TCP socket or preview token.
 The NativeAOT executable owns `main`; the Rust core is a shared library beside it
@@ -231,3 +240,18 @@ The WidgetSamples regression also opens the automatic-height 10,000-row list,
 scrolls rapidly in both directions, and checks rendered viewport coverage and
 bounded mounted rows on composition frames. This covers a finite tested scroll
 rate; it does not promise zero latency for arbitrary jumps beyond the cache.
+
+## Studio desktop commands in RC6 development builds
+
+Use **File → Open Project** to choose a .csproj, **Open Folder** to browse a source directory, or **New Project** to create an app from the bundled template. The Browse button selects a parent directory. Studio remembers the new project and opens App.cs.
+
+| Command | macOS | Windows and Linux |
+| --- | --- | --- |
+| New Project | Command+N | Ctrl+N |
+| Open Project | Command+O | Ctrl+O |
+| Open Folder | Command+Shift+O | Ctrl+Shift+O |
+| Save | Command+S | Ctrl+S |
+| Undo / Redo | Command+Z / Command+Shift+Z | Ctrl+Z / Ctrl+Shift+Z |
+| Code | Command+Shift+K | Ctrl+Shift+K |
+
+Edits stay in memory until Save. The framework supplies the menu bar and keyboard shortcuts. File and directory dialogs use [FilePicker](native-plugin-packages.md#filepicker-in-rc6-development-builds).

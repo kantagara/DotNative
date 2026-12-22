@@ -70,6 +70,7 @@ jobs:
               - packaging/**
               - plugins/**
               - native/core/**
+              - native/third_party/**
               - eng/**
               - scripts/**
               - Samples/Counter/**
@@ -96,6 +97,7 @@ jobs:
             android:
               - *build
               - native/core/**
+              - native/third_party/**
               - eng/**
               - packaging/DotNative.App/**
               - packaging/DotNative.Native.Android/**
@@ -107,6 +109,7 @@ jobs:
             desktop:
               - *build
               - native/core/**
+              - native/third_party/**
               - native/winui/**
               - tools/DotNative.DevHost/**
               - tests/native/**
@@ -126,6 +129,7 @@ jobs:
               - scripts/ci/jobs/desktop-publish.sh
               - tests/native/**
               - native/core/**
+              - native/third_party/**
               - native/winui/**
             fni:
               - *build
@@ -327,6 +331,13 @@ jobs:
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: ${{ matrix.arch }}
+      - name: Check Windows menu state and minimum window size
+        if: matrix.os == 'windows'
+        shell: cmd
+        run: |
+          cl /nologo /utf-8 /std:c++17 /EHsc /Inative\plugins\cpp tests\native\desktop-menus\window.cpp native\plugins\desktop\DesktopMenu.cpp tests\native\desktop-menus\transport.c user32.lib /Fe:window-test.exe
+          if errorlevel 1 exit /b 1
+          window-test.exe
       - run: bash scripts/ci/jobs/desktop-publish.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

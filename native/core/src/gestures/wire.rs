@@ -25,7 +25,7 @@ pub(crate) fn parse(opcode: u8, bytes: &[u8]) -> Result<(u32, Payload)> {
                 swipe: p.u8()?,
                 flags: p.u8()?,
             };
-            if gestures.mask > 63
+            if gestures.mask > 127
                 || !(1..=3).contains(&gestures.tap_count)
                 || !gestures.long_press.is_finite()
                 || !(0.1..=10.).contains(&gestures.long_press)

@@ -80,7 +80,7 @@ int main(void) {
         p=[NSMutableData data];word(p,1);word(p,2);word(p,2);word(p,3);op(commands,4,p);ops++;
         p=[NSMutableData data];word(p,2);float layout[]={200,100,0,0};[p appendBytes:layout length:16];
         uint8_t flags[]={0,0,0,0};[p appendBytes:flags length:4];op(commands,8,p);ops++;
-        op(commands,60,gestures(2,63,2,1,3));ops++;
+        op(commands,60,gestures(2,127,2,1,3));ops++;
         // Pull-to-refresh on the scroll view; swipe actions on the scroll content
         // (node 4) so node 2 carries only the opcode 60 recognizers counted below.
         p=[NSMutableData data];word(p,3);byte(p,1);byte(p,1);word(p,0);op(commands,61,p);ops++;
@@ -110,6 +110,24 @@ int main(void) {
         id<NSGestureRecognizerDelegate> delegate=click.delegate; assert(delegate);
         assert([delegate gestureRecognizerShouldBegin:click]);
         while(dotnative_poll_event((uint8_t[512]){0},512)) {}
+        // Send requests through the application monitor and verify bubbling from
+        // a focused child to the nearest subscribed wrapper.
+        [window orderFront:nil];
+        NSPoint point=[target convertPoint:NSMakePoint(10,10) toView:nil];
+        [NSApp sendEvent:[NSEvent mouseEventWithType:NSEventTypeRightMouseDown location:point
+            modifierFlags:0 timestamp:0 windowNumber:window.windowNumber context:nil
+            eventNumber:1 clickCount:1 pressure:1]];
+        assert(received(2,46,-2,""));
+        NSButton *child=[[NSButton alloc] initWithFrame:NSMakeRect(0,0,80,22)];
+        [target addSubview:child];
+        assert([window makeFirstResponder:child]);
+        NSString *f10=[NSString stringWithFormat:@"%C",(unichar)NSF10FunctionKey];
+        [NSApp sendEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown location:point
+            modifierFlags:NSEventModifierFlagShift timestamp:0 windowNumber:window.windowNumber
+            context:nil characters:f10 charactersIgnoringModifiers:f10 isARepeat:NO keyCode:109]];
+        assert(received(2,46,-2,""));
+        [child removeFromSuperview];
+        puts("PASS AppKit secondary click and Shift+F10 context requests");
         // Drive the target's actions with recognizers in fixed states: synthetic
         // NSEvents do not reach recognizers without a running, active app.
         FakeClick *fakeClick=[[FakeClick alloc] initWithTarget:nil action:nil];

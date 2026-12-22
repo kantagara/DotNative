@@ -6,6 +6,7 @@ internal static class SemanticsTests
 {
     public static void Run()
     {
+        RequestsDuringFlush();
         var dispatcher = new Dispatcher();
         var native = new NativeModel();
         Model = native;
@@ -164,6 +165,45 @@ internal static class SemanticsTests
         Check(buffer.WrittenSpan[16] == 50 && payload.Length == 28);
         Check(payload[4..10].SequenceEqual(new byte[] { 6, 0, 3, 1, 1 | 4 | 32, 2 }));
         Check(Encoding.UTF8.GetString(payload, 18, 2) == "Ok");
+    }
+
+    private sealed class CallbackTransport(NativeModel model) : ICommandTransport
+    {
+        public Action? DuringFlush;
+
+        public void Flush(ReadOnlySpan<byte> commands)
+        {
+            model.Flush(commands);
+            var callback = DuringFlush;
+            DuringFlush = null;
+            callback?.Invoke();
+        }
+    }
+
+    private static void RequestsDuringFlush()
+    {
+        var dispatcher = new Dispatcher();
+        var native = new NativeModel();
+        var transport = new CallbackTransport(native);
+        var target = new AccessibilityFocusTarget();
+        using var host = new RenderHost(
+            new Factory(() => new Text("Status").AccessibilityFocusTarget(target)),
+            dispatcher,
+            transport
+        );
+        host.RenderNow();
+        for (int i = 0; i < 32; i++)
+            host.Announce($"Message {i}");
+        host.MoveAccessibilityFocus(target);
+        transport.DuringFlush = () =>
+        {
+            host.Announce("Next frame");
+            host.MoveAccessibilityFocus(target);
+            host.MoveAccessibilityFocus(target);
+        };
+        dispatcher.Drain();
+        Check(native.Announcements.Count == 33 && native.Announcements[^1].Text == "Next frame");
+        Check(native.AccessibilityFocus.SequenceEqual([native.Root, native.Root]));
     }
 
     private static IReadOnlyDictionary<uint, AccessibilitySemantics> GetHost(RenderHost host) =>

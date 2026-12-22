@@ -1,0 +1,21 @@
+[package]
+name = "dotnative-web-layout"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+dotnative-core = { path = "../core" }
+
+[profile.release]
+opt-level = "s"
+strip = true
+lto = true
+
+# Taffy 0.11.0 with local fixes, see native/third_party/taffy/PATCHES.md.
+[patch.crates-io]
+taffy = { path = "../third_party/taffy" }

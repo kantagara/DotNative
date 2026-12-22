@@ -12,6 +12,13 @@ pub(super) struct NativeMeasurer {
     pub(super) buttons: Prototypes<NSButton>,
 }
 impl Measure for NativeMeasurer {
+    fn adaptive_measure_cache(&self) -> bool {
+        true
+    }
+    fn width_only_text_measurement(&self) -> bool {
+        // Both cell types use cellSizeForBounds at the requested width and 1e9 height.
+        true
+    }
     fn validate_style(&self, node: &Node) -> Result<()> {
         // Unsupported presentation features degrade; only real protocol or
         // asset errors (e.g. font registration) reject the transaction.

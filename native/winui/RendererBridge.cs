@@ -67,6 +67,7 @@ public static unsafe partial class WinUIBridge
         internal float[] Transform = [];
         internal Matrix4x4 Projection = Matrix4x4.Identity;
         internal uint Pan;
+        internal bool ContextMenu;
         internal bool Enabled,
             Clip;
         internal int Flow,
@@ -159,7 +160,8 @@ public static unsafe partial class WinUIBridge
                 r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
             var interaction = r.ReadUInt32();
             n.Enabled = (interaction & 1) != 0;
-            n.Pan = interaction >> 1;
+            n.Pan = (interaction >> 1) & 3;
+            n.ContextMenu = (interaction & 8) != 0;
             n.Clip = r.ReadUInt32() != 0;
             n.Flow = r.ReadInt32();
             n.Visibility = r.ReadInt32();
@@ -922,6 +924,21 @@ public static unsafe partial class WinUIBridge
         private bool _panInstalled;
         private uint? _pointer;
         private Point _start;
+        private bool _contextInstalled;
+
+        private void InstallContext(Renderer owner)
+        {
+            _contextInstalled = true;
+            // WinUI unifies secondary click, Shift+F10 and the Menu key here.
+            Root.ContextRequested += (_, e) =>
+            {
+                if (!Active || owner.Updating || !Node.ContextMenu || e.Handled)
+                    return;
+                e.Handled = true;
+                owner.Emit(Node.Id, 46, -2, "");
+            };
+        }
+
         private void InstallPan(Renderer owner)
         {
             if (_panInstalled)
@@ -1025,6 +1042,8 @@ public static unsafe partial class WinUIBridge
             var prior = Node;
             if (!measuring && _presented && n.Kind == 15 && n.Selected != prior.Selected)
                 _pendingTabEntrance = true;
+            if (!measuring && owner != null && n.ContextMenu && !_contextInstalled)
+                InstallContext(owner);
             if (!measuring && owner != null && (n.Pan != 0 || _panInstalled))
             {
                 if (n.Pan != 0) InstallPan(owner);
@@ -1064,7 +1083,10 @@ public static unsafe partial class WinUIBridge
                 n.Flow == 2 ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             Root.Visibility = n.Visibility == 2 ? Visibility.Collapsed : Visibility.Visible;
             Root.IsHitTestVisible = n.Enabled;
-            ApplyAccessibility(Root, n);
+            // Expose a button's name on the peer that implements InvokePattern.
+            // Measurement controls must retain their raw accessibility view.
+            if (!measuring)
+                ApplyAccessibility(Content is Button button ? button : Root, n);
             if (Root.RenderTransform is not CompositeTransform transform)
                 Root.RenderTransform = transform = new CompositeTransform();
             transform.TranslateX = n.Transform[0];
@@ -1302,7 +1324,22 @@ public static unsafe partial class WinUIBridge
             {
                 FocusRevision = n.FocusRevision;
                 if (n.Focus && Content is Control input)
+                {
                     input.Focus(FocusState.Programmatic);
+                    if (input is TextBox box && n.Minimum == -1 && !_echo.Composing)
+                    {
+                        string text = box.Text;
+                        int Boundary(float offset)
+                        {
+                            int index = Math.Clamp((int)offset, 0, text.Length);
+                            if (index > 0 && index < text.Length && char.IsSurrogatePair(text, index - 1))
+                                index--;
+                            return index;
+                        }
+                        int start = Boundary(n.Value);
+                        box.Select(start, Math.Max(0, Boundary(n.Maximum) - start));
+                    }
+                }
             }
         }
     }
@@ -1311,6 +1348,7 @@ public static unsafe partial class WinUIBridge
     {
         internal readonly DesktopWindowXamlSource Source = new();
         internal PreviewPicker? Picker;
+        internal Element? SmokeEditor;
         internal readonly Canvas Root = new();
         internal readonly Canvas MeasurementRoot = new() { Opacity = 0, IsHitTestVisible = false };
         private readonly Dictionary<uint, Element> _measurementControls = new();
@@ -1381,7 +1419,7 @@ public static unsafe partial class WinUIBridge
         private (int Width, int Height) _size;
         private NavigationRegression? _navigationRegression;
         private WindowRegression? _windowRegression;
-        private readonly nint _host;
+        internal readonly nint Host;
         private readonly string _radioGroupPrefix = $"dotnative-{Guid.NewGuid():N}-";
         private readonly delegate* unmanaged[Cdecl]<uint, uint, float, byte*, int, void> _emit;
 
@@ -1391,7 +1429,7 @@ public static unsafe partial class WinUIBridge
         )
         {
             _emit = emit;
-            _host = host;
+            Host = host;
             Source.Initialize(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(host));
             var surface = new Grid();
             surface.Children.Add(Root);
@@ -1734,7 +1772,7 @@ public static unsafe partial class WinUIBridge
             foreach (var e in Elements.Values)
                 e.ReportScroll(this);
             if (_windowRegression is null && Environment.GetEnvironmentVariable("DOTNATIVE_WINUI_WINDOW_TEST") == "1")
-                _windowRegression = new WindowRegression(_host);
+                _windowRegression = new WindowRegression(Host);
             if (_navigationRegression is null
                 && Environment.GetEnvironmentVariable("DOTNATIVE_WINUI_NAVIGATION_TEST") == "1")
                 _navigationRegression = new NavigationRegression(this);
@@ -1844,6 +1882,84 @@ public static unsafe partial class WinUIBridge
 
     private static readonly Dictionary<nint, Renderer> Renderers = new();
 
+    private static bool IsTextEditor(DependencyObject? focused) => FindEditor(focused) != null;
+
+    private static DependencyObject? FindEditor(DependencyObject? focused)
+    {
+        while (focused != null)
+        {
+            if (focused is TextBox or PasswordBox or RichEditBox)
+                return focused;
+            if (focused is not UIElement)
+                return null;
+            focused = VisualTreeHelper.GetParent(focused);
+        }
+        return null;
+    }
+
+    // -1 means document focus. Otherwise bit 0 is Undo, bit 1 is Redo.
+    // Password controls consume commands without exposing any history.
+    [UnmanagedCallersOnly(
+        EntryPoint = "dotnative_winui_editor_history",
+        CallConvs = [typeof(CallConvCdecl)]
+    )]
+    public static int EditorHistory(nint host, int action) => RouteEditorHistory(host, action);
+
+    private static int RouteEditorHistory(nint host, int action)
+    {
+        try
+        {
+            foreach (var renderer in Renderers.Values)
+            {
+                if (renderer.Host != host || renderer.Root.XamlRoot is not { } root)
+                    continue;
+                var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root);
+                var editor = FindEditor(focused as DependencyObject);
+                if (editor == null)
+                    return -1;
+                if (editor is not TextBox text || text.IsReadOnly)
+                    return 0;
+                int state = (text.CanUndo ? 1 : 0) | (text.CanRedo ? 2 : 0);
+                if (action == 1 && text.CanUndo)
+                    text.Undo();
+                else if (action == 2 && text.CanRedo)
+                    text.Redo();
+                return state;
+            }
+            return -1;
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+    }
+
+    // Called on the HWND pump thread before TranslateAccelerator. XAML islands
+    // share an HWND across controls, so Win32 GetFocus cannot identify editors.
+    [UnmanagedCallersOnly(
+        EntryPoint = "dotnative_winui_editor_focused",
+        CallConvs = [typeof(CallConvCdecl)]
+    )]
+    public static int EditorFocused(nint host)
+    {
+        try
+        {
+            foreach (var renderer in Renderers.Values)
+            {
+                if (renderer.Host != host || renderer.Root.XamlRoot is not { } root)
+                    continue;
+                var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root);
+                return IsTextEditor(focused as DependencyObject) ? 1 : 0;
+            }
+            return 0;
+        }
+        catch (Exception)
+        {
+            // During teardown, avoid delivering a possible edit to the canvas.
+            return 1;
+        }
+    }
+
     [UnmanagedCallersOnly(
         EntryPoint = "dotnative_winui_create",
         CallConvs = [typeof(CallConvCdecl)]
@@ -1932,6 +2048,55 @@ public static unsafe partial class WinUIBridge
         }
     }
 
+    private static PresentationNode SmokeInput(uint revision, float start, float end) => new()
+        {
+            Id = uint.MaxValue, Kind = 5, Width = 240, Height = 44,
+            Padding = [0, 0, 0, 0], Transform = [0, 0, 1, 1, 0],
+            FontSize = 14, Weight = 400, Opacity = 1, Enabled = true,
+            Input = [0, 0, 0, 0, 0], Text = "a😀b", Focus = true,
+            FocusRevision = revision, Minimum = -1, Value = start, Maximum = end,
+        };
+
+    private static void SmokeTextSelection(Renderer renderer)
+    {
+        var field = renderer.SmokeEditor ?? throw new InvalidOperationException("Missing smoke editor");
+        renderer.SmokeEditor = null;
+        renderer.Updating = true;
+        try
+        {
+            field.Apply(SmokeInput(1, 1, 3), renderer);
+            var text = (TextBox)field.Content;
+            if (text.SelectionStart != 1 || text.SelectionLength != 2)
+                throw new InvalidOperationException("Expected UTF-16 selection");
+            text.Select(3, 0);
+            field.Apply(SmokeInput(1, 1, 3), renderer);
+            if (text.SelectionStart != 3 || text.SelectionLength != 0)
+                throw new InvalidOperationException("Retained selection was replayed");
+            field.Apply(SmokeInput(2, 2, 2), renderer);
+            if (text.SelectionStart != 1 || text.SelectionLength != 0)
+                throw new InvalidOperationException("Caret split a surrogate pair");
+            Console.WriteLine("PASS WinUI UTF-16 selection, retained caret and surrogate boundary");
+            renderer.Root.UpdateLayout();
+            if (!text.Focus(FocusState.Programmatic))
+                throw new InvalidOperationException("Could not focus WinUI history editor");
+            text.Select(1, 0);
+            text.SelectedText = "x";
+            if (!text.CanUndo || RouteEditorHistory(renderer.Host, 0) < 1)
+                throw new InvalidOperationException($"Missing WinUI history, undo={text.CanUndo} focus={text.FocusState}");
+            if (text.Text != "ax😀b" || RouteEditorHistory(renderer.Host, 1) < 1 || text.Text != "a😀b")
+                throw new InvalidOperationException("Focused WinUI editor did not undo the insertion");
+            if (RouteEditorHistory(renderer.Host, 2) < 2 || text.Text != "ax😀b")
+                throw new InvalidOperationException("Focused WinUI editor did not redo the insertion");
+            Console.WriteLine("PASS WinUI undo and redo routed to the focused editor");
+        }
+        finally
+        {
+            field.Active = false;
+            renderer.Root.Children.Remove(field.Root);
+            renderer.Updating = false;
+        }
+    }
+
     private static void SmokeTabPresentation(Renderer renderer)
     {
         PresentationNode Tab(int selected) => new()
@@ -1994,11 +2159,27 @@ public static unsafe partial class WinUIBridge
     {
         try
         {
+            if (id == 0)
+            {
+                // Mount before the first message pump so the XAML island can
+                // load the TextBox template and participate in keyboard focus.
+                var renderer = Renderers[handle];
+                var input = SmokeInput(0, 0, 0);
+                var field = renderer.SmokeEditor = new Element(input, renderer);
+                renderer.Root.Children.Add(field.Root);
+                field.Apply(input, renderer);
+                return 0;
+            }
             var element = Renderers[handle].Elements[id];
             if (element.Content is not Button button)
                 throw new InvalidOperationException("Expected WinUI Button");
+            if (IsTextEditor(button) || IsTextEditor(null)
+                || !IsTextEditor(new TextBox()) || !IsTextEditor(new PasswordBox())
+                || !IsTextEditor(new RichEditBox()))
+                throw new InvalidOperationException("WinUI editor shortcut classification failed");
             var peer = new ButtonAutomationPeer(button);
             ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+            SmokeTextSelection(Renderers[handle]);
             SmokeTabPresentation(Renderers[handle]);
             var picker = Renderers[handle].Picker = new PreviewPicker(Renderers[handle]);
             picker.Command(1);

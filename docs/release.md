@@ -48,7 +48,11 @@ All third-party actions are pinned to full commit SHAs; Dependabot updates them.
 
 1. Merge to `main` with green CI.
 2. Actions → **Release** → **Run workflow** on `main`. Defaults (`prerelease`,
-   `beta`) produce the next beta; untick `publish` for a dry run.
+   `beta`) rehearse the next beta. Select `rc` for a release candidate.
+   Publication is off by default. Enable it only on the public
+   `kantagara/DotNative` main branch after reviewing the package contents.
+   This workflow checks repository ID `1502409452`, visibility, name and ref.
+   Private branches support dry runs only. Their tags can differ from the public release history.
 3. The workflow builds `libcore.a` for iOS, iOS Simulator, macOS and Android,
    packs every package (`scripts/pack.sh`; deterministic, SourceLink metadata,
    embedded PDBs), verifies package layout, writes CycloneDX SBOMs
@@ -82,7 +86,79 @@ bash scripts/nuget-audit.sh                      # NuGet advisories as errors
 cargo deny --manifest-path native/core/Cargo.toml check
 bash scripts/ci/build-mobile-app.sh ios          # or android; Samples/Counter
 bash scripts/pack-local.sh                       # all packages into bin/packages
+bash scripts/ci/plugin-registration.sh           # plugin add and DNPLUGIN003, no network
 bash scripts/ci/template-smoke.sh bin/packages ios
 bash scripts/ci/template-smoke.sh bin/packages android
 bash scripts/ci/template-smoke.sh bin/packages mac  # Apple silicon, ad hoc signature, no launch
 ```
+
+## Candidate packages and the plugin set
+
+Between releases the checkout carries the last published version, so a plain
+`pack-local.sh` feed has the same numbers as NuGet.org with different contents.
+Give a candidate its own version. The script refuses a published version, a feed
+that already contains files and uncommitted changes. It stamps a temporary clone
+of HEAD, then packs the framework and the plugins against it.
+
+~~~sh
+DOTNATIVE_PACKAGE_VERSION=0.1.0-rc.5.local.1 \
+  DOTNATIVE_PACKAGE_FEED=/tmp/dotnative-candidate bash scripts/pack-local.sh
+bash scripts/ci/plugin-consumer.sh /tmp/dotnative-candidate
+~~~
+
+`0.1.0-rc.5.local.1` sorts after rc.5 and before rc.6. The plugins then require
+that exact candidate or later, so public rc.5 cannot satisfy them.
+
+[`scripts/plugin-set.txt`](../scripts/plugin-set.txt) pins the source commit of
+each plugin released with the framework. The release workflow packs these commits,
+attests them and publishes them with the framework packages. Raise the plugin's
+`Version` when its code changes, because nuget.org never replaces a published
+version. Update a pin after its commit is on the plugin's `main`.
+Set `DOTNATIVE_PLUGIN_REMOTE` to a directory of clones named after the package
+IDs to pack offline.
+
+`plugin-consumer.sh` works outside the repository with empty caches. It installs
+the CLI and template from the feed, adds every pinned plugin twice with
+`dotnative plugin add`, requires unchanged files after the second pass and
+builds Release. It compares the SHA-256 of each restored DotNative archive with
+the feed and fails if two DotNative assemblies declare the same public type.
+The mac leg of `template-smoke` runs it against the release packages.
+This managed build does not compile the Swift and Kotlin plugin sources. Use
+[`mobile-core-consumer.sh`](../scripts/ci/mobile-core-consumer.sh) for device builds.
+
+Set `DOTNATIVE_STANDALONE_FEED` to a directory with the preview.18 packages of
+Permissions, Plugins.Core and Plugins.Build to check that `plugin add` returns
+`DNPLUGIN003` without editing files and that the build reports it after
+`dotnet package add`. CI covers the same rule with generated packages in
+`scripts/ci/plugin-registration.sh`.
+
+## Candidate compatibility and installation
+
+Run `bash scripts/ci/api-compat.sh` from a development checkout. The .NET SDK
+compares the public managed assemblies in DotNative, DeviceInfo and FilePicker
+with the released version in Directory.Build.props. Pass the prior version
+explicitly in a checkout already stamped for the candidate, for example
+`bash scripts/ci/api-compat.sh 0.1.0-rc.5`. A missing member fails the build.
+The check does not cover native ABI, protocol changes or runtime behavior.
+
+The template smoke installs the local CLI into a temporary tool directory
+and creates a new app with its own template hive, NuGet packages and HTTP cache.
+It adds the matching FilePicker package twice, checks that source and project
+files stay identical after the second invocation, then verifies the version and
+source of each DotNative dependency in the restore graph. Linux and Windows use a separate copy for plugin registration and publish the
+clean app against a prebuilt renderer. Linux starts with a missing XDG data
+directory and blocks Rust and Clang. Windows checks the app, core and WinUI
+DLLs using Git Bash and the Visual Studio build environment. Run
+`bash scripts/ci/template-smoke.sh bin/packages windows` from that environment.
+The Apple and Android builds include the plugin.
+
+To check an upgrade on Apple Silicon, first build a candidate feed in a
+separate version-stamped checkout. Run the following from the repository root.
+
+~~~sh
+bash scripts/ci/verify-public-mac.sh 0.1.0-rc.5 0.1.0-rc.6 /absolute/path/to/candidate-feed
+~~~
+
+The script keeps the public template's source and platform runners and verifies
+the signatures before and after the upgrade. This checks local ad hoc signing.
+Store signing, installation on a fresh OS and first launch require separate runs.

@@ -1,5 +1,5 @@
 ---
-title: "Build native apps in C#"
+title: "DotNative cross-platform UI for C# and .NET"
 sidebarTitle: "Introduction"
 description: "Write a component once. DotNative lays it out with Rust and Taffy, then mounts the platform’s own controls."
 ---
@@ -32,6 +32,8 @@ public sealed class Counter : Component
 Reading `count.Value` during `Build()` subscribes the component to changes. Press the button and the next build describes the new text. The managed runtime sends a binary diff to Rust. The native adapter updates the existing label.
 
 ## Choose a target
+
+For a complete example, follow the [iOS and Android walkthrough](https://dotnative.dev/csharp-native-mobile-apps/) or [compare Windows, macOS and Linux builds](https://dotnative.dev/csharp-cross-platform-desktop/).
 
 | Target | Native controls | Build and run |
 | --- | --- | --- |

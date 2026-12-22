@@ -1,0 +1,11 @@
+<Project>
+  <!-- A plain dotnet build type-checks the component. The repository CLI
+       supplies its in-process entry point and platform-specific targets. -->
+  <ItemGroup Condition="'$(DotNativeBindingsPlatform)' == ''">
+    <ProjectReference Include="../../../src/DotNative/DotNative.csproj" />
+  </ItemGroup>
+  <Import
+    Project="../../Directory.Build.targets"
+    Condition="'$(DotNativeBindingsPlatform)' != ''"
+  />
+</Project>

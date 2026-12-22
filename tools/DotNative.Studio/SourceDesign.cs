@@ -31,8 +31,20 @@ internal sealed partial class SourceDesign
     private int cursor;
     private readonly Dictionary<Field, string> changes = new();
     private Dictionary<Field, string> saved = new();
+    internal string? CodeBaseline { get; set; }
+    internal bool CodeChanged => CodeBaseline != null && Render() != CodeBaseline;
+    internal Action? OnEdit;
+
+    internal void Branch()
+    {
+        edits.RemoveRange(cursor, edits.Count - cursor);
+    }
+
     public bool Dirty =>
-        changes.Count != saved.Count || changes.Any(x => saved.GetValueOrDefault(x.Key) != x.Value);
+        CodeBaseline != null
+            ? CodeChanged
+            : changes.Count != saved.Count
+                || changes.Any(x => saved.GetValueOrDefault(x.Key) != x.Value);
     public bool CanUndo => cursor > 0;
     public bool CanRedo => cursor < edits.Count;
     public List<Layer> Layers { get; } = [];
@@ -42,7 +54,11 @@ internal sealed partial class SourceDesign
 
     public string SavedValue(Field field) => saved.GetValueOrDefault(field, field.Start);
 
-    public void MarkSaved() => saved = new(changes);
+    public void MarkSaved()
+    {
+        saved = new(changes);
+        CodeBaseline = null;
+    }
 
     internal static SyntaxNode Validate(string source)
     {
@@ -177,10 +193,11 @@ internal sealed partial class SourceDesign
         var current = Value(field);
         if (current == value)
             return;
-        edits.RemoveRange(cursor, edits.Count - cursor);
+        Branch();
         edits.Add(new(field, current, value));
         cursor++;
         Assign(field, value);
+        OnEdit?.Invoke();
     }
 
     private void Assign(Field field, string value)

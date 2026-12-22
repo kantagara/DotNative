@@ -24,6 +24,13 @@ static int32_t flush(NSMutableData *commands) {
     [commands replaceBytesInRange:NSMakeRange(12,4) withBytes:&operations];
     return dotnative_flush(commands.bytes,commands.length);
 }
+static void requestSelection(NSMutableData *commands, uint32_t id, float start, float end, uint32_t revision) {
+    NSMutableData *p=[NSMutableData data]; word(p,id);
+    float offsets[] = {start, -1, end};
+    [p appendBytes:offsets length:sizeof(offsets)];
+    word(p,revision); word(p,1); word(p,0);
+    op(commands,9,p);
+}
 static void text(NSMutableData *commands, uint32_t id, NSString *value) {
     NSData *utf8=[value dataUsingEncoding:NSUTF8StringEncoding];
     NSMutableData *p=[NSMutableData data]; word(p,id); word(p,(uint32_t)utf8.length); [p appendData:utf8]; op(commands,2,p);
@@ -91,6 +98,31 @@ int main(void) {
         assert(!submit.hasMarkedText);
         commands=batch(); text(commands,3,@"after composition"); assert(flush(commands)==0);
         assert([submit.string isEqualToString:@"after composition"]);
+
+        // A private pasteboard keeps the user's clipboard intact. Exercise
+        // AppKit editing with UTF-16 ranges and an unrelated framework update.
+        NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
+        [board declareTypes:@[NSPasteboardTypeString] owner:nil];
+        commands=batch(); requestSelection(commands,3,6,17,1); assert(flush(commands)==0);
+        assert(NSEqualRanges(submit.selectedRange, NSMakeRange(6, 11)));
+        assert([submit writeSelectionToPasteboard:board types:submit.writablePasteboardTypes]);
+        assert([[board stringForType:NSPasteboardTypeString] isEqualToString:@"composition"]);
+        commands=batch(); text(commands,7,@"Other"); assert(flush(commands)==0);
+        assert(window.firstResponder == submit);
+        assert(NSEqualRanges(submit.selectedRange, NSMakeRange(6, 11)));
+        [board clearContents];
+        assert([board setString:@"語😄" forType:NSPasteboardTypeString]);
+        drain();
+        assert([submit readSelectionFromPasteboard:board]);
+        assert([submit.string isEqualToString:@"after 語😄"]);
+        assert(NSEqualRanges(submit.selectedRange, NSMakeRange(9, 0)));
+        assert(count(3,2,0)==1);
+        commands=batch(); text(commands,3,submit.string);
+        requestSelection(commands,3,8,8,2); assert(flush(commands)==0);
+        // A caret inside a UTF-16 surrogate pair snaps to the previous boundary.
+        assert(NSEqualRanges(submit.selectedRange, NSMakeRange(7, 0)));
+        [board releaseGlobally];
+        NSLog(@"PASS AppKit selection, focus, private pasteboard and Unicode edit event");
 
         int images=0;
         for(NSImageView *view in all(window.contentView,@"NSImageView")) if(view.image) images++;

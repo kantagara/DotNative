@@ -13,12 +13,22 @@ use super::*;
 use crate::platform::apple::transaction::NoLayerAnimations;
 
 impl NativeRegistry {
+    /// Fully synchronize an independently driven UIKit registry after a successful flush.
+    /// Leaves queued control actions for the caller. Application hosts use the incremental
+    /// presenter, which also applies accessibility and dispatches those actions.
+    pub fn sync(&mut self, engine: &Engine) -> Result<()> {
+        let delta = crate::PresentDelta::full();
+        let visit = delta::Visit::new(engine, &delta);
+        let recycling = self.pool.plan(&self.applied, engine, &delta);
+        self.sync_delta(engine, &delta, &visit, &recycling)
+    }
+
     /// Call only after Engine::flush succeeds. Returns before UIKit draws the
     /// run-loop frame. Objective-C exceptions remain fatal, not rollback events.
     /// A full delta visits every node; otherwise each phase visits the ids in
     /// `visit` (see `delta.rs`). `recycling` holds the row transfers, parks and
     /// evictions of this commit.
-    pub(super) fn sync(
+    pub(super) fn sync_delta(
         &mut self,
         engine: &Engine,
         delta: &crate::PresentDelta,

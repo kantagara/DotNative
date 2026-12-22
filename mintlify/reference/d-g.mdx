@@ -50,6 +50,15 @@ Inline = 1
 Wheels = 2
 ```
 
+## `DesktopContextMenu`
+
+`DotNative` · Class
+
+```csharp
+static T ContextMenu<T>(this T node, params MenuItem[] items)
+static Task<bool> ShowAsync(params MenuItem[] items)
+```
+
 ## `DesktopNavigationPresentation`
 
 `DotNative` · Enum
@@ -57,6 +66,26 @@ Wheels = 2
 ```csharp
 Automatic = 0
 Composed = 1
+```
+
+## `DesktopWindowOptions`
+
+`DotNative` · Class
+
+Extends or implements `IEquatable<DesktopWindowOptions>`
+
+```csharp
+DesktopWindowOptions(string title, int minimumWidth = 0, int minimumHeight = 0)
+override string ToString()
+static bool operator !=(DesktopWindowOptions? left, DesktopWindowOptions? right)
+static bool operator ==(DesktopWindowOptions? left, DesktopWindowOptions? right)
+override int GetHashCode()
+override bool Equals(object? obj)
+bool Equals(DesktopWindowOptions? other)
+Func<CancellationToken, Task<bool>>? CanCloseAsync { get; init; }
+string Title { get; }
+int MinimumWidth { get; }
+int MinimumHeight { get; }
 ```
 
 ## `DialogButton`
@@ -223,6 +252,7 @@ IServiceCollection Services { get; }
 `DotNative` · Class
 
 ```csharp
+static Func<float, float> Keyframes(Func<float, float> easing, params (float Time, float Value)[] points)
 static float Linear(float progress)
 static float EaseInOut(float progress)
 static float EaseOut(float progress)
@@ -310,6 +340,8 @@ RightToLeft = 2
 Extends or implements `ReactiveSource`
 
 ```csharp
+void RequestCaret(int offset)
+void RequestSelection(int start, int length)
 void RequestFocus()
 void Unfocus()
 FocusNode()
@@ -381,11 +413,55 @@ ExtraBold = 800
 Black = 900
 ```
 
+## `FormController`
+
+`DotNative` · Class
+
+Extends or implements `ReactiveSource`, `IDisposable`
+
+```csharp
+FormField Register(State<string> value, Func<string, string?>? validate = null, Func<string, CancellationToken, Task<string?>>? validateAsync = null)
+void Cancel()
+void Reset()
+Task<FormResult> ValidateAsync(CancellationToken cancellationToken = default(CancellationToken))
+Task<FormResult> SubmitAsync(Func<CancellationToken, Task> save, CancellationToken cancellationToken = default(CancellationToken))
+void Dispose()
+FormController()
+bool IsBusy { get; }
+```
+
+## `FormField`
+
+`DotNative` · Class
+
+Extends or implements `IDisposable`
+
+```csharp
+void Dispose()
+State<string> State { get; }
+FocusNode Focus { get; }
+string? Error { get; }
+bool IsEnabled { get; set; }
+```
+
+## `FormResult`
+
+`DotNative` · Enum
+
+```csharp
+Valid = 0
+Submitted = 1
+Invalid = 2
+Busy = 3
+Canceled = 4
+```
+
 ## `GestureExtensions`
 
 `DotNative` · Class
 
 ```csharp
+static T OnContextRequested<T>(this T node, Action handler)
 static T OnTap<T>(this T node, Action handler, int count = 1)
 static T OnTap<T>(this T node, Action<TapGesture> handler, int count = 1)
 static T OnLongPress<T>(this T node, Action handler, TimeSpan? minimumDuration = null)

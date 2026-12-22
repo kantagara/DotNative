@@ -30,14 +30,101 @@ pub(super) fn label(mtm: MainThreadMarker) -> Retained<NSTextField> {
     label.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
     label
 }
+
+// Retain only the uniform attributes, never the label string. A handful of
+// styles covers alternating labels during both measurement and presentation.
+fn label_value(n: &Node) -> Retained<objc2_foundation::NSAttributedString> {
+    use objc2::AnyThread;
+    use objc2_foundation::{NSAttributedString, NSDictionary};
+    type Key = (crate::protocol::TypographyStyle, f32, [u8; 4], u8);
+    type Attributes = Retained<NSDictionary<NSString, objc2::runtime::AnyObject>>;
+    thread_local! {
+        static STYLES: std::cell::RefCell<Vec<(Key, Attributes)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    if n.text.is_empty()
+        || !n.text_runs.is_empty()
+        || n.font_asset.is_some()
+        || !n.font_axes.is_empty()
+        || !n.typography.family.is_empty()
+    {
+        return attributed_text(n).into_super();
+    }
+    let key = (
+        n.typography.clone(),
+        n.style.font_size,
+        n.style.foreground,
+        n.text_alignment(),
+    );
+    let attrs = STYLES.with_borrow(|styles| {
+        styles
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v.clone())
+    });
+    if let Some(attrs) = attrs {
+        // SAFETY: these attributes were produced by attributed_text for this same style.
+        return unsafe {
+            NSAttributedString::initWithString_attributes(
+                NSAttributedString::alloc(),
+                &NSString::from_str(&n.text),
+                Some(&attrs),
+            )
+        };
+    }
+    let value = attributed_text(n);
+    // SAFETY: a nonempty uniform label has one run starting at UTF-16 index zero.
+    let attrs = unsafe { value.attributesAtIndex_effectiveRange(0, std::ptr::null_mut()) };
+    STYLES.with_borrow_mut(|styles| {
+        if styles.len() == 4 {
+            styles.remove(0);
+        }
+        styles.push((key, attrs));
+    });
+    value.into_super()
+}
+
+#[cfg(test)]
+#[test]
+fn uniform_label_attributes_match_fresh_values_across_reuse_and_eviction() {
+    let mut engine = crate::tests::engine();
+    engine.flush(&crate::tests::initial()).unwrap();
+    let mut n = engine.node(2).unwrap().clone();
+    n.typography.alignment = 4;
+    for i in 0..9 {
+        match i {
+            1 => n.resolved_flow = 2,
+            2 => n.style.font_size += 3.,
+            3 => n.style.foreground = [255, 80, 0, 200],
+            4 => n.typography.weight = 700,
+            5 => n.typography.letter_spacing = 2.,
+            6 => n.typography.decoration = 3,
+            7 => n.typography.family = "Helvetica".into(),
+            8 => n.typography.family = "".into(),
+            _ => {}
+        }
+        for text in ["Hello", "Ćao 🦀", ""] {
+            n.text = text.into();
+            assert!(label_value(&n).isEqualToAttributedString(&attributed_text(&n)));
+        }
+    }
+}
+
 pub(super) fn configure_label(view: &NSTextField, n: &Node) {
-    view.setStringValue(&NSString::from_str(&n.text));
-    view.setAlignment(text_alignment(n));
-    view.setMaximumNumberOfLines(max_lines(n));
-    view.setLineBreakMode(line_break(n));
-    view.setFont(Some(&styled_font(n)));
-    view.setTextColor(Some(&color(n.style.foreground)));
-    view.setAttributedStringValue(&attributed_text(n));
+    if view.alignment() != text_alignment(n) {
+        view.setAlignment(text_alignment(n));
+    }
+    if view.maximumNumberOfLines() != max_lines(n) {
+        view.setMaximumNumberOfLines(max_lines(n));
+    }
+    if view.lineBreakMode() != line_break(n) {
+        view.setLineBreakMode(line_break(n));
+    }
+    // Uniform nonempty values already specify font and color for every glyph.
+    if n.text.is_empty() || !n.text_runs.is_empty() {
+        view.setFont(Some(&styled_font(n)));
+        view.setTextColor(Some(&color(n.style.foreground)));
+    }
+    view.setAttributedStringValue(&label_value(n));
 }
 pub(super) fn configure_button(view: &NSButton, n: &Node) {
     view.setAttributedTitle(&attributed_text(n));

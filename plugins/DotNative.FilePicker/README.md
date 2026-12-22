@@ -42,12 +42,68 @@ dotnet run --project tools/DotNative.Cli -- plugin generate --project plugins/Do
 
 The build fails with `DNCH100` while they are stale (`plugin generate --check` verifies without writing). Native errors surface as `NativeChannelException` (a `PluginException`) with the native code.
 
-Current scope: one local file of any type and a read-only stream. Type filters, multiple selection, and persistent grants are not included. Windows uses a modal native dialog; cancellation cannot dismiss that dialog until it returns. Linux requires an active GTK4 window and local filesystem selection. An unavailable presenter, non-local document provider, or native access failure is returned as a `PluginException`, never as an empty successful selection. Native source edits require restarting `dotnative run`; C# UI edits use the existing hot reload session.
+Use `await picker.PickManyAsync(cancellationToken)` for one multi-select dialog. Dismissal returns an empty list. A cancelled token throws. Dispose each returned file independently, including files you skip.
+
+```csharp
+var files = await picker.PickManyAsync(cancellationToken);
+try
+{
+    foreach (var file in files)
+    {
+        await using var stream = await file.OpenReadAsync(cancellationToken);
+        Console.WriteLine(file.Name);
+    }
+}
+finally
+{
+    await Task.WhenAll(files.Select(file => file.DisposeAsync().AsTask()));
+}
+```
+
+The typed contract hash changed. Rebuild native hosts and managed code together. The original `PickAsync` call and single-selection message are unchanged. Scoped reads do not filter by type or persist grants. Desktop path filters are described below. Windows uses a modal native dialog; cancellation cannot dismiss that dialog until it returns. Linux requires an active GTK4 window and local filesystem selection. An unavailable presenter, non-local document provider, or native access failure is returned as a `PluginException`, never as an empty successful selection. Native source edits require restarting `dotnative run`; C# UI edits use the existing hot reload session.
 
 | Platform | Picker | File access | Verification |
 | --- | --- | --- | --- |
 | Android | System document provider | Provider URI, scoped for the operation | Existing Android plugin fixture; device/OEM behavior may vary |
 | iOS | Document picker | Security-scoped URL and coordinated reads | Existing iOS source/build path; physical-device behavior needs separate validation |
-| macOS | AppKit `NSOpenPanel` sheet | Security-scoped URL and coordinated reads | Apple Silicon app preview selected a fixture and read its bytes through the managed stream |
-| Windows | Modal `IFileOpenDialog` | Local path, scoped stream | Windows 11 ARM64 native harness selected a fixture, read it through the plugin handlers, and released the stream; Rust renderer and WinUI NativeAOT renderer built and started, but the VM did not expose the modal dialog to UI automation |
+| macOS | AppKit `NSOpenPanel` and `NSSavePanel` sheets | Security-scoped URL and coordinated reads | Apple Silicon app preview selected a fixture and read its bytes through the managed stream |
+| Windows | Modal `IFileOpenDialog` and `IFileSaveDialog` | Local path, scoped stream | Windows 11 ARM64 native harness selected a fixture, read it through the plugin handlers, and released the stream; Rust renderer and WinUI NativeAOT renderer built and started, but the VM did not expose the modal dialog to UI automation |
 | Linux | GTK4 `GtkFileChooserNative` | Local path, scoped stream | Debian 12 ARM64 GTK4 4.8.3 Xvfb app preview selected a fixture and read its bytes through the NativeAOT DevHost; NuGet manifest discovery and native archive build passed |
+
+## Experimental browser adapter
+
+The browser-wasm package target copies the ES module into wwwroot.
+Register it before starting the app so the file dialog opens synchronously
+inside the user's click or key event.
+
+```js
+import * as picker from "./dotnative.file-picker.js";
+runtime.setModuleImports("dotnative.file-picker", picker);
+```
+
+Use the same AddFilePicker registration, PickAsync and OpenReadAsync as
+on desktop. The browser supplies a File without its local path. Reads use
+Blob.slice in chunks of at most 64 KiB. Dispose both the file and its streams.
+Only one selection can be active. Cancelling a token releases the pending
+request and ignores late results. Browsers control dismissal of their own
+dialog. Use a browser supporting the file input cancel event.
+
+### Local paths on desktop
+
+On macOS, Windows and Linux, use `await picker.PickFilePathAsync(token)` for an existing local file or `await picker.PickFolderAsync(token)` for an existing directory. Dismissing either dialog returns null. These methods do not create a stream handle or persist access grants. Providers without local path support throw `NotSupportedException`. Use `PickAsync` or `PickManyAsync` for portable, scoped reads.
+
+For filtered Open and Save As on the three desktops, pass extensions without
+dots or wildcards. The suggested name is a single file name.
+
+```csharp
+var source = await picker.PickFilteredFilePathAsync(["cs", "csproj"], token);
+var destination = await picker.PickSaveFilePathAsync("Notes.txt", ["txt"], token);
+```
+
+Both methods return a local path or null on dismissal. Save As displays the
+system dialog without creating or overwriting the destination. Show any
+write error to the user and preserve the draft. Do not append an extension
+after the overwrite prompt. Filters guide the native dialog. Validate the
+selected format before writing. A provider without desktop support can throw
+`NotSupportedException`. Cancellation on Windows may wait for the modal dialog
+to close. Upgrade the managed package and rebuild its native plugin together.

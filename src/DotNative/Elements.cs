@@ -13,6 +13,12 @@ public abstract class Component : Element
         throw new NotSupportedException("Override Build(BuildContext context).");
 
     public virtual Element Build(BuildContext context) => Build();
+
+    /// <summary>Reactive application menu of the root component on desktop.</summary>
+    public virtual MenuBar? BuildMenu() => null;
+
+    /// <summary>Reactive primary window settings on the desktop root. Null leaves the window unchanged.</summary>
+    public virtual DesktopWindowOptions? BuildWindow() => null;
 }
 
 public readonly record struct Color(byte R, byte G, byte B, byte A = 255)

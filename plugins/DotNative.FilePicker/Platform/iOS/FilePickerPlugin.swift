@@ -23,9 +23,9 @@ import UniformTypeIdentifiers
   /// dismissal, `cancelPick` or task cancellation comes first.
   @MainActor private final class Pick {
     let operation: Int64
-    var continuation: CheckedContinuation<FilePickerSelection?, Error>?
+    var continuation: CheckedContinuation<[FilePickerSelection], Error>?
     init(operation: Int64) { self.operation = operation }
-    @discardableResult func finish(_ result: Result<FilePickerSelection?, Error>) -> Bool {
+    @discardableResult func finish(_ result: Result<[FilePickerSelection], Error>) -> Bool {
       guard let continuation = continuation else { return false }
       self.continuation = nil
       continuation.resume(with: result)
@@ -38,6 +38,14 @@ import UniformTypeIdentifiers
   private let files = FileResources()
 
   func pick(operation: Int64) async throws -> FilePickerSelection? {
+    try await choose(operation: operation, many: false).first
+  }
+
+  func pickMany(operation: Int64) async throws -> [FilePickerSelection] {
+    try await choose(operation: operation, many: true)
+  }
+
+  private func choose(operation: Int64, many: Bool) async throws -> [FilePickerSelection] {
     guard current == nil else { throw ChannelFailure("busy", "A picker is already open.") }
     guard let presenter = NativeChannels.presenter, presenter.viewIfLoaded?.window != nil else {
       throw ChannelFailure("unavailable", "No active screen.")
@@ -48,13 +56,13 @@ import UniformTypeIdentifiers
         pick.continuation = continuation
         // The session was reset (or the call cancelled) before this task started.
         if Task.isCancelled {
-          pick.finish(.success(nil))
+          pick.finish(.success([]))
           return
         }
         current = pick
         let controller = UIDocumentPickerViewController(
           forOpeningContentTypes: [.item], asCopy: false)
-        controller.allowsMultipleSelection = false
+        controller.allowsMultipleSelection = many
         controller.delegate = self
         picker = controller
         presenter.present(controller, animated: true)
@@ -67,7 +75,7 @@ import UniformTypeIdentifiers
   func cancelPick(operation: Int64) async throws {
     guard let pick = current, pick.operation == operation else { return }
     current = nil
-    pick.finish(.success(nil))
+    pick.finish(.success([]))
     picker?.dismiss(animated: true)
   }
 
@@ -91,37 +99,43 @@ import UniformTypeIdentifiers
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
     guard let pick = current else { return }
     current = nil
-    pick.finish(.success(nil))
+    pick.finish(.success([]))
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL])
   {
     guard let pick = current else { return }
     current = nil
-    guard let url = urls.first else {
-      pick.finish(.success(nil))
+    guard !urls.isEmpty else {
+      pick.finish(.success([]))
       return
     }
-    deliver(url, to: pick)
+    deliver(urls[...], to: pick)
   }
 
   /// The pick's task was cancelled (session reset): nobody receives the reply any more.
   private func abort(_ pick: Pick) {
-    pick.finish(.success(nil))
+    pick.finish(.success([]))
     if current === pick {
       current = nil
       picker?.dismiss(animated: true)
     }
   }
 
-  private func deliver(_ url: URL, to pick: Pick) {
+  private func deliver(_ urls: ArraySlice<URL>, to pick: Pick, collected: [FilePickerSelection] = []) {
+    guard let url = urls.first, pick.continuation != nil else {
+      if !pick.finish(.success(collected)) {
+        for file in collected { files.releaseDetached(file.handle) }
+      }
+      return
+    }
     files.register(url) { result in
       Task { @MainActor in
         switch result {
         case .success(let selection):
-          // Nobody is waiting for the file any more (reset): release it right away.
-          if !pick.finish(.success(selection)) { self.files.releaseDetached(selection.handle) }
+          self.deliver(urls.dropFirst(), to: pick, collected: collected + [selection])
         case .failure(let error):
+          for file in collected { self.files.releaseDetached(file.handle) }
           pick.finish(.failure(ChannelFailure("file_access_failed", error.localizedDescription)))
         }
       }

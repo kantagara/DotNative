@@ -246,3 +246,340 @@ fn grid_gaps_rtl_inheritance_and_reset_change_geometry() {
         assert_eq!(e.frame(2).unwrap().width, 200.);
     }
 }
+
+/// Greedy fixed-advance text: `natural` wide on one line, 20 high per line.
+struct WrappingMeasure {
+    width_only: bool,
+}
+impl Measure for WrappingMeasure {
+    fn width_only_text_measurement(&self) -> bool {
+        self.width_only
+    }
+    fn measure(
+        &mut self,
+        node: &Node,
+        known: Size<Option<f32>>,
+        available: Size<AvailableSpace>,
+    ) -> Result<Size<f32>> {
+        let natural = node.text.len() as f32 * 10.;
+        let limit = known.width.unwrap_or(match available.width {
+            AvailableSpace::Definite(width) => width,
+            AvailableSpace::MinContent => 10.,
+            AvailableSpace::MaxContent => f32::INFINITY,
+        });
+        let lines = (natural / limit.max(10.)).ceil().max(1.);
+        Ok(Size {
+            width: known.width.unwrap_or(natural.min(limit)),
+            height: known.height.unwrap_or(lines * 20.),
+        })
+    }
+}
+#[test]
+fn text_wrapped_by_an_ancestor_max_width_keeps_every_line() {
+    for width_only in [false, true] {
+        for scroll in [false, true] {
+            for main_alignment in [0u8, 2] {
+                let mut e = Engine::new(Box::new(WrappingMeasure { width_only }));
+                let mut b = BatchBuilder::default();
+                // root > (scroll) > column > row > bubble (max width) > text
+                b.viewport(400., 300.)
+                    .create(1, 1)
+                    .create(2, if scroll { 4 } else { 1 })
+                    .create(3, 1)
+                    .create(4, 1)
+                    .create(5, 1)
+                    .create(6, 2)
+                    .text(6, "0123456789012345678901234567890123456789")
+                    .children(1, &[2])
+                    .children(2, &[3])
+                    .children(3, &[4])
+                    .children(4, &[5])
+                    .children(5, &[6])
+                    .root(1);
+                let mut row = layout_payload(4, -1., -1., 1);
+                row[21] = main_alignment;
+                b.op(8, &row);
+                b.op(
+                    16,
+                    &extended_layout_payload(
+                        5,
+                        [0.; 4],
+                        [-1., -1., 230., -1., -1.],
+                        0,
+                        0,
+                        [15., 10., 15., 10.],
+                    ),
+                );
+                e.flush(&b.finish()).unwrap();
+                let case = format!("width_only {width_only} scroll {scroll} main {main_alignment}");
+                assert_eq!(e.frame(5).unwrap().width, 230., "{case}");
+                assert_eq!(e.frame(6).unwrap().width, 200., "{case}");
+                assert_eq!(e.frame(6).unwrap().height, 40., "{case}");
+                assert_eq!(e.frame(5).unwrap().height, 60., "{case}");
+                assert_eq!(e.frame(4).unwrap().height, 60., "{case}");
+            }
+        }
+    }
+}
+
+/// root > row > bubble (max width, 15 padding) > column > text.
+fn bubble(e: &mut Engine, text: &str, max_width: f32) -> [f32; 4] {
+    let mut b = BatchBuilder::default();
+    if e.node(1).is_none() {
+        b.viewport(400., 300.)
+            .create(1, 1)
+            .create(2, 1)
+            .create(3, 1)
+            .create(4, 1)
+            .create(5, 2)
+            .children(1, &[2])
+            .children(2, &[3])
+            .children(3, &[4])
+            .children(4, &[5])
+            .root(1)
+            .op(8, &layout_payload(2, -1., -1., 1));
+    }
+    b.text(5, text).op(
+        16,
+        &extended_layout_payload(
+            3,
+            [0.; 4],
+            [-1., -1., max_width, -1., -1.],
+            0,
+            0,
+            [15., 10., 15., 10.],
+        ),
+    );
+    e.flush(&b.finish()).unwrap();
+    let (bubble, text) = (e.frame(3).unwrap(), e.frame(5).unwrap());
+    [bubble.width, bubble.height, text.width, text.height]
+}
+#[test]
+fn text_wrapped_by_an_ancestor_max_width_follows_content_and_limit_changes() {
+    let mut e = Engine::new(Box::new(WrappingMeasure { width_only: true }));
+    let long = "0123456789012345678901234567890123456789";
+    assert_eq!(bubble(&mut e, long, 230.), [230., 60., 200., 40.]);
+    // A short text still hugs its content instead of filling the limit.
+    assert_eq!(bubble(&mut e, "short", 230.), [80., 40., 50., 20.]);
+    assert_eq!(bubble(&mut e, long, 230.), [230., 60., 200., 40.]);
+    assert_eq!(bubble(&mut e, long, 130.), [130., 100., 100., 80.]);
+    assert_eq!(bubble(&mut e, long, -1.), [430., 40., 400., 20.]);
+}
+#[test]
+fn nested_columns_are_measured_a_bounded_number_of_times() {
+    struct Counting(std::rc::Rc<std::cell::Cell<usize>>);
+    impl Measure for Counting {
+        fn measure(
+            &mut self,
+            node: &Node,
+            known: Size<Option<f32>>,
+            available: Size<AvailableSpace>,
+        ) -> Result<Size<f32>> {
+            self.0.set(self.0.get() + 1);
+            WrappingMeasure { width_only: false }.measure(node, known, available)
+        }
+    }
+    let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+    let mut e = Engine::new(Box::new(Counting(calls.clone())));
+    let mut b = BatchBuilder::default();
+    b.viewport(400., 300.).create(1, 1).root(1);
+    for id in 2..=40u32 {
+        // Text fields bypass the content cache, so every question is counted.
+        b.create(id, if id == 40 { 5 } else { 1 })
+            .children(id - 1, &[id]);
+    }
+    e.flush(&b.finish()).unwrap();
+    assert!(calls.get() < 40, "{} measurements", calls.get());
+}
+
+/// UILabel and NSTextField treat a zero width as unlimited, so a min-content question returns one line.
+struct UikitMeasure(std::rc::Rc<std::cell::Cell<usize>>);
+impl Measure for UikitMeasure {
+    fn measure(
+        &mut self,
+        node: &Node,
+        known: Size<Option<f32>>,
+        available: Size<AvailableSpace>,
+    ) -> Result<Size<f32>> {
+        self.0.set(self.0.get() + 1);
+        let width = match available.width {
+            AvailableSpace::MinContent => AvailableSpace::MaxContent,
+            other => other,
+        };
+        let available = Size {
+            width,
+            height: available.height,
+        };
+        WrappingMeasure { width_only: false }.measure(node, known, available)
+    }
+}
+#[test]
+fn text_wrapped_by_an_ancestor_max_width_keeps_every_line_with_uikit_min_content() {
+    let mut e = Engine::new(Box::new(UikitMeasure(Default::default())));
+    let long = "0123456789012345678901234567890123456789";
+    assert_eq!(bubble(&mut e, long, 230.), [230., 60., 200., 40.]);
+    assert_eq!(bubble(&mut e, "short", 230.), [80., 40., 50., 20.]);
+    assert_eq!(bubble(&mut e, long, 130.), [130., 100., 100., 80.]);
+}
+/// Every level clamps to the same width, the worst case for reusing sizes between min-content and known widths.
+#[test]
+fn nested_max_width_columns_are_measured_a_bounded_number_of_times() {
+    for row in [false, true] {
+        let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+        let mut e = Engine::new(Box::new(UikitMeasure(calls.clone())));
+        let mut b = BatchBuilder::default();
+        b.viewport(400., 300.).create(1, 1).root(1);
+        for id in 2..=40u32 {
+            b.create(id, if id == 40 { 5 } else { 1 })
+                .children(id - 1, &[id]);
+            if id == 40 {
+                b.text(id, "0123456789012345678901234567890123456789");
+            } else if row && id % 2 == 0 {
+                b.op(8, &layout_payload(id, -1., -1., 1));
+            } else {
+                b.op(
+                    16,
+                    &extended_layout_payload(
+                        id,
+                        [0.; 4],
+                        [-1., -1., 230., -1., -1.],
+                        0,
+                        0,
+                        [0.; 4],
+                    ),
+                );
+            }
+        }
+        e.flush(&b.finish()).unwrap();
+        assert!(calls.get() < 200, "row {row}: {} measurements", calls.get());
+    }
+}
+
+/// Words of 40 with gaps of 10. `uikit` answers a min-content question with one unwrapped line, as UILabel does.
+struct Words {
+    uikit: bool,
+}
+impl Words {
+    fn size(text: &str, limit: f32) -> (f32, f32) {
+        let words = text.len() as f32;
+        let per_line = ((limit + 10.) / 50.).floor().clamp(1., words);
+        (per_line * 50. - 10., (words / per_line).ceil() * 20.)
+    }
+}
+impl Measure for Words {
+    fn measure(
+        &mut self,
+        node: &Node,
+        known: Size<Option<f32>>,
+        available: Size<AvailableSpace>,
+    ) -> Result<Size<f32>> {
+        let limit = known.width.unwrap_or(match available.width {
+            AvailableSpace::Definite(width) => width,
+            AvailableSpace::MinContent if self.uikit => f32::INFINITY,
+            AvailableSpace::MinContent => 0.,
+            AvailableSpace::MaxContent => f32::INFINITY,
+        });
+        let (width, height) = Self::size(&node.text, limit);
+        Ok(Size {
+            width: known.width.unwrap_or(width),
+            height: known.height.unwrap_or(height),
+        })
+    }
+}
+/// Containers without a height always fit every line of the text below them.
+#[test]
+fn random_max_width_trees_never_clip_wrapped_text() {
+    let mut failures = vec![];
+    for seed in 0..6000u64 {
+        let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+        let mut random = |n: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % n
+        };
+        let mut e = Engine::new(Box::new(Words {
+            uikit: seed % 2 == 0,
+        }));
+        let mut b = BatchBuilder::default();
+        b.viewport(400., 100_000.).create(1, 1).root(1);
+        let mut parents = vec![(1u32, 0u32, String::from("root"))];
+        let mut texts = vec![];
+        let mut next = 2;
+        while let Some((parent, depth, path)) = parents.pop() {
+            let mut children = vec![];
+            for _ in 0..1 + random(2) * u64::from(depth < 2) {
+                let id = next;
+                next += 1;
+                children.push(id);
+                if depth > 0 && (depth > 5 || random(4) == 0) {
+                    let words = 1 + random(14) as usize;
+                    b.create(id, 2).text(id, &"w".repeat(words));
+                    texts.push((id, format!("{path} > text({words})")));
+                    continue;
+                }
+                let (max, pad) = (
+                    if random(2) == 0 {
+                        -1.
+                    } else {
+                        60. + random(300) as f32
+                    },
+                    if random(2) == 0 {
+                        0.
+                    } else {
+                        random(20) as f32
+                    },
+                );
+                let row = random(3) == 0;
+                b.create(id, 1);
+                if row {
+                    b.op(8, &layout_payload(id, -1., -1., 1));
+                }
+                b.op(
+                    16,
+                    &extended_layout_payload(
+                        id,
+                        [0.; 4],
+                        [-1., -1., max, -1., -1.],
+                        0,
+                        0,
+                        [pad; 4],
+                    ),
+                );
+                let kind = if row { "row" } else { "col" };
+                parents.push((
+                    id,
+                    depth + 1,
+                    format!("{path} > {kind}(max {max} pad {pad})"),
+                ));
+            }
+            b.children(parent, &children);
+        }
+        e.flush(&b.finish()).unwrap();
+        for (id, path) in texts {
+            let frame = e.frame(id).unwrap();
+            let need = Words::size(&e.node(id).unwrap().text, frame.width + 0.6).1;
+            if frame.height + 0.6 < need {
+                failures.push(format!("seed {seed} {path}: {frame:?} needs {need}"));
+            }
+            let mut child = id;
+            while let Some(parent) = e.parent(child) {
+                let (inner, outer) = (e.frame(child).unwrap(), e.frame(parent).unwrap());
+                if outer.height + 0.6 < inner.height {
+                    failures.push(format!(
+                        "seed {seed} {path}: {parent} {outer:?} is lower than {inner:?}"
+                    ));
+                    break;
+                }
+                child = parent;
+            }
+        }
+    }
+    failures.sort_by_key(String::len);
+    assert!(
+        failures.is_empty(),
+        "{} failures\n{}",
+        failures.len(),
+        failures[..failures.len().min(12)].join("\n")
+    );
+}

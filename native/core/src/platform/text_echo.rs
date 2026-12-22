@@ -9,6 +9,59 @@ use std::collections::VecDeque;
 #[cfg(any(test, target_os = "ios", target_os = "macos"))]
 use std::{cell::RefCell, collections::HashMap};
 
+/// For TextField, SetControl's minimum of -1 tags a selection. Value and
+/// maximum are UTF-16 endpoints. Round inside-surrogate offsets down and
+/// clamp to the live editor, which can be newer than managed state.
+#[cfg(any(
+    test,
+    target_os = "macos",
+    all(feature = "desktop", target_os = "linux")
+))]
+pub(crate) fn requested_selection(
+    control: &crate::protocol::ControlProperties,
+    text: &str,
+    scalar_offsets: bool,
+) -> Option<(usize, usize)> {
+    if control.minimum != -1.0 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let offsets = [control.value as usize, control.maximum as usize];
+    let mut chars = text.chars().peekable();
+    let (mut units, mut count) = (0, 0);
+    let [start, end] = offsets.map(|limit| {
+        while let Some(c) = chars.peek() {
+            if units + c.len_utf16() > limit {
+                break;
+            }
+            units += c.len_utf16();
+            count += 1;
+            chars.next();
+        }
+        if scalar_offsets {
+            count
+        } else {
+            units
+        }
+    });
+    Some((start, end))
+}
+
+#[test]
+fn desktop_selection_clamps_and_converts_utf16() {
+    let mut control = crate::protocol::ControlProperties::default();
+    assert_eq!(requested_selection(&control, "a😀b", false), None);
+    control.minimum = -1.;
+    control.value = 2.;
+    control.maximum = 3.;
+    assert_eq!(requested_selection(&control, "a😀b", false), Some((1, 3)));
+    assert_eq!(requested_selection(&control, "a😀b", true), Some((1, 2)));
+    control.value = 6.;
+    control.maximum = 6.;
+    assert_eq!(requested_selection(&control, "a😀b", true), Some((3, 3)));
+    assert_eq!(requested_selection(&control, "", false), Some((0, 0)));
+}
+
 /// Bounded: coalesced event queues may drop intermediate echoes entirely.
 const MAX_PENDING: usize = 32;
 
@@ -35,7 +88,7 @@ impl TextEcho {
         self.composing = composing;
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, all(feature = "desktop", target_os = "linux")))]
     pub(crate) fn composing(&self) -> bool {
         self.composing
     }

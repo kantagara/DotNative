@@ -51,7 +51,7 @@ public sealed class ApplicationSession : IDisposable, IAsyncDisposable
     public Plugins.PlatformChannels Channels { get; }
     internal static IPreviewMenu? CurrentMenu => Current.Value?.Transport as IPreviewMenu;
     internal static IUiDispatcher? CurrentDispatcher => Current.Value?.Dispatcher;
-    internal static IApplicationLifecycle? CurrentLifecycle => Current.Value?._lifecycle;
+    internal static ApplicationLifecycle? CurrentLifecycle => Current.Value?._lifecycle;
     internal IUiDispatcher Dispatcher { get; }
     internal ICommandTransport Transport { get; }
     internal float Width { get; private set; }
@@ -179,6 +179,27 @@ public sealed class ApplicationSession : IDisposable, IAsyncDisposable
             _appearance.Update(theme);
     }
 
+    // Shared scalar lifecycle wire format. 3 (Stopping) belongs to disposal.
+    public void HandleLifecycleSignal(int signal)
+    {
+        VerifyThread();
+        if (signal is >= 0 and <= 2)
+        {
+            SetActivity((ApplicationActivity)signal);
+            return;
+        }
+        var level = signal switch
+        {
+            4 => MemoryPressureLevel.Warning,
+            5 => MemoryPressureLevel.Critical,
+            _ => throw new ArgumentOutOfRangeException(nameof(signal)),
+        };
+        if (!_stopRequested)
+            new DispatcherSynchronizationContext(Dispatcher, this).Run(() =>
+                _lifecycle.ReportPressure(level)
+            );
+    }
+
     public void SetActivity(ApplicationActivity activity)
     {
         VerifyThread();
@@ -222,9 +243,10 @@ public sealed class ApplicationSession : IDisposable, IAsyncDisposable
     public ValueTask DisposeAsync()
     {
         VerifyThread();
-        Channels.Dispose();
         if (_disposeTask is not null)
             return new(_disposeTask);
+        if (_stopRequested)
+            return ValueTask.CompletedTask;
         _stopRequested = true;
         var completion = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
@@ -236,18 +258,24 @@ public sealed class ApplicationSession : IDisposable, IAsyncDisposable
         return new(_disposeTask);
     }
 
-    private async Task CompleteDisposal(TaskCompletionSource completion)
+    private List<Exception> Stop()
     {
-        Exception? detachError = null,
-            cancellationError = null,
-            lifecycleError = null;
+        var errors = new List<Exception>();
+        try
+        {
+            Channels.Dispose();
+        }
+        catch (Exception error)
+        {
+            errors.Add(error);
+        }
         try
         {
             _lifecycle.Transition(ApplicationActivity.Stopping);
         }
         catch (Exception error)
         {
-            lifecycleError = error;
+            errors.Add(error);
         }
         try
         {
@@ -255,7 +283,7 @@ public sealed class ApplicationSession : IDisposable, IAsyncDisposable
         }
         catch (Exception error)
         {
-            detachError = error;
+            errors.Add(error);
         }
         try
         {
@@ -263,11 +291,16 @@ public sealed class ApplicationSession : IDisposable, IAsyncDisposable
         }
         catch (Exception error)
         {
-            cancellationError = error;
+            errors.Add(error);
         }
+        return errors;
+    }
+
+    private async Task CompleteDisposal(TaskCompletionSource completion)
+    {
         try
         {
-            await DisposeCore(detachError, cancellationError, lifecycleError);
+            await DisposeCore(Stop());
             completion.SetResult();
         }
         catch (Exception error)
@@ -276,19 +309,8 @@ public sealed class ApplicationSession : IDisposable, IAsyncDisposable
         }
     }
 
-    private async Task DisposeCore(
-        Exception? detachError,
-        Exception? cancellationError,
-        Exception? lifecycleError
-    )
+    private async Task DisposeCore(List<Exception> errors)
     {
-        var errors = new List<Exception>();
-        if (lifecycleError is not null)
-            errors.Add(lifecycleError);
-        if (detachError is not null)
-            errors.Add(detachError);
-        if (cancellationError is not null)
-            errors.Add(cancellationError);
         try
         {
             await Startup;
@@ -325,18 +347,28 @@ public sealed class ApplicationSession : IDisposable, IAsyncDisposable
     public void Dispose()
     {
         VerifyThread();
+        if (_stopRequested)
+            return;
         if (!Startup.IsCompleted || _application?.Initialization.IsCompleted == false)
             throw new InvalidOperationException("Use DisposeAsync while startup is pending.");
         _stopRequested = true;
-        Channels.Dispose();
-        // Synchronous callers retain standard IDisposable semantics.
+        var errors = Stop();
         try
         {
             _application?.Dispose();
         }
+        catch (Exception error)
+        {
+            errors.Add(error);
+        }
         finally
         {
             _application = null;
+            _stopping.Dispose();
         }
+        if (errors.Count == 1)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(errors[0]);
+        if (errors.Count > 1)
+            throw new AggregateException(errors);
     }
 }

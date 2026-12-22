@@ -5,14 +5,14 @@
 //! this module, so they are identical for both.
 #[cfg(feature = "dev-host")]
 pub(super) use crate::dev_host::{
-    dotnative_app_accessibility as accessibility, dotnative_app_resize as resize,
-    dotnative_app_start as start, dotnative_app_stop as stop,
+    dotnative_app_accessibility as accessibility, dotnative_app_activity as activity,
+    dotnative_app_resize as resize, dotnative_app_start as start, dotnative_app_stop as stop,
     dotnative_app_system_theme as system_theme, tick,
 };
 #[cfg(feature = "managed-host")]
 pub(super) use crate::managed_host::{
-    dotnative_app_accessibility as accessibility, dotnative_app_resize as resize,
-    dotnative_app_start as start, dotnative_app_stop as stop,
+    dotnative_app_accessibility as accessibility, dotnative_app_activity as activity,
+    dotnative_app_resize as resize, dotnative_app_start as start, dotnative_app_stop as stop,
     dotnative_app_system_theme as system_theme,
 };
 

@@ -22,6 +22,32 @@ fn main() {
         }
         println!("cargo:rustc-cfg=dotnative_native_plugins");
     }
+    // Ship menus in the renderer even when an application has no service plugins.
+    #[cfg(feature = "desktop")]
+    if std::env::var_os("CARGO_FEATURE_DESKTOP").is_some()
+        && (std::env::var_os("CARGO_FEATURE_DEV_HOST").is_some()
+            || std::env::var_os("CARGO_FEATURE_MANAGED_HOST").is_some())
+    {
+        let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
+        if os == "linux" || os == "windows" {
+            println!("cargo:rerun-if-changed=../plugins/desktop");
+            println!("cargo:rerun-if-changed=../plugins/cpp");
+            let mut build = cc::Build::new();
+            build.cpp(true).std("c++17").include("../plugins/cpp");
+            if os == "linux" {
+                let gtk = pkg_config::Config::new()
+                    .cargo_metadata(false)
+                    .probe("gtk4")
+                    .unwrap();
+                build.includes(gtk.include_paths);
+            } else {
+                build.flag_if_supported("/EHsc");
+            }
+            build
+                .file("../plugins/desktop/DesktopMenu.cpp")
+                .compile("desktop_menu");
+        }
+    }
     // Common Controls v6 is required for native button measurement and themed
     // controls. The crate handles MSVC and GNU resource embedding without an
     // external resource compiler, including cross-compilation.

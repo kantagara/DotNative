@@ -346,6 +346,7 @@ internal static partial class Preview
             new XElement(
                 "ItemGroup",
                 new XAttribute("Condition", isApp),
+                CoreProject.CompileItems(app.Project, target.Platform, output, CoreBindings.Generate),
                 new XElement("PackageReference", new XAttribute("Remove", "DotNative.App")),
                 new XElement("PackageReference", new XAttribute("Remove", "DotNative")),
                 new XElement(

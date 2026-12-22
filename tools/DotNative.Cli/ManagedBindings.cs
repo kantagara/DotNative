@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 
 internal static partial class Preview
 {
@@ -22,29 +21,14 @@ internal static partial class Preview
             throw new NotSupportedException(
                 "Apple and Android managed builds currently require an Apple Silicon build host."
             );
-        if (platform == "ios" && !buildOnly && device is null)
-            throw new ArgumentException("Select an iOS simulator with --device <UDID>.");
-        var physicalIos = platform == "ios" && publishProfile is not null;
-        if (platform == "ios" && device is not null)
-        {
-            var selected = (await DeviceDiscovery.Discover(Console.Error.WriteLine)).FirstOrDefault(
-                d => d.Platform == "ios" && (d.Id == device || d.UsbId == device)
-            );
-            if (selected is null)
-                throw new ArgumentException(
-                    "iOS device was not found; use dotnative devices to select a simulator or connected device."
-                );
-            physicalIos = selected.Kind == "physical";
-            device = selected.Id;
-        }
-        if (
-            publishProfile is null
-            && physicalIos
-            && (team is null || !Regex.IsMatch(team, "^[A-Z0-9]{10}$"))
-        )
-            throw new ArgumentException(
-                "Physical iOS deployment requires --team <Apple Team ID> or DOTNATIVE_APPLE_TEAM."
-            );
+        var (physicalIos, selectedDevice) = await SelectAppleDevice(
+            platform,
+            device,
+            team,
+            buildOnly,
+            publishProfile is not null
+        );
+        device = selectedDevice;
         using var lease = AcquireLease("bindings-" + platform);
         var output = Path.Combine(Root, "artifacts/managed-integration", platform, app.Name);
         Directory.CreateDirectory(output);
@@ -78,6 +62,12 @@ internal static partial class Preview
                 "toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android30-clang"
             );
         }
+        var plugins = await DiscoverPlugins(
+            app.Project,
+            refreshAssets: true,
+            mobileTarget: platform
+        );
+        var requirements = plugins.Plan(app.Directory, platform);
         var packagedCore = await Renderer(
             target,
             platform == "android" ? "libcore.so" : "managed-host.a",
@@ -138,13 +128,12 @@ internal static partial class Preview
                 );
             }
         }
-        var plugins = await DiscoverPlugins(app.Project, refreshAssets: true);
         string native;
         IReadOnlyList<string> androidLibraries = [];
         if (platform == "android")
         {
             native = packagedCore ?? Path.Combine(cargoOutput, target, "release/libcore.so");
-            androidLibraries = await BuildManagedAndroidRunner(app, plugins, output);
+            androidLibraries = await BuildManagedAndroidRunner(app, plugins, output, requirements);
         }
         else
         {
@@ -179,7 +168,8 @@ internal static partial class Preview
                 plugins,
                 output,
                 physicalIos,
-                platform == "ios" ? "ios" : "mac"
+                platform == "ios" ? "ios" : "mac",
+                requirements
             );
             var extraObjects = new List<string>();
             if (app.Startup == "Counter.Program")
@@ -226,8 +216,10 @@ internal static partial class Preview
             output,
             native,
             androidLibraries,
+            requirements,
             skiaLibrary,
-            plugins.Select(plugin => plugin.Directory)
+            plugins.Select(plugin => plugin.Directory),
+            target
         );
         var arguments = new List<string>
         {
@@ -244,10 +236,7 @@ internal static partial class Preview
         };
         if (physicalIos && publishProfile is null)
         {
-            arguments.Add("-p:EnableCodeSigning=true");
-            arguments.Add("-p:CodesignKey=Apple Development");
-            arguments.Add("-p:CodesignProvision=Automatic");
-            arguments.Add("-p:DevelopmentTeam=" + team);
+            AddDeviceSigning(arguments, team);
         }
         if (platform == "android")
         {
@@ -278,6 +267,13 @@ internal static partial class Preview
                 throw new FileNotFoundException(
                     "The SDK did not produce the requested signed release package: " + extension
                 );
+            if (platform == "ios")
+                foreach (var ipa in packages)
+                    await AppleBundleIdentity.CheckArchive(
+                        ipa,
+                        app.ApplicationId,
+                        ReadBundleIdentifier
+                    );
             foreach (var package in packages)
             {
                 using var stream = File.OpenRead(package);
@@ -321,60 +317,15 @@ internal static partial class Preview
         }
         else
         {
-            var bundle = Path.Combine(buildOutput, app.Name + ".app");
-            if (!Directory.Exists(bundle))
-                throw new DirectoryNotFoundException(bundle);
-            if (!physicalIos)
-            {
-                foreach (
-                    var library in Directory.EnumerateFiles(
-                        bundle,
-                        "*.dylib",
-                        SearchOption.AllDirectories
-                    )
-                )
-                    await Exec("codesign", ["--force", "--sign", "-", library]);
-                await Exec("codesign", ["--force", "--sign", "-", bundle]);
-            }
-            Console.WriteLine($"Managed .NET + {renderer} renderer bundle: " + bundle);
-            if (buildOnly)
-                return 0;
-            if (physicalIos)
-            {
-                await Exec(
-                    "xcrun",
-                    ["devicectl", "device", "install", "app", "--device", device!, bundle]
-                );
-                await LaunchPhysicalIos([
-                    "devicectl",
-                    "device",
-                    "process",
-                    "launch",
-                    "--terminate-existing",
-                    "--console",
-                    "--device",
-                    device!,
-                    app.ApplicationId,
-                ]);
-            }
-            else if (platform == "ios")
-            {
-                await Exec("xcrun", ["simctl", "bootstatus", device!, "-b"]);
-                await Exec("xcrun", ["simctl", "install", device!, bundle]);
-                await Exec(
-                    "xcrun",
-                    [
-                        "simctl",
-                        "launch",
-                        "--terminate-running-process",
-                        "--console-pty",
-                        device!,
-                        app.ApplicationId,
-                    ]
-                );
-            }
-            else
-                await Exec(Path.Combine(bundle, "Contents/MacOS", app.Name), []);
+            return await RunAppleBundle(
+                buildOutput,
+                app,
+                platform,
+                physicalIos,
+                buildOnly,
+                device,
+                $"Managed .NET + {renderer} renderer"
+            );
         }
         return 0;
     }
@@ -395,7 +346,8 @@ internal static partial class Preview
     private static async Task<IReadOnlyList<string>> BuildManagedAndroidRunner(
         BindingsProject app,
         List<PluginProject> plugins,
-        string output
+        string output,
+        NativeRequirements requirements
     )
     {
         var runner = Path.Combine(output, "Android");
@@ -403,6 +355,7 @@ internal static partial class Preview
         StageAndroidPlugins(
             plugins,
             runner,
+            requirements,
             Path.Combine(app.Directory, "Platform/Android/app/build.gradle")
         );
         var rootGradle = Path.Combine(runner, "build.gradle");

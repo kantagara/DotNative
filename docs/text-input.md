@@ -1,4 +1,4 @@
-# Mobile text input
+# Text input
 
 `TextField.Input` configures native iOS and Android editors. The default remains a
 single-line text field. `OnSubmitted` receives the current native text when the
@@ -69,13 +69,131 @@ Changing other options, including revealing a password, retains node identity.
 The renderer leaves marked text alone and avoids replacing text when an edit
 comes back unchanged through managed state.
 
-Non-default options currently fail explicitly on desktop adapters before native
-presentation. This prevents an unsupported password field being shown as plain
-text. The WidgetSamples mobile form demo appears only for iOS/Android targets.
+Desktop editor support depends on the adapter.
 
-Keyboard avoidance, selection APIs, automatic focus traversal, form validation,
-secure token storage and authentication services are separate work. This change
-does not make the full application production-ready.
+| Adapter | Password | Multiline |
+| --- | --- | --- |
+| AppKit | Secure field | Native multiline editor covered by a smoke test |
+| WinUI | PasswordBox without a password caret API | TextBox accepts returns and wraps |
+| GTK 4 | Masked entry | GtkTextView in a scrollable container |
+
+Check IME composition, focus and selection on each target. The WidgetSamples
+mobile form demo appears only for iOS and Android. Applications can use window
+insets to keep the focused field visible. Keep authentication and storage of
+credentials separate from the editor.
+
+## Forms and async submission
+
+Create a `FormController` once per screen on the UI thread. Register the
+fields outside `Build`. A validator returns a localized error or `null`.
+This example shares a single submit path between the keyboard and a button.
+
+~~~csharp
+sealed class ProfileForm : IDisposable
+{
+    readonly FormController form = new();
+    readonly FormField name;
+    readonly State<string> status = new("");
+    readonly Func<string, CancellationToken, Task> save;
+
+    public ProfileForm(Func<string, CancellationToken, Task> save)
+    {
+        this.save = save;
+        name = form.Register(new State<string>(""), text =>
+            string.IsNullOrWhiteSpace(text) ? "Enter a display name" : null);
+    }
+
+    public Element Build() => new VStack(
+        new TextField(name.State)
+        {
+            Focus = name.Focus,
+            Input = new() { Action = TextInputAction.Done },
+            OnSubmitted = text =>
+            {
+                name.State.Value = text;
+                _ = SubmitAsync();
+            },
+        }.Enabled(name.IsEnabled && !form.IsBusy),
+        new Text(name.Error ?? status.Value),
+        new Button("Save", () => _ = SubmitAsync()).Enabled(!form.IsBusy),
+        new Button("Cancel", form.Cancel).Enabled(form.IsBusy)
+    );
+
+    async Task SubmitAsync()
+    {
+        try
+        {
+            var result = await form.SubmitAsync(token => save(name.State.Value, token));
+            if (result == FormResult.Submitted)
+                status.Value = "Saved";
+        }
+        catch (Exception)
+        {
+            status.Value = "Save failed. Try again.";
+        }
+    }
+
+    public void Dispose() => form.Dispose();
+}
+~~~
+
+`new TextField(state)` reads a `State<string>` during the build and writes
+edits back to it. The callback constructor remains available. Pass the native
+submitted text into state before saving so the last edit reaches the handler.
+
+- `ValidateAsync()` returns `Valid` or `Invalid` after checking enabled fields
+  in registration order. Assign each field's `Focus` to its editor so the
+  first invalid field can request focus. Render error messages explicitly.
+  Mirror `IsEnabled` on the editor. Dispose a field when removing it.
+- Use `validateAsync: (text, token) => CheckNameAsync(text, token)` for a
+  `Task<string?>` check after local validation. Edits clear errors across
+  the form and cancel pending validation, including cross-field checks.
+- `SubmitAsync` runs the save callback only after successful validation.
+  Duplicate validation or submission returns `Busy`. Cancellation returns
+  `Canceled` and ignores stale validation results. Work must honor its token.
+  Busy state lasts until the callback finishes. Cancellation cannot undo
+  an external write. Other exceptions propagate to the awaiting caller.
+- Start async work from a DotNative UI callback with its dispatcher context.
+  `Reset()` requests cancellation and restores initial field values.
+  Dispose the controller on screen teardown to cancel work and detach
+  listeners. Keep separate controllers for independent or nested forms.
+
+## Request a desktop selection or caret
+
+Keep one `FocusNode` per editor across renders. Request a range from a UI
+callback, for example to highlight the matching text in an editor.
+
+```csharp
+private readonly FocusNode editor = new();
+private readonly State<string> note = new("Call Ada");
+
+public override Element Build(BuildContext context) =>
+    new VStack(
+        new TextField(note) { Focus = editor },
+        new Button("Find Ada", () =>
+        {
+            int start = note.Value.IndexOf("Ada", StringComparison.Ordinal);
+            if (start >= 0)
+                editor.RequestSelection(start, 3);
+        }),
+        new Button("Go to end", () => editor.RequestCaret(note.Value.Length))
+    );
+```
+
+Each request asks for focus and applies once per mounted editor. The latest
+request before a render wins. An unrelated render does not reselect the range.
+Use `RequestFocus()` to request focus without specifying a selection.
+These calls do not read back user selections.
+
+Offsets and lengths use UTF-16 code units, as in C# strings. Both must be
+nonnegative and their sum may be at most 16,777,216. The editor clamps to
+its live text and rounds offsets inside surrogate pairs down. Choose grapheme
+boundaries yourself for combining characters or joined emoji.
+
+AppKit and GTK support single-line and multiline fields. WinUI supports
+`TextBox`. A WinUI password box and mobile editors receive focus only.
+An active IME composition can suppress a request. Issue another request
+after composition finishes if needed.
 
 ## Verification
 
@@ -88,6 +206,13 @@ does not make the full application production-ready.
   real UIKit traits, identity, multiline behavior and native submit callbacks.
   This executable invokes target/delegate callbacks; it is not an end-to-end
   software-keyboard or autofill test.
+- The AppKit multiline smoke verifies focus and a selection across an unrelated
+  update, then copies and pastes Unicode through a private pasteboard. It checks
+  the resulting UTF-16 caret position and change event without touching the
+  system clipboard.
+- The desktop control checks exercise UTF-16 emoji selection, retained carets
+  and surrogate boundaries in GTK Entry, GTK TextView and WinUI TextBox.
+  The WinUI test routes Undo and Redo to the focused editor after insertion.
 - WidgetSamples Android `TextInputTest`: actual EditText password transformation,
   selection, option reset, autofill hints and multiline/IME configuration.
 

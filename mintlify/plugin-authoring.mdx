@@ -13,7 +13,38 @@ recommended way to define one is a typed contract: write a C# interface, run
 `dotnative plugin generate`, implement the generated protocol in Swift, Kotlin
 and C++. See [Write a typed channel](#write-a-typed-channel).
 
+See [mobile permissions and native dependencies](/plugin-permissions) for build-time declarations in C#.
+
 ## Connect a plugin to an app
+
+### Install from NuGet
+
+Use standard NuGet tooling with a feed containing a framework-compatible
+package. For example, set `$version` to the Camera version in that feed.
+
+```sh
+dotnet package add DotNative.Camera --version "$version"
+```
+
+NuGet adds the package reference. Register the service in your existing
+startup code, or call an extension method that performs the registration.
+
+```csharp
+using DotNative.Camera;
+
+// After creating the application builder
+builder.Services.AddCamera();
+```
+
+The DotNative CLI discovers native assets and permission requirements from
+the restored package during mobile builds. No second install command is
+needed. For iOS, supply the camera purpose in a compiled application file.
+Check the declarations with `dotnative plugin plan --project . --platform ios`
+using a CLI that supports this command. NuGet restore alone does not check
+for missing purposes or conflicting plugin hosts. The build reports
+conflicting hosts as `DNPLUGIN003`.
+
+### Let the CLI register the service
 
 From a template app with a sibling `Trail.Device` plugin, run
 
@@ -25,10 +56,44 @@ The command adds the reference, imports native targets and registers
 `AddTrailDevice()` on the builder's services. It restores the project and
 rolls back both files if restore fails. Repeating the command is safe.
 
-For a published package, replace the path with `Package.Id@version`.
-Use `--registration My.Namespace.AddMyService` for a custom registration
-method. The CLI expects a single builder declaration in a top-level C# file.
-Review the plugin and its build targets before adding it.
+For a published package, use `Package.Id@version`. Configure a feed containing
+the matching framework release first. Review the plugin and its build targets
+before adding it. For example, set `$version` to the version from your feed.
+
+~~~sh
+dotnative plugin add "DotNative.FilePicker@$version"
+~~~
+
+The CLI restores a candidate graph in a temporary directory and reads the
+package's compile-time assembly metadata. It looks for a single public
+`Add…(this IServiceCollection services)` extension. The method and namespace
+can differ from the package ID. If several methods qualify, choose one with
+`--registration DotNative.FilePicker.AddFilePicker`. The CLI expects one
+application builder declaration in a top-level C# file.
+
+`DNPLUGIN003` means the graph includes the standalone `DotNative.Plugins.Core`
+SDK. Use the package built for the DotNative framework or reference its
+framework project by path. A registration override cannot resolve duplicate
+framework types. The CLI rejects this graph before editing your files.
+
+Beginning with the release after rc.5, the build targets in the DotNative package
+report the same `DNPLUGIN003` error when you use `dotnet package add` or edit
+the project yourself. NuGet has already added the reference in that case. Find
+the package that brings in the standalone SDK and select a version that depends
+on DotNative.
+
+~~~sh
+dotnet nuget why FirstApp.csproj DotNative.Plugins.Core
+~~~
+
+With rc.5 the same mix fails in `AppEntry.cs` with CS0433 for `IUiDispatcher`.
+Permissions and SecureStorage 0.1.0-preview.18 use the standalone SDK under the
+same package IDs. Use 0.1.0-preview.19 or later with the framework.
+
+The generated app now calls `builder.Services.AddFilePicker()`. Running the
+command again leaves the project and startup source unchanged. The independent
+Plugins SDK preview uses different host channels. Keep its packages in a
+separate feed when testing a framework release.
 
 ## Required C# service shape
 

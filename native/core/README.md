@@ -12,7 +12,8 @@ cargo clippy --manifest-path native/core/Cargo.toml --all-targets -- -D warnings
 cargo build --manifest-path native/core/Cargo.toml --release
 ```
 
-The crate pins Taffy 0.11.0 and commits Cargo.lock. Its
+The crate pins Taffy 0.11.0 with two local fixes
+([PATCHES.md](../third_party/taffy/PATCHES.md)) and commits Cargo.lock. Its
 [measure API](https://docs.rs/taffy/0.11.0/taffy/struct.TaffyTree.html#method.compute_layout_with_measure)
 accepts known dimensions and available content space. Only Flexbox/tree/std
 features are enabled. No UI serialization framework is used.
@@ -59,7 +60,16 @@ retained for the later presentation adapter.
 
 `Measure` receives the owned Node plus Taffy's known dimensions/available content
 space. Return a finite, nonnegative content size excluding protocol padding. The
-iOS adapter wraps Text using UILabel and renders Button titles on one line.
+AppKit and Android adapters opt into `Measure::width_only_text_measurement` for
+Text and Button. AppKit uses the cell's intrinsic size at the effective width.
+Android measures with an unspecified height. Height-only
+changes can reuse that answer. Known width and height are applied to each
+request after the cache lookup. Other adapters keep the complete constraint
+pair as their cache key by default. Opt in only if available height never
+affects the measurement and known width has the same effect on wrapping as
+the equivalent definite width.
+
+The iOS adapter wraps Text using UILabel and renders Button titles on one line.
 Font sizes are explicit points; Dynamic Type and external font-metric change
 notifications are not implemented. Measurement must not mutate visible UI before commit. A changed text
 or style dirties the Taffy node; viewport and hierarchy changes also invalidate

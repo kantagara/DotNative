@@ -8,7 +8,7 @@ public sealed partial class CommandBuffer
     {
         RequireId(id);
         if (
-            config.Mask > 63
+            config.Mask > 127
             || config.TapCount is < 1 or > 3
             || !float.IsFinite(config.LongPressSeconds)
             || config.LongPressSeconds is < 0.1f or > 10

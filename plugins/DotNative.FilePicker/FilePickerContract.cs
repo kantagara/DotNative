@@ -27,6 +27,8 @@ internal interface IFilePickerApi
     /// <summary>Shows the picker for <paramref name="operation"/>. Null when the user dismissed it or it was cancelled.</summary>
     Task<FilePickerSelection?> PickAsync(long operation);
 
+    Task<FilePickerSelection[]> PickManyAsync(long operation);
+
     /// <summary>Dismisses the picker of <paramref name="operation"/> (completing its pick with null); a no-op for any other operation.</summary>
     Task CancelPickAsync(long operation);
 

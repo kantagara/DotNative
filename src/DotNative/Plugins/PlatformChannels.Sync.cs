@@ -51,7 +51,7 @@ public sealed partial class PlatformChannels
         {
             if (Volatile.Read(ref _disposed) != 0)
                 DisposePending();
-            if (dispatcher.CheckAccess())
+            else if (dispatcher.CheckAccess())
                 RunSyncOnUiThread(sender, id, channel, method, payload, completion);
             else
                 RunSyncOnBackgroundThread(sender, id, channel, method, payload, completion);
@@ -136,7 +136,7 @@ public sealed partial class PlatformChannels
         TaskCompletionSource<object?> completion
     )
     {
-        var waiter = new AutoResetEvent(false);
+        using var waiter = new AutoResetEvent(false);
         var previous = Interlocked.Exchange(ref _uiWaiter, waiter);
         var handles = new[] { ((IAsyncResult)completion.Task).AsyncWaitHandle, waiter };
         var timeout = SyncTimeout;

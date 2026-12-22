@@ -17,6 +17,7 @@ pub fn run_virtual_list_smoke() {
     }));
     let mut registry = Registry {
         picker: None,
+        _context: None,
         toolbar: None,
         navigation: HashMap::new(),
         sheets: HashMap::new(),

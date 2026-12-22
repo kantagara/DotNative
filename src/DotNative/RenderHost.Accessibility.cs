@@ -45,8 +45,14 @@ public sealed partial class RenderHost
             throw new ArgumentException("Announcements must not be blank.", nameof(message));
         if (priority == AccessibilityLiveRegion.Off || !Enum.IsDefined(priority))
             throw new ArgumentOutOfRangeException(nameof(priority));
+        // A transport callback may enqueue more requests while Flush is delivering
+        // the written prefix. Keep that prefix aligned when dropping its oldest item.
         if (_announcements.Count >= 32)
+        {
             _announcements.RemoveAt(0);
+            if (_writtenAnnouncements > 0)
+                _writtenAnnouncements--;
+        }
         _announcements.Add((message, priority == AccessibilityLiveRegion.Assertive));
         ScheduleRender();
     }
@@ -60,7 +66,13 @@ public sealed partial class RenderHost
         VerifyThread();
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(target);
-        _focusRequests.Remove(target);
+        int previous = _focusRequests.IndexOf(target);
+        if (previous >= 0)
+        {
+            _focusRequests.RemoveAt(previous);
+            if (previous < _writtenFocusRequests)
+                _writtenFocusRequests--;
+        }
         _focusRequests.Add(target);
         ScheduleRender();
     }

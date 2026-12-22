@@ -17,6 +17,14 @@ dotnative publish android --project Samples/FaliNamIgrac --renderer skia \
   --publish-profile /private/path/android.pubxml
 ```
 
+For iOS, `--application-id dev.example.trail` overrides the template's
+`ApplicationId` for that invocation. Use an identifier your provisioning
+profile permits. The bindings CLI checks the signed app's
+`CFBundleIdentifier` before installation, including on build-only runs.
+Publishing checks the main app inside the IPA before writing its checksum.
+If you see `DNAPPLE001`, compare the requested ID with your project and
+any custom Info.plist. The CLI leaves the project and profile unchanged.
+
 Copy a profile from `docs/examples/release/` into a private signing directory and
 replace its placeholders. The supported profile format is an unconditional
 `Project/PropertyGroup` containing only the signing and version properties shown

@@ -16,7 +16,7 @@ dev-host = []
 managed-host = []
 # Opt-in while desktop control coverage is incomplete. Headless engine tests
 # must not require GTK or a display server on Linux.
-desktop = ["dep:gtk", "dep:windows-sys"]
+desktop = ["dep:cc", "dep:pkg-config", "dep:gtk", "dep:windows-sys"]
 
 [[bin]]
 name = "dotnative-desktop"
@@ -24,6 +24,8 @@ path = "src/desktop_main.rs"
 required-features = ["desktop", "dev-host"]
 
 [build-dependencies]
+cc = { version = "=1.2.63", optional = true }
+pkg-config = { version = "=0.3.34", optional = true }
 embed-manifest = "=1.5.0"
 
 [dependencies]
@@ -84,3 +86,7 @@ gtk = { package = "gtk4", version = "=0.10.1", optional = true, features = ["v4_
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "=0.61.2", optional = true, features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_UI_Shell", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_SystemServices", "Win32_UI_Controls", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
+
+# Taffy 0.11.0 with local fixes, see native/third_party/taffy/PATCHES.md.
+[patch.crates-io]
+taffy = { path = "../third_party/taffy" }

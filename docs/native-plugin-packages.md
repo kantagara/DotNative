@@ -11,11 +11,12 @@ the package is built, so a consumer needs nothing extra. See
 
 | Package | Current support |
 | --- | --- |
+| [DotNative.Hive](https://github.com/kantagara/DotNative.Hive) | Managed local boxes with optional encryption. Keep keys in SecureStorage |
 | [DotNative.Paths](https://github.com/kantagara/DotNative.Paths) | Public; desktop implementation |
-| [DotNative.Preferences](https://github.com/kantagara/DotNative.Preferences) | Public; desktop implementation |
+| [DotNative.Preferences](https://github.com/kantagara/DotNative.Preferences) | Android SharedPreferences, Apple UserDefaults, desktop file storage |
 | [DotNative.Launcher](https://github.com/kantagara/DotNative.Launcher) | Public; desktop implementation |
 | [DotNative.ImagePicker](https://github.com/kantagara/DotNative.ImagePicker) | Public; wraps FilePicker and validates raster extensions |
-| [DotNative.SecureStorage](https://github.com/kantagara/DotNative.SecureStorage) | Public; desktop implementation |
+| [DotNative.SecureStorage](https://github.com/kantagara/DotNative.SecureStorage) | Android DataStore with Tink and Keystore, Apple Keychain, Windows Credential Manager, Linux Secret Service |
 | [DotNative.Permissions](https://github.com/kantagara/DotNative.Permissions) | Public; Android/iOS camera, microphone, location, notifications |
 | [DotNative.Connectivity](https://github.com/kantagara/DotNative.Connectivity) | Public; desktop implementation |
 | [DotNative.DeviceInfo](https://github.com/kantagara/DotNative.DeviceInfo) | Public; iOS major version only |
@@ -52,3 +53,52 @@ service provider. Synchronous disposal rejects a still-running initializer, so
 async work cannot use already-disposed dependencies. Configured Firebase and
 AdMob registration use this lifecycle; consumers need no manual service lookup
 or SDK startup block.
+
+## FilePicker in RC6 development builds
+
+Reference the bundled DotNative.FilePicker project, import `DotNative.FilePicker`, call `builder.Services.AddFilePicker()` before building the app and inject `IFilePicker`. On macOS, Windows and Linux, open a local project file or choose a working directory.
+
+```csharp
+async Task<string?> ChooseAsync(IFilePicker picker, bool folder, CancellationToken token)
+{
+    return folder
+        ? await picker.PickFolderAsync(token)
+        : await picker.PickFilePathAsync(token);
+}
+```
+
+Dismissal returns null. A path grants no permanent permission. Windows uses a modal dialog, so cancellation may complete only after it closes. Use `PickAsync` for portable reads. `PickManyAsync` returns an empty list on dismissal. Dispose every selected handle, even if reading an earlier file fails.
+
+For filtered Open and Save As on the three desktops, pass extensions without
+dots or wildcards. The suggested name is a single file name.
+
+```csharp
+var source = await picker.PickFilteredFilePathAsync(["cs", "csproj"], token);
+var destination = await picker.PickSaveFilePathAsync("Notes.txt", ["txt"], token);
+```
+
+Both methods return a local path or null on dismissal. Save As displays the
+system dialog without creating or overwriting the destination. Show any
+write error to the user and preserve the draft. Do not append an extension
+after the overwrite prompt. Filters guide the native dialog. Validate the
+selected format before writing. A provider without desktop support can throw
+`NotSupportedException`. Cancellation on Windows may wait for the modal dialog
+to close. Upgrade the managed package and rebuild its native plugin together.
+
+
+```csharp
+var files = await picker.PickManyAsync(token);
+try
+{
+    foreach (var file in files)
+    {
+        await using var stream = await file.OpenReadAsync();
+        await stream.CopyToAsync(Stream.Null, token);
+    }
+}
+finally
+{
+    foreach (var file in files)
+        await file.DisposeAsync();
+}
+```

@@ -294,9 +294,7 @@ internal static partial class AppEntry
         {
             if (_session is null)
                 return 0;
-            if (activity < 0 || activity > 2)
-                return -1;
-            _session.SetActivity((ApplicationActivity)activity);
+            _session.HandleLifecycleSignal(activity);
             return 0;
         }
         catch (Exception error)

@@ -16,6 +16,17 @@ pub(super) struct NativeMeasurer {
 }
 const MAX_CACHED_IMAGE_SIZES: usize = 512;
 impl Measure for NativeMeasurer {
+    fn adaptive_measure_cache(&self) -> bool {
+        // Every cached content pins a whole Node. A feed of unique messages would
+        // otherwise hold thousands of departed ones behind a 40-row window.
+        true
+    }
+    fn width_only_text_measurement(&self) -> bool {
+        // NativeHost.measure lays text and buttons out AT_MOST the effective width
+        // with an UNSPECIFIED height. It never receives a height constraint, and a
+        // known width takes the same path as an equal available one.
+        true
+    }
     fn validate_style(&self, node: &Node) -> Result<()> {
         if node.kind == Kind::DesktopNavigation {
             return Err(Error::Tree(

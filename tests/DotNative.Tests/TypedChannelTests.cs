@@ -35,6 +35,10 @@ internal static class TypedChannelTests
         CallbackErrorMapping();
         CallbackRejectsWrongHashMissingHandlerAndUnknownMethod();
         CallbackSyncPathRules();
+        CallbackShutdown();
+        CallbackShutdownRace();
+        RetiredRegistrations();
+        CallbackCancellationFailure();
         CallbackNativeCancelCancelsToken();
         CallbackInvalidReplyAndRegistration();
         StreamDataEndErrorAndCancel();
@@ -524,6 +528,108 @@ internal static class TypedChannelTests
         channels.Dispose();
     }
 
+    private static void CallbackShutdown()
+    {
+        var (channels, _, ui) = Create(inProcess: false);
+        var callbacks = new Callbacks();
+        using var registration = NativeCallbacks.Register(channels, callbacks);
+        var replies = new List<byte[]>();
+        void Queue(long id) =>
+            channels.AcceptSyncHostCall(
+                HostRequest(id, "add", Args(("a", 1L), ("b", 2L))),
+                replies.Add
+            );
+        Queue(71);
+        channels.Dispose();
+        Check(replies.Count == 1, "shutdown must reply without pumping the UI");
+        Queue(72);
+        Check(replies.Count == 2, "late calls must not wait for the retired dispatcher");
+        ui.Pump();
+        Check(replies.Count == 2 && callbacks.LastThread == 0, "no replay or user callbacks");
+        for (int i = 0; i < replies.Count; i++)
+        {
+            var reply = ParseSyncReply(replies[i], 71 + i);
+            Check(ErrorCodeOf(reply.Value) == "disposed", "shutdown error");
+        }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(
+        System.Runtime.CompilerServices.MethodImplOptions.NoInlining
+    )]
+    private static (IDisposable Token, WeakReference Owner, WeakReference Handler) Retire(
+        bool unregister
+    )
+    {
+        var (channels, _, _) = Create(inProcess: false);
+        var handler = new Callbacks();
+        var token = NativeCallbacks.Register(channels, handler);
+        if (unregister)
+        {
+            token.Dispose();
+            using var replacement = NativeCallbacks.Register(channels, handler);
+            token.Dispose();
+            var reply = channels.InvokeHostInline(HostRequest(83, "bg", null));
+            Check(ParseSyncReply(reply, 83).Status == 0, "stale token removed replacement");
+        }
+        channels.Dispose();
+        return (token, new(channels), new(handler));
+    }
+
+    private static void RetiredRegistrations()
+    {
+        var retired = Enumerable.Range(0, 64).Select(i => Retire(i % 2 == 0)).ToArray();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Check(
+            retired.All(r => !r.Owner.IsAlive && !r.Handler.IsAlive),
+            "tokens retained callbacks"
+        );
+        GC.KeepAlive(retired);
+    }
+
+    private static void CallbackShutdownRace()
+    {
+        var (channels, _, ui) = Create(inProcess: false);
+        var callbacks = new Callbacks();
+        using var registration = NativeCallbacks.Register(channels, callbacks);
+        var replies = new ConcurrentBag<byte[]>();
+        using var started = new ManualResetEventSlim();
+        var worker = Task.Run(() =>
+        {
+            for (int id = 1; id <= 1024; id++)
+            {
+                channels.AcceptSyncHostCall(HostRequest(id, "add", null), replies.Add);
+                if (id == 1)
+                    started.Set();
+            }
+        });
+        Check(started.Wait(Limit), "reader started");
+        channels.Dispose();
+        Check(worker.Wait(Limit), "reader returned");
+        Check(replies.Count == 1024, "all callers released before pumping");
+        ui.Pump();
+        Check(replies.Count == 1024 && callbacks.LastThread == 0, "no replay");
+        var ids = replies.Select(bytes => BinaryPrimitives.ReadInt64LittleEndian(bytes));
+        Check(
+            ids.Order().SequenceEqual(Enumerable.Range(1, 1024).Select(i => (long)i)),
+            "reply ids"
+        );
+    }
+
+    private static void CallbackCancellationFailure()
+    {
+        var (channels, fake, ui) = Create(inProcess: false);
+        var callbacks = new Callbacks();
+        using var registration = NativeCallbacks.Register(channels, callbacks);
+        channels.AcceptHostCall(HostRequest(81, "badCancel", null));
+        channels.AcceptHostCall(HostRequest(82, "wait", null));
+        var error = Throws<AggregateException>(() => channels.Dispose());
+        Check(error.GetBaseException().Message == "cancel failed", "cancellation failure surfaced");
+        Until(() => callbacks.TokenCancelled, ui);
+        Check(fake.Detached && fake.HostReplies.IsEmpty, "detach despite cancellation failure");
+    }
+
     private static void CallbackNativeCancelCancelsToken()
     {
         var (channels, fake, ui) = Create(inProcess: true);
@@ -681,6 +787,10 @@ internal static class TypedChannelTests
         private readonly ConcurrentQueue<byte[]> _queued = new();
         public PlatformChannels Owner = null!;
         public bool InProcess;
+        public bool Detached;
+
+        public void Detach(PlatformChannels channels) => Detached = true;
+
         public bool Inline = true;
         public bool HandleMeta;
         public uint NativeVersion = Contract.Version;
@@ -801,7 +911,7 @@ internal static class TypedChannelTests
             {
                 "add" or "fail" or "unencodable" or "huge" => NativeCallbackKind.Sync,
                 "bg" => NativeCallbackKind.SyncBackground,
-                "echo" or "failAsync" or "wait" => NativeCallbackKind.Async,
+                "echo" or "failAsync" or "wait" or "badCancel" => NativeCallbackKind.Async,
                 "bgAsync" => NativeCallbackKind.AsyncBackground,
                 "outer" => NativeCallbackKind.Sync,
                 _ => NativeCallbackKind.Unknown,
@@ -844,6 +954,11 @@ internal static class TypedChannelTests
                     return (string)arguments["text"]! + "!";
                 case "bgAsync":
                     return 1L;
+                case "badCancel":
+                    var wait = Task.Delay(Timeout.Infinite, cancellationToken);
+                    using (cancellationToken.Register(() => throw new Exception("cancel failed")))
+                        await wait;
+                    return null;
                 case "wait":
                     try
                     {

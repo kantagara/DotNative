@@ -48,10 +48,16 @@ internal sealed class ElementResolver(Action schedule)
     private readonly List<(ErrorBoundary Boundary, Exception Error)> _caught = [];
     private readonly HashSet<Element> _path = new(ReferenceEqualityComparer.Instance);
     private bool _force;
+    internal Component? MenuOwner;
+    internal NativePlatform MenuPlatform;
+    internal MenuEntry[]? PendingMenu;
+    internal DesktopWindowOptions? PendingWindow;
     internal int Visited { get; private set; }
 
     internal Entry Resolve(Element root, Entry? old, BuildContext context, bool force)
     {
+        PendingMenu = null;
+        PendingWindow = null;
         _created.Clear();
         _replaced.Clear();
         _removed.Clear();
@@ -93,9 +99,16 @@ internal sealed class ElementResolver(Action schedule)
                 bool rebuild =
                     !sameSource || _force || old!.DirtySelf || !context.Matches(old.ContextReads);
                 if (rebuild)
+                {
+                    if (ReferenceEquals(component, MenuOwner))
+                    {
+                        PendingMenu = component.BuildMenu()?.Snapshot(MenuPlatform) ?? [];
+                        PendingWindow = component.BuildWindow();
+                    }
                     next.Built =
                         component.Build(context)
                         ?? throw new InvalidOperationException("Build returned null.");
+                }
                 else
                 {
                     next.Built = old!.Built;
@@ -129,49 +142,33 @@ internal sealed class ElementResolver(Action schedule)
             else if (element is ContainerNode container)
             {
                 var prior = old?.Children ?? [];
-                var used = new HashSet<Entry>();
-                var byIdentity = new Dictionary<Element, Queue<Entry>>(
-                    ReferenceEqualityComparer.Instance
-                );
-                foreach (var child in prior)
+                var children = container.Children;
+                var matches = MatchChildren(prior, children);
+                next.Children = new Entry[children.Count];
+                var nodes = new Element[children.Count];
+                HashSet<string>? keys = null;
+                for (int i = 0; i < children.Count; i++)
                 {
-                    if (!byIdentity.TryGetValue(child.Source, out var occurrences))
-                        byIdentity.Add(child.Source, occurrences = new());
-                    occurrences.Enqueue(child);
-                }
-                next.Children = new Entry[container.Children.Count];
-                var nodes = new Element[next.Children.Length];
-                var keys = new HashSet<string>(StringComparer.Ordinal);
-                var matches = new Entry?[next.Children.Length];
-                // Reserve retained instances before positional matching. An
-                // insertion must not consume the old entry of a later sibling.
-                for (int i = 0; i < next.Children.Length; i++)
-                {
-                    var source = container.Children[i];
-                    if (byIdentity.TryGetValue(source, out var occurrences))
-                        if (occurrences.TryDequeue(out var candidate))
-                        {
-                            matches[i] = candidate;
-                            used.Add(candidate);
-                        }
-                }
-                for (int i = 0; i < next.Children.Length; i++)
-                {
-                    var source = container.Children[i];
-                    var match = matches[i];
-                    if (match is null && i < prior.Length && !used.Contains(prior[i]))
-                        match = prior[i];
-                    if (match is not null)
-                        used.Add(match);
-                    var child = Visit(source, match, context, depth + 1);
+                    var match = i < matches.Length ? matches[i] : null;
+                    var child = Visit(children[i], match, context, depth + 1);
                     next.Children[i] = child;
                     nodes[i] = child.Node;
-                    if (child.Node.Key is { } key && !keys.Add(key))
+                    if (child.Node.Key is not { } key)
+                        continue;
+                    // The committed keys were already unique. Start tracking at
+                    // the first new key and include every key in the prefix.
+                    if (keys is null)
+                    {
+                        if (i < prior.Length && prior[i].Node.Key == key)
+                            continue;
+                        keys = new(StringComparer.Ordinal);
+                        for (int j = 0; j < i; j++)
+                            if (next.Children[j].Node.Key is { } earlier)
+                                keys.Add(earlier);
+                    }
+                    if (!keys.Add(key))
                         throw new InvalidOperationException($"Duplicate sibling key: {key}");
                 }
-                foreach (var child in prior)
-                    if (!used.Contains(child))
-                        _removed.Add(child);
                 next.Node = container with
                 {
                     Children = Array.AsReadOnly(nodes),
@@ -267,6 +264,74 @@ internal sealed class ElementResolver(Action schedule)
             next.Children = [Visit(fallback, oldFallback ? hint : null, context, depth + 1)];
         }
         next.Node = next.Children[0].Node;
+    }
+
+    private static bool CanMatchInPlace(Entry[] prior, IReadOnlyList<Element> children)
+    {
+        if (prior.Length != children.Count)
+            return false;
+        int changed = -1;
+        for (int i = 0; i < prior.Length; i++)
+        {
+            if (!ReferenceEquals(prior[i].Source, children[i]))
+            {
+                if (changed >= 0)
+                    return false;
+                changed = i;
+            }
+            else if (
+                changed >= 0
+                && (
+                    ReferenceEquals(children[i], prior[changed].Source)
+                    || ReferenceEquals(children[i], children[changed])
+                )
+            )
+            {
+                // An insertion or deletion of a repeated instance shifts which
+                // occurrence is retained. Preserve FIFO matching in that case.
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Entry?[] MatchChildren(Entry[] prior, IReadOnlyList<Element> children)
+    {
+        if (prior.Length == 0 || CanMatchInPlace(prior, children))
+            return prior;
+
+        var used = new HashSet<Entry>();
+        var byIdentity = new Dictionary<Element, Queue<Entry>>(ReferenceEqualityComparer.Instance);
+        foreach (var child in prior)
+        {
+            if (!byIdentity.TryGetValue(child.Source, out var occurrences))
+                byIdentity.Add(child.Source, occurrences = new());
+            occurrences.Enqueue(child);
+        }
+        var matches = new Entry?[children.Count];
+        // Reserve retained instances before positional matching. An
+        // insertion must not consume the old entry of a later sibling.
+        for (int i = 0; i < children.Count; i++)
+        {
+            if (
+                byIdentity.TryGetValue(children[i], out var occurrences)
+                && occurrences.TryDequeue(out var candidate)
+            )
+            {
+                matches[i] = candidate;
+                used.Add(candidate);
+            }
+        }
+        for (int i = 0; i < prior.Length; i++)
+        {
+            if (used.Contains(prior[i]))
+                continue;
+            if (i < matches.Length && matches[i] is null)
+                matches[i] = prior[i];
+            else
+                _removed.Add(prior[i]);
+        }
+        return matches;
     }
 
     private Entry? SingleChild(Entry? old)

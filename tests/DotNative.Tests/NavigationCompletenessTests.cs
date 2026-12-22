@@ -2,7 +2,7 @@ using DotNative;
 using DotNative.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
-internal static class NavigationCompletenessTests
+internal static partial class NavigationCompletenessTests
 {
     public static void Run()
     {
@@ -10,6 +10,7 @@ internal static class NavigationCompletenessTests
         DeepLinkParsing();
         TypedArgumentsAndResults();
         RoutesDeepLinksAndRestoration();
+        ProcessRestoration();
         ActivationsOpenOnlyMatchingLinks();
         NativeModalPresentation();
         ModalConfirmationTimeout();

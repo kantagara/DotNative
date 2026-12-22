@@ -10,15 +10,15 @@ root = Path(__file__).resolve().parents[1]
 site = root / "mintlify"
 groups = {
     "Start here": "index quickstart packages migration platform-support",
-    "Build an app": "components startup-and-di navigation adaptive-navigation navigation-headers hot-reload",
+    "Build an app": "components startup-and-di shared-core navigation adaptive-navigation navigation-headers hot-reload",
     "Widgets": "gallery native-controls text-input wheel-picker virtual-lists nested-scrolling gestures",
     "Design": "theming styling-capabilities accessibility-semantics localization",
-    "Platforms": "platforms desktop-preview platform-bindings skia-renderer",
+    "Platforms": "platforms desktop-preview desktop-menus platform-bindings skia-renderer",
     "Plugins": "plugin-authoring plugin-channels plugin-permissions native-plugin-packages",
     "Ship and test": "mobile-release crash-symbolication runtime-interaction-tests local-ci",
     "Under the hood": "architecture incremental-rendering protocol",
 }
-manual = {"index", "quickstart", "packages", "migration", "components", "gallery", "platforms"}
+manual = {"index", "quickstart", "packages", "migration", "components", "shared-core", "gallery", "platforms"}
 pages = {key for items in groups.values() for key in items.split()}
 repo = "https://github.com/kantagara/DotNative/blob/main/docs/"
 titles = {

@@ -4,23 +4,41 @@ public sealed class FocusNode : ReactiveSource
 {
     private uint _revision;
     private bool _requested;
+    private (int Start, int End)? _selection;
+
+    /// <summary>Focus a desktop text field and place the caret at a UTF-16 offset.</summary>
+    public void RequestCaret(int offset) => RequestSelection(offset, 0);
+
+    /// <summary>Focus a desktop text field and select a UTF-16 range once. Offsets
+    /// past the current text are clamped. Mobile hosts receive only the focus request.</summary>
+    public void RequestSelection(int start, int length)
+    {
+        // SetControl stores these offsets in binary32, exact through 2^24.
+        const int limit = 1 << 24;
+        if (start < 0 || start > limit)
+            throw new ArgumentOutOfRangeException(nameof(start));
+        if (length < 0 || length > limit - start)
+            throw new ArgumentOutOfRangeException(nameof(length));
+        Request(true, (start, start + length));
+    }
 
     public void RequestFocus() => Request(true);
 
     public void Unfocus() => Request(false);
 
-    private void Request(bool value)
+    private void Request(bool value, (int Start, int End)? selection = null)
     {
         VerifyCanWrite();
+        _selection = selection;
         _requested = value;
         _revision = checked(_revision + 1);
         PublishChange();
     }
 
-    internal (uint Revision, bool Requested) Read()
+    internal (uint Revision, bool Requested, (int Start, int End)? Selection) Read()
     {
         TrackRead();
-        return (_revision, _requested);
+        return (_revision, _requested, _selection);
     }
 }
 
@@ -35,6 +53,13 @@ public sealed record TextField : Node, IStateStyled, ILayoutable, IVisualBox, IP
 
     /// <summary>Called on a native keyboard action. Next/focus traversal is controlled by the app.</summary>
     public Action<string>? OnSubmitted { get; init; }
+
+    /// <summary>Reads the current value during Build and writes edits to the same state.</summary>
+    public TextField(State<string> value)
+        : this(
+            (value ?? throw new ArgumentNullException(nameof(value))).Value,
+            text => value.Value = text
+        ) { }
 
     public TextField(string value, Action<string> onChanged) =>
         (Value, OnChanged) = (

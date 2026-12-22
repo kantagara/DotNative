@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <DotNativeCore Include="fixture.h" Library="fixture" Namespace="Fixture.Generated" Class="Bindings" />
+    <DotNativeCore Include="second.h" Library="fixture" Namespace="Fixture.Other" Class="OtherBindings" />
+  </ItemGroup>
+  <Import Project="$(InteropTargets)" />
+</Project>
