@@ -25,7 +25,7 @@
     <RunCommand Condition="'$(_DesktopHost)' == 'linux'">dotnet</RunCommand>
     <RunCommand Condition="'$(_DesktopHost)' == 'windows'">cmd.exe</RunCommand>
     <RunWorkingDirectory>$(MSBuildProjectDirectory)</RunWorkingDirectory>
-    <_DesktopCli>DotNative.Cli@0.1.0-rc.5</_DesktopCli>
+    <_DesktopCli>DotNative.Cli@0.1.0-rc.6</_DesktopCli>
     <RunArguments Condition="'$(_DesktopHost)' == 'linux'"
       >tool exec $(_DesktopCli) -- run linux --hot-reload --project .</RunArguments>
     <RunArguments Condition="'$(_DesktopHost)' == 'windows'"
@@ -36,12 +36,12 @@
     <PackageReference
       Condition="'$(DotNativeDevelopment)' != 'true' and '$(_DesktopHost)' == ''"
       Include="DotNative.App"
-      Version="0.1.0-rc.5"
+      Version="0.1.0-rc.6"
     />
     <PackageReference
       Condition="'$(DotNativeDevelopment)' != 'true' and '$(_DesktopHost)' != ''"
       Include="DotNative"
-      Version="0.1.0-rc.5"
+      Version="0.1.0-rc.6"
     />
   </ItemGroup>
 </Project>

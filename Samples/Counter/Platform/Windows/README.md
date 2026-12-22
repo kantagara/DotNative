@@ -20,7 +20,7 @@ To build a standalone, unpackaged application folder and zip (no .NET or Windows
 App SDK install needed on the target; Windows 10 1809 or later):
 
 ```powershell
-dotnet tool exec DotNative.Cli@0.1.0-rc.5 -- publish windows --project .
+dotnet tool exec DotNative.Cli@0.1.0-rc.6 -- publish windows --project .
 ```
 
 The output is in `artifacts/publish/<rid>/`: ship the `<App>` folder or the zip,
