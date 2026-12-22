@@ -176,7 +176,8 @@ commits.
 `Engine` holds:
 
 - `model`: persistent `im::HashMap<u32, Arc<Node>>` plus root and viewport.
-- `tree`: Taffy tree.
+- `tree`: styles, cached results and frames (`layout_tree.rs`), laid out by Taffy
+  through its low-level tree traits.
 - `ids`: map from protocol ID → Taffy node ID.
 - `spare`: previous generation, for transactional swap.
 
@@ -194,7 +195,7 @@ commits.
    and just replace `self.model`.
 6. Otherwise reconcile Taffy: unlink removed children, skip style writes
    when `Arc::ptr_eq` says the node is unchanged, `mark_dirty` when text /
-   style / control / image changed, `compute_layout_with_measure` from root,
+   style / control / image changed, `LayoutTree::compute` from root,
    check frames are finite, swap into place.
 
 Limits: 100,000 live nodes, depth 256. IDs must increase across batches

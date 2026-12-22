@@ -70,7 +70,6 @@ jobs:
               - packaging/**
               - plugins/**
               - native/core/**
-              - native/third_party/**
               - eng/**
               - scripts/**
               - Samples/Counter/**
@@ -97,7 +96,6 @@ jobs:
             android:
               - *build
               - native/core/**
-              - native/third_party/**
               - eng/**
               - packaging/DotNative.App/**
               - packaging/DotNative.Native.Android/**
@@ -109,7 +107,6 @@ jobs:
             desktop:
               - *build
               - native/core/**
-              - native/third_party/**
               - native/winui/**
               - tools/DotNative.DevHost/**
               - tests/native/**
@@ -129,7 +126,6 @@ jobs:
               - scripts/ci/jobs/desktop-publish.sh
               - tests/native/**
               - native/core/**
-              - native/third_party/**
               - native/winui/**
             fni:
               - *build

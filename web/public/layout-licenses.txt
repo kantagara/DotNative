@@ -1,4 +1,4 @@
-Taffy 0.11.0
+Taffy 0.17.0
 # License
 
 The copyright of all contributions to this open source software library remains with the original authors, who by contributing grant others a license to freely use, share and modify their work under the MIT license below.
@@ -25,8 +25,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-arrayvec 0.7.8
-Copyright (c) Ulrik Sverdrup "bluss" 2015-2023
+rustc-hash 2.1.5
+Copyright (c) The Rust Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

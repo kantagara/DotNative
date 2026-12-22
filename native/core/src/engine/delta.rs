@@ -124,7 +124,7 @@ impl Engine {
     }
 
     fn layout_bits(&self, id: u32) -> Option<FrameBits> {
-        self.tree.layout(*self.ids.get(&id)?).ok().map(bits)
+        self.ids.get(&id).map(|node| bits(self.tree.layout(*node)))
     }
 
     /// Classifies pending ids without consuming them.
@@ -245,8 +245,8 @@ impl Engine {
         let mut moved = HashMap::new();
         let mut pending = vec![model.root];
         while let Some(id) = pending.pop() {
-            let next = built.ids.get(&id).and_then(|n| built.tree.layout(*n).ok());
-            let active = self.ids.get(&id).and_then(|n| self.tree.layout(*n).ok());
+            let next = built.ids.get(&id).map(|n| built.tree.layout(*n));
+            let active = self.ids.get(&id).map(|n| self.tree.layout(*n));
             let descend = match (active, next) {
                 (Some(active), Some(next)) => {
                     if bits(active) != bits(next) {
@@ -271,10 +271,7 @@ impl Engine {
             .iter()
             .filter_map(|(id, next)| {
                 let active = self.ids.get(id)?;
-                let (a, n) = (
-                    self.tree.layout(*active).ok()?,
-                    built.tree.layout(*next).ok()?,
-                );
+                let (a, n) = (self.tree.layout(*active), built.tree.layout(*next));
                 (bits(a) != bits(n)).then_some(*id)
             })
             .collect();

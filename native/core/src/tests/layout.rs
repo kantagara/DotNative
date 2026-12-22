@@ -24,7 +24,7 @@ fn nested_scroll_policy_is_validated_transactionally() {
     e.flush(&set(1)).unwrap();
     assert!(e.node(1).unwrap().contain_scroll);
 }
-fn shrink_payload(id: u32, shrink: f32) -> Vec<u8> {
+pub(super) fn shrink_payload(id: u32, shrink: f32) -> Vec<u8> {
     let mut p = id.to_le_bytes().to_vec();
     p.extend(shrink.to_le_bytes());
     p

@@ -37,6 +37,8 @@ pub(super) struct Model {
     pub(super) special: imbl::OrdSet<u32>,
     /// Nodes with a layout observer revision.
     pub(super) observers: imbl::OrdSet<u32>,
+    /// Wrapping columns with a maximum height (see `wrap`).
+    pub(super) limited_columns: imbl::OrdSet<u32>,
     pub(super) changes: Changes,
     /// Application base flow inherited by the root: 1 LTR, 2 RTL.
     pub(super) base_flow: u8,

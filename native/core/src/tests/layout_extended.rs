@@ -1,6 +1,6 @@
 use super::*;
 
-fn extended_layout_payload(
+pub(super) fn extended_layout_payload(
     id: u32,
     margin: [f32; 4],
     limits: [f32; 5],
@@ -103,7 +103,7 @@ fn extended_layout_wrap_and_basis_change_real_frames() {
     assert_eq!(e.frame(3).unwrap().x, 0.);
     assert!(e.frame(3).unwrap().y > e.frame(2).unwrap().y);
 }
-fn behavior_payload(
+pub(super) fn behavior_payload(
     id: u32,
     width: f32,
     ratio: f32,
@@ -180,7 +180,7 @@ fn percentage_absolute_aspect_ratio_and_visibility_affect_layout_and_reset() {
         assert_eq!(e.frame(3).unwrap().y, 50.);
     }
 }
-fn advanced_payload(id: u32, grid: bool, flow: u8) -> Vec<u8> {
+pub(super) fn advanced_payload(id: u32, grid: bool, flow: u8) -> Vec<u8> {
     let mut p = vec![0; 56];
     p[0..4].copy_from_slice(&id.to_le_bytes());
     p[4] = flow;
@@ -248,8 +248,8 @@ fn grid_gaps_rtl_inheritance_and_reset_change_geometry() {
 }
 
 /// Greedy fixed-advance text: `natural` wide on one line, 20 high per line.
-struct WrappingMeasure {
-    width_only: bool,
+pub(super) struct WrappingMeasure {
+    pub(super) width_only: bool,
 }
 impl Measure for WrappingMeasure {
     fn width_only_text_measurement(&self) -> bool {

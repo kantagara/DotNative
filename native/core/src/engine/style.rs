@@ -1,6 +1,5 @@
 use super::Node;
 use crate::protocol::{self, Kind};
-use taffy::geometry::AbsoluteAxis;
 use taffy::prelude::*;
 use taffy::{Overflow, Point};
 
@@ -9,25 +8,10 @@ pub(super) fn layout_style(
     node: &Node,
     root: bool,
     viewport: [f32; 2],
-    parent_axis: Option<AbsoluteAxis>,
+    parent_is_grid: bool,
 ) -> taffy::Style {
     let a = &node.advanced_layout;
     let (margin, insets) = logical_edges(node);
-    let mut shrink = node.layout.shrink;
-    let mut min = min_size(node);
-    // Taffy 0.11 over-scales a negative intrinsic contribution for shrink < 1.
-    // Only a net negative main margin can trigger this dropdown sizing bug.
-    // Leave definite containers and cross-axis constraints alone.
-    if let Some(axis) = intrinsic_fix_axis(node, parent_axis) {
-        let main_min = match axis {
-            AbsoluteAxis::Horizontal => &mut min.width,
-            AbsoluteAxis::Vertical => &mut min.height,
-        };
-        if shrink == 0. && main_min.is_auto() {
-            *main_min = size(node, false, viewport).get_abs(axis);
-        }
-        shrink = 1.;
-    }
     taffy::Style {
         direction: if node.resolved_flow == 2 {
             taffy::style::Direction::Rtl
@@ -65,10 +49,10 @@ pub(super) fn layout_style(
             width: LengthPercentage::length(a.column_gap.unwrap_or(node.layout.gap)),
             height: LengthPercentage::length(a.row_gap.unwrap_or(node.layout.gap)),
         },
-        justify_content: Some(justify_content(node.layout.main_alignment)),
-        align_items: Some(align_items(node.layout.cross_alignment)),
-        flex_shrink: shrink,
-        min_size: min,
+        justify_content: justify_content(node.layout.main_alignment),
+        align_items: align_items(node.layout.cross_alignment),
+        flex_shrink: node.layout.shrink,
+        min_size: min_size(node, parent_is_grid),
         max_size: max_size(node),
         margin: Rect {
             left: LengthPercentageAuto::length(margin[0]),
@@ -159,16 +143,16 @@ fn placement(start: u16, count: u16) -> taffy::geometry::Line<GridPlacement> {
     }
 }
 
-fn align_content(value: u8) -> Option<AlignContent> {
+fn align_content(value: u8) -> AlignContent {
     match value {
-        1 => Some(AlignContent::START),
-        2 => Some(AlignContent::CENTER),
-        3 => Some(AlignContent::END),
-        4 => Some(AlignContent::STRETCH),
-        5 => Some(AlignContent::SPACE_BETWEEN),
-        6 => Some(AlignContent::SPACE_AROUND),
-        7 => Some(AlignContent::SPACE_EVENLY),
-        _ => None,
+        1 => AlignContent::START,
+        2 => AlignContent::CENTER,
+        3 => AlignContent::END,
+        4 => AlignContent::STRETCH,
+        5 => AlignContent::SPACE_BETWEEN,
+        6 => AlignContent::SPACE_AROUND,
+        7 => AlignContent::SPACE_EVENLY,
+        _ => AlignContent::NORMAL,
     }
 }
 
@@ -214,7 +198,7 @@ fn overflow(node: &Node) -> Point<Overflow> {
     }
 }
 
-fn flex_direction(node: &Node) -> FlexDirection {
+pub(super) fn flex_direction(node: &Node) -> FlexDirection {
     let a = &node.advanced_layout;
     if (if node.kind == Kind::ScrollView {
         node.scroll_axis
@@ -234,71 +218,39 @@ fn flex_direction(node: &Node) -> FlexDirection {
     }
 }
 
-/// The axis on which this container may need intrinsic flex contributions.
-pub(super) fn intrinsic_axis(node: &Node) -> Option<AbsoluteAxis> {
-    if node.advanced_layout.grid {
-        return None;
-    }
-    let preferred = size(node, false, [0., 0.]);
-    match flex_direction(node) {
-        FlexDirection::Row | FlexDirection::RowReverse => preferred
-            .width
-            .is_auto()
-            .then_some(AbsoluteAxis::Horizontal),
-        FlexDirection::Column | FlexDirection::ColumnReverse => {
-            preferred.height.is_auto().then_some(AbsoluteAxis::Vertical)
-        }
-    }
-}
-
-pub(super) fn intrinsic_fix_axis(
-    node: &Node,
-    parent_axis: Option<AbsoluteAxis>,
-) -> Option<AbsoluteAxis> {
-    if node.layout.shrink >= 1. || node.behavior.position == 1 {
-        return None;
-    }
-    let axis = parent_axis?;
-    let (margin, _) = logical_edges(node);
-    let total = match axis {
-        AbsoluteAxis::Horizontal => margin[0] + margin[2],
-        AbsoluteAxis::Vertical => margin[1] + margin[3],
-    };
-    (total < 0.).then_some(axis)
-}
-
-fn min_size(node: &Node) -> Size<Dimension> {
-    let default = if node.layout.shrink > 0. {
-        Dimension::length(0.)
-    } else {
-        Dimension::auto()
+/// An automatic minimum is the item's min-content size, which costs one more
+/// layout of its subtree. It cannot matter to the height of an item that never
+/// shrinks and starts from its own height, so long lists skip it. Grids do read it.
+fn min_size(node: &Node, parent_is_grid: bool) -> Size<LengthPercentageAuto> {
+    let limits = &node.extended_layout;
+    let shrinks = node.layout.shrink > 0.;
+    let keeps_height = !parent_is_grid
+        && !node.advanced_layout.grid
+        && limits.basis.is_none()
+        && node.behavior.aspect_ratio.is_none();
+    let limit = |min: Option<f32>, skip_automatic: bool| match min {
+        Some(min) => LengthPercentageAuto::length(min),
+        None if skip_automatic => LengthPercentageAuto::length(0.),
+        None => LengthPercentageAuto::auto(),
     };
     Size {
-        width: node
-            .extended_layout
-            .min_width
-            .map(Dimension::length)
-            .unwrap_or(default),
-        height: node
-            .extended_layout
-            .min_height
-            .map(Dimension::length)
-            .unwrap_or(default),
+        width: limit(limits.min_width, shrinks),
+        height: limit(limits.min_height, shrinks || keeps_height),
     }
 }
 
-fn max_size(node: &Node) -> Size<Dimension> {
+/// Padding wins over a smaller maximum. Taffy 0.17 forgets that when it sums the
+/// items of an automatically sized container, so the maximum says it itself.
+fn max_size(node: &Node) -> Size<LengthPercentageAuto> {
+    let [left, top, right, bottom] = node.padding();
+    let limit = |max: Option<f32>, padding: f32| {
+        max.map_or(LengthPercentageAuto::auto(), |max| {
+            LengthPercentageAuto::length(max.max(padding))
+        })
+    };
     Size {
-        width: node
-            .extended_layout
-            .max_width
-            .map(Dimension::length)
-            .unwrap_or(Dimension::auto()),
-        height: node
-            .extended_layout
-            .max_height
-            .map(Dimension::length)
-            .unwrap_or(Dimension::auto()),
+        width: limit(node.extended_layout.max_width, left + right),
+        height: limit(node.extended_layout.max_height, top + bottom),
     }
 }
 

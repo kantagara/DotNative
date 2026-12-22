@@ -504,7 +504,8 @@ mod tests {
         assert!(plain_pinned > 2048);
         // One platform question per new message instead of one per constraint pair.
         assert_eq!(calls, 6000);
-        assert!(plain_calls > 2 * calls, "{plain_calls}");
+        // Without the cache every message is asked for its width and for its height.
+        assert!(plain_calls >= 2 * calls, "{plain_calls}");
     }
 
     #[test]
