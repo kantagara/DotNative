@@ -110,6 +110,40 @@ changed). The direct HWND-tree snapshot implementation passes the same check in
 light and dark modes. This is evidence for that regression, not a guarantee that
 all animation artifacts or every display configuration are covered.
 
+## Windows automation after replacing a screen
+
+`tests/native/RootReplacementApp` returns a different root from `Build` for each
+screen. `windows-root-replacement.ps1` switches screens eight times through UI
+Automation and walks the control view, sibling by sibling, after every switch.
+Each walk must reach the controls before, inside and after two scroll areas. A
+second process then reads the same window, because a client that starts later
+must see the same tree. Two keyed buttons then change places, and the focused one
+must keep the keyboard. Finally the script scrolls a 1,000-row list down and back.
+It requires every realized row and its text in item order, a named group around
+each labelled row and no unnamed group. A focused row must keep the keyboard while
+the mouse wheel brings rows back above it.
+
+The renderer used to give the new screen text controls that UI Automation had
+already read on the old one. Such a control still reported the removed scroll
+area as its parent, so the tree ended at that control for every client. Drawing
+and input were not affected.
+
+The renderer also used to append every returning child to the native panel, so a
+list read 8 to 19 and then 0 to 7 after scrolling back. It now inserts and moves
+children to match the order from `Build`. Tab order and overlapping siblings with
+the same `ZIndex` follow the same order.
+
+Publish the fixture on Windows and run the script in a signed-in desktop session:
+
+```powershell
+dotnet tools/DotNative.Cli/bin/Release/net10.0/DotNative.Cli.dll publish windows --project tests/native/RootReplacementApp --output C:\path\to\app
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/native/windows-root-replacement.ps1 -Executable C:\path\to\app\RootReplacementApp\RootReplacementApp.exe -OutputDirectory C:\path\to\results
+```
+
+Results contain `PASS.txt`, or `FAIL.txt` and the last tree in `automation.txt`.
+The Studio workflow runs the script on hosted Windows. It checks the tree that
+screen readers use, not Narrator speech.
+
 ## GTK system input
 
 Executed on Debian 12 ARM64, GTK 4.8, in a dedicated Xvfb/AT-SPI session. The

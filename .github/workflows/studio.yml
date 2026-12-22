@@ -8,6 +8,8 @@ on:
       - 'tests/native/studio-smoke.py'
       - 'tests/native/linux-standalone-smoke.py'
       - 'tests/native/windows-standalone-smoke.ps1'
+      - 'tests/native/windows-root-replacement.ps1'
+      - 'tests/native/RootReplacementApp/**'
       - 'Samples/FaliNamIgrac/**'
       - 'tools/DotNative.FniPreview/**'
       - 'tests/FaliNamIgrac.Tests/**'
@@ -109,6 +111,15 @@ jobs:
           fi
           grep -F 'QueueRefresh(saved.Id, false);' "$project/Routes.cs"
           if grep -F 'new GameSavedPopup' "$project/Routes.cs"; then exit 1; fi
+      - name: Verify the Windows automation tree after replacing the root
+        if: runner.os == 'Windows'
+        run: |
+          # The same MSVC environment corrections as the Studio publish step.
+          unset Platform
+          PATH="$(dirname "$(command -v cl)"):$PATH"
+          dotnet tools/DotNative.Cli/bin/Release/net10.0/DotNative.Cli.dll publish windows --project tests/native/RootReplacementApp --output "$RUNNER_TEMP/root-replacement"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/native/windows-root-replacement.ps1 \
+            -Executable "$RUNNER_TEMP/root-replacement/RootReplacementApp/RootReplacementApp.exe" -OutputDirectory evidence/root-replacement
       - name: Verify Windows cancel and retained edits with keyboard and UI Automation
         if: runner.os == 'Windows'
         run: |

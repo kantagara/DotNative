@@ -658,9 +658,14 @@ public static unsafe partial class WinUIBridge
                     _ => AutomationHeadingLevel.None,
                 }
             );
+            // WinUI gives a Border an automation peer only once it has a name, and
+            // the peer outlives the name. Without this a recycled row container
+            // stays behind as an unnamed group. Raw hides that container alone:
+            // its children remain in the control view.
+            bool unnamed = element is Border && n.AccLabel.Length == 0;
             AutomationProperties.SetAccessibilityView(
                 element,
-                (n.AccFlags & 8) != 0 ? AccessibilityView.Raw : AccessibilityView.Content
+                unnamed || (n.AccFlags & 8) != 0 ? AccessibilityView.Raw : AccessibilityView.Content
             );
             AutomationProperties.SetLiveSetting(
                 element,
@@ -1392,6 +1397,12 @@ public static unsafe partial class WinUIBridge
                 || element.Node.BackgroundImage.Length != 0 || element.Node.BorderSvg.Length != 0
                 || element.Content is Control { FocusState: not FocusState.Unfocused }
                 || element.Content is Button { IsPressed: true } or Button { IsPointerOver: true }) return;
+            // UI Automation has read this control. Its peer keeps the parent of
+            // the outgoing screen, for example a removed ScrollViewer, and WinUI
+            // resolves the next sibling through that parent. Reusing the control
+            // ends the tree there for every client. Without a client no control
+            // has a peer and reuse is unchanged.
+            if (FrameworkElementAutomationPeer.FromElement(element.Content) != null) return;
             if (!_leafPool.TryGetValue(element.Node.Kind, out var pool))
                 _leafPool.Add(element.Node.Kind, pool = new());
             if (pool.Count < 32)
@@ -1688,15 +1699,27 @@ public static unsafe partial class WinUIBridge
                         foreach (var child in panel.Children.ToArray())
                             if (!desired.Contains(child))
                                 panel.Children.Remove(child);
-                        foreach (var child in desired)
-                            if (!panel.Children.Contains(child))
+                        // UI Automation, Tab order and drawing follow the panel
+                        // order, so a row that scrolls back in belongs before the
+                        // later rows. Move keeps a retained child in the tree, and
+                        // with it the keyboard focus.
+                        for (int i = 0; i < desired.Length; i++)
+                        {
+                            var child = desired[i];
+                            if (i < panel.Children.Count && ReferenceEquals(panel.Children[i], child))
+                                continue;
+                            int current = panel.Children.IndexOf(child);
+                            if (current >= 0)
                             {
-                                Detach(child);
-                                try { panel.Children.Add(child); }
-                                catch (Exception error) {
-                                    throw new InvalidOperationException($"Attach failed: parent={e.Node.Id}, child={Elements.Values.First(x => ReferenceEquals(x.Root, child)).Node.Id}, logical={child.Parent?.GetType().Name}, visual={VisualTreeHelper.GetParent(child)?.GetType().Name}, childIndex={panel.Children.IndexOf(child)}", error);
-                                }
+                                panel.Children.Move((uint)current, (uint)i);
+                                continue;
                             }
+                            Detach(child);
+                            try { panel.Children.Insert(i, child); }
+                            catch (Exception error) {
+                                throw new InvalidOperationException($"Attach failed: parent={e.Node.Id}, child={Elements.Values.First(x => ReferenceEquals(x.Root, child)).Node.Id}, logical={child.Parent?.GetType().Name}, visual={VisualTreeHelper.GetParent(child)?.GetType().Name}, childIndex={panel.Children.IndexOf(child)}", error);
+                            }
+                        }
                         double contentWidth = 0,
                             contentHeight = 0;
                         foreach (var id in e.Node.Children)

@@ -88,5 +88,12 @@ sent to the native layer.
 - **Windows (WinUI)**: name, help text, value/item status, heading level, live
   setting, hidden (`AccessibilityView.Raw`) and localized control type. Custom
   actions, announcements and accessibility-focus moves are not wired yet.
+  When `Build` returns a different screen, UI Automation reads the new screen in
+  full, both from a client that was already attached and from one that starts
+  later. Virtual lists are read in item order, also after scrolling back, and a
+  recycled row keeps no group from the item it showed before. Except on buttons,
+  semantics are exposed through a group around the element, and that group
+  appears only when the element has a label. Without a label, a role, hint, value
+  or heading level is not exposed.
 - **Skia renderer**: hidden nodes and semantic values are reflected in the Skia
   accessibility tree. Roles, actions, announcements and focus are not.
