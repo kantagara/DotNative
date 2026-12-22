@@ -235,6 +235,14 @@ try {
             Text '310 ms'
             Invoke 'Live'
             Text 'FNI offline preview'
+            # Live runs the preview in a child process. Leave it like a user
+            # would, so the single-process check below also proves it stopped.
+            Invoke 'Curve'
+            Text 'Live'
+            Await 'the live preview kept running after returning to the curve' {
+                -not (Get-CimInstance Win32_Process -Filter "ParentProcessId=$($process.Id)" |
+                    Where-Object { !$_.CreationDate -or $_.CreationDate -ge $process.StartTime })
+            } 15 | Out-Null
         }
     } elseif ($Studio) {
         $pattern = $window.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern)

@@ -12,11 +12,12 @@ cargo clippy --manifest-path native/core/Cargo.toml --all-targets -- -D warnings
 cargo build --manifest-path native/core/Cargo.toml --release
 ```
 
-The crate pins Taffy 0.11.0 with two local fixes
-([PATCHES.md](../third_party/taffy/PATCHES.md)) and commits Cargo.lock. Its
-[measure API](https://docs.rs/taffy/0.11.0/taffy/struct.TaffyTree.html#method.compute_layout_with_measure)
-accepts known dimensions and available content space. Only Flexbox/tree/std
-features are enabled. No UI serialization framework is used.
+The crate pins the published Taffy 0.17.0 and commits Cargo.lock. Only the
+Flexbox, grid and std features are enabled. `engine/layout_tree.rs` implements
+Taffy's [low-level tree traits](https://docs.rs/taffy/0.17.0/taffy/#low-level-api)
+instead of using `TaffyTree`. Layout recurses once per level, and `TaffyTree`
+needs more than 1 MB of stack for the deepest accepted tree (256 levels), which
+is all that some main threads have. No UI serialization framework is used.
 
 ## Ownership and validation
 
@@ -58,8 +59,10 @@ frames; frames are relative to the parent. Pixel rounding is disabled so the
 platform can apply the correct display scale. Background/radius/foreground are
 retained for the later presentation adapter.
 
-`Measure` receives the owned Node plus Taffy's known dimensions/available content
-space. Return a finite, nonnegative content size excluding protocol padding. The
+`Measure` receives the owned Node plus the known dimensions and available space of
+its content. Taffy 0.17 reports the known dimensions of the whole box, so the
+engine subtracts the padding first. Return a finite, nonnegative content size
+excluding protocol padding. The
 AppKit and Android adapters opt into `Measure::width_only_text_measurement` for
 Text and Button. AppKit uses the cell's intrinsic size at the effective width.
 Android measures with an unspecified height. Height-only

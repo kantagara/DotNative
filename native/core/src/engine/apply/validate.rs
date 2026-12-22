@@ -1,7 +1,10 @@
 //! Checks and bookkeeping that run once after the last command of a batch.
 
 use super::ApplyState;
-use crate::engine::model::{at, Changes, Model};
+use crate::engine::{
+    model::{at, Changes, Model},
+    wrap::is_limited_column,
+};
 use crate::{
     protocol::{Command, Kind},
     Error, Result,
@@ -39,8 +42,23 @@ impl Model {
         } else {
             self.resolve_changed()?;
         }
+        self.track_limited_columns();
         self.assign_revisions();
         Ok(std::mem::take(&mut self.changes))
+    }
+
+    fn track_limited_columns(&mut self) {
+        for id in &self.changes.ids {
+            if self
+                .nodes
+                .get(id)
+                .is_some_and(|node| is_limited_column(node))
+            {
+                self.limited_columns.insert(*id);
+            } else {
+                self.limited_columns.remove(id);
+            }
+        }
     }
 
     /// Navigation-shaped nodes are few; validate all of them because their

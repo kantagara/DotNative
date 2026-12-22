@@ -1,7 +1,7 @@
-use super::{model::at, Engine, Model};
+use super::{layout_tree::LayoutTree, model::at, Engine, Model};
 use crate::protocol::Kind;
 use crate::{Error, Result};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use taffy::prelude::*;
 
 /// Everything outside the node itself that shapes a node's Taffy style. When it
@@ -101,13 +101,13 @@ impl Engine {
     pub(super) fn verify_finite(
         &self,
         model: &Model,
-        tree: &TaffyTree<u32>,
+        tree: &LayoutTree,
         ids: &HashMap<u32, NodeId>,
         since_active: &HashSet<u32>,
         check_all: bool,
     ) -> Result<()> {
-        let finite = |id: u32| -> Result<&taffy::Layout> {
-            let l = tree.layout(ids[&id])?;
+        let finite = |id: u32, node: NodeId| -> Result<&taffy::Layout> {
+            let l = tree.layout(node);
             if [l.location.x, l.location.y, l.size.width, l.size.height]
                 .iter()
                 .all(|v| v.is_finite())
@@ -118,12 +118,12 @@ impl Engine {
             }
         };
         if check_all {
-            for id in ids.keys() {
-                finite(*id)?;
+            for (id, node) in ids {
+                finite(*id, *node)?;
             }
             return Ok(());
         }
-        let mut changed_paths = HashSet::new();
+        let mut changed_paths = BTreeSet::new();
         for id in since_active {
             let mut current = *id;
             while model.nodes.contains_key(&current) && changed_paths.insert(current) {
@@ -136,17 +136,30 @@ impl Engine {
         // Child geometry is relative to the parent and depends only on the
         // parent's size and the (unchanged) subtree, so a moved but same-sized
         // unchanged node keeps the already verified subtree below it.
-        let mut pending = vec![model.root];
-        while let Some(id) = pending.pop() {
-            let layout = finite(id)?;
+        let active_root = self.ids.get(&model.root).copied();
+        let mut pending = vec![(model.root, ids[&model.root], active_root)];
+        while let Some((id, next, active)) = pending.pop() {
+            let layout = finite(id, next)?;
             let unchanged = !changed_paths.contains(&id)
-                && self
-                    .ids
+                && active.is_some_and(|active| self.tree.layout(active).size == layout.size);
+            if unchanged {
+                continue;
+            }
+            let children = &model.nodes[&id].children;
+            // Both trees list the children in model order. A long list with the
+            // same children finds their nodes by position instead of by id.
+            let same_children = active.filter(|_| {
+                self.model
+                    .nodes
                     .get(&id)
-                    .and_then(|active| self.tree.layout(*active).ok())
-                    .is_some_and(|active| active.size == layout.size);
-            if !unchanged {
-                pending.extend(model.nodes[&id].children.iter().copied());
+                    .is_some_and(|node| node.children == *children)
+            });
+            for (index, child) in children.iter().enumerate() {
+                let active = match same_children {
+                    Some(parent) => Some(self.tree.child(parent, index)),
+                    None => self.ids.get(child).copied(),
+                };
+                pending.push((*child, tree.child(next, index), active));
             }
         }
         Ok(())

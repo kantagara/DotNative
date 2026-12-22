@@ -72,6 +72,19 @@ new Container(
 Text inside a container with `MaxWidth` wraps at that width and the container grows to fit every line. A shorter text
 keeps its own width.
 
+`Wrap()` breaks a row at the row's width. It breaks a column only at a limit of the column itself: `Height`,
+`HeightPercent`, `MaxHeight`, or a height given by its parent. A column without one grows in a single line, even
+past the window, as in CSS.
+
+Padding is part of `Width`, `Height` and their limits. A limit smaller than the padding gives a box of the padding's
+size.
+
+Layout changes in 0.1.0-rc.6:
+
+- A `Text` with its own `Padding` wraps inside that padding. Earlier versions could cut off its last line.
+- A column with `Wrap()` and no height of its own no longer wraps at the window's height. Set `MaxHeight` to keep
+  several columns.
+
 Percent dimensions use 100 for the parent's full size. Fixed Width/Height clear
 corresponding percentages. AutoWidth/AutoHeight clear both. Null removes a
 min/max dimension, aspect ratio, flex basis or position edge. Min must not exceed

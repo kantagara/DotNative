@@ -117,6 +117,11 @@ reapplies presentation and geometry. Unmatched trees are released, and no idle
 row-subtree cache remains after clearing the list. Native container and WinUI leaf
 pools retain their existing bounded limits.
 
+On Windows, a text or button control leaves the WinUI leaf pool once a UI
+Automation client, such as a screen reader, has read it. The renderer creates a
+new control instead of reusing it for another screen or position. Rows that stay
+in the same list are still recycled. Without a client the pool works as before.
+
 Stateful form rows and native item sources have separate lifecycle constraints.
 
 ## Verification

@@ -15,6 +15,7 @@ pub use node::Node;
 mod measure;
 mod measure_cache;
 mod style;
+mod wrap;
 pub use measure::{Frame, Measure, RequireNativeMeasure};
 mod apply;
 pub(crate) mod blobs;
@@ -23,15 +24,17 @@ mod commit;
 mod delta;
 pub use delta::PresentDelta;
 mod layout;
+mod layout_tree;
 mod validate;
 use layout::LayoutContext;
+use layout_tree::LayoutTree;
 mod model;
 mod tree;
 use model::{at, Model};
 /// One committed layout generation.
 struct Generation {
     model: Model,
-    tree: TaffyTree<u32>,
+    tree: LayoutTree,
     ids: HashMap<u32, NodeId>,
     context: Option<LayoutContext>,
     /// Nodes changed between this generation and the active one.
@@ -40,7 +43,7 @@ struct Generation {
 
 pub struct Engine {
     model: Model,
-    tree: TaffyTree<u32>,
+    tree: LayoutTree,
     ids: HashMap<u32, NodeId>,
     context: Option<LayoutContext>,
     measure: Box<dyn Measure>,
@@ -64,12 +67,9 @@ pub struct Engine {
 }
 impl Engine {
     pub fn new(measure: Box<dyn Measure>) -> Self {
-        let mut tree = TaffyTree::new();
-        // Logical coordinates: pixel snapping belongs to the native display scale.
-        tree.disable_rounding();
         Self {
             model: Model::default(),
-            tree,
+            tree: LayoutTree::default(),
             ids: HashMap::new(),
             context: None,
             measured: measure_cache::MeasureCache::new(measure.adaptive_measure_cache()),
@@ -181,7 +181,7 @@ impl Engine {
             .ids
             .get(&id)
             .ok_or_else(|| at(id, Error::Tree("unknown frame ID")))?;
-        let layout = self.tree.layout(*id)?;
+        let layout = self.tree.layout(*id);
         Ok(Frame {
             x: layout.location.x,
             y: layout.location.y,

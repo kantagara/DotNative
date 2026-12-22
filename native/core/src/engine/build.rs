@@ -3,21 +3,19 @@
 //! the result. Nothing here touches the active generation.
 
 use super::{
-    layout::LayoutContext,
-    model::at,
-    style::{intrinsic_axis, intrinsic_fix_axis, layout_style},
-    Engine, Generation, Model, Node,
+    layout::LayoutContext, layout_tree::LayoutTree, model::at, style::layout_style, wrap, Engine,
+    Generation, Model, Node,
 };
 use crate::{protocol::Kind, Error, Result};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
 };
-use taffy::prelude::*;
+use taffy::{prelude::*, LayoutInput};
 
 /// A laid-out candidate, ready to become the active generation.
 pub(super) struct Built {
-    pub(super) tree: TaffyTree<u32>,
+    pub(super) tree: LayoutTree,
     pub(super) ids: HashMap<u32, NodeId>,
     pub(super) context: LayoutContext,
     /// Nodes changed between the active generation and the candidate model.
@@ -72,35 +70,31 @@ impl Engine {
                 .filter(|id| model.nodes.contains_key(id))
                 .collect()
         };
-        // A parent resize, direction change or reparenting can change the
-        // intrinsic sizing workaround even when the child itself is unchanged.
+        // Moving into or out of a grid changes the style of an unchanged child.
         if !restyle_all {
             for id in &since_baseline {
                 let Some(parent) = model.nodes.get(id) else {
                     continue;
                 };
-                let axis = container_axis(model, *id);
+                let grid = parent.advanced_layout.grid;
                 if baseline.nodes.get(id).is_some_and(|old| {
-                    old.children == parent.children && container_axis(&baseline, *id) == axis
+                    old.children == parent.children && old.advanced_layout.grid == grid
                 }) {
                     continue;
                 }
-                for child in &parent.children {
-                    if since_baseline.contains(child) {
-                        continue;
-                    }
-                    let node = &model.nodes[child];
-                    let old_axis = parent_axis(&baseline, *child);
-                    if intrinsic_fix_axis(node, old_axis) != intrinsic_fix_axis(node, axis) {
-                        targets.push(*child);
-                    }
-                }
+                targets.extend(parent.children.iter().copied().filter(|child| {
+                    !since_baseline.contains(child) && parent_is_grid(&baseline, *child) != grid
+                }));
             }
         }
-        restyle(model, &baseline, &context, &targets, &mut tree, &mut ids)?;
-        link_children(model, &baseline, &since_baseline, &mut tree, &ids)?;
+        restyle(model, &baseline, &context, &targets, &mut tree, &mut ids);
+        link_children(model, &baseline, &since_baseline, &mut tree, &ids);
         if model.root != 0 {
+            wrap::release(model, &mut tree, &ids);
             self.compute(model, &mut tree, ids[&model.root])?;
+            while wrap::hold(model, &mut tree, &ids) {
+                self.compute(model, &mut tree, ids[&model.root])?;
+            }
             let check_all = restyle_all || self.context.as_ref() != Some(&context);
             self.verify_finite(model, &tree, &ids, &since_active, check_all)?;
         }
@@ -113,36 +107,36 @@ impl Engine {
     }
 
     /// Runs Taffy with the native leaf measurer.
-    fn compute(&mut self, model: &Model, tree: &mut TaffyTree<u32>, root: NodeId) -> Result<()> {
+    fn compute(&mut self, model: &Model, tree: &mut LayoutTree, root: NodeId) -> Result<()> {
         #[cfg(test)]
         {
             self.layout_passes += 1;
         }
         let mut failure = None;
-        tree.compute_layout_with_measure(
-            root,
-            Size {
-                width: AvailableSpace::Definite(model.viewport[0]),
-                height: AvailableSpace::Definite(model.viewport[1]),
-            },
-            |known, available, _, context, _| {
-                // A native measurer may leave a pending JNI exception. Once
-                // it fails, do not make additional native calls in this batch.
-                if failure.is_some() {
-                    return Size::ZERO;
-                }
-                let Some(id) = context else {
-                    return Size::ZERO;
-                };
-                match self.measure_leaf(model, *id, known, available) {
-                    Ok(size) => size,
-                    Err(error) => {
-                        failure = Some(error);
-                        Size::ZERO
-                    }
-                }
-            },
-        )?;
+        tree.compute(root, model.viewport, |input, id, style| {
+            let mut output = taffy::compute_leaf_layout(
+                input,
+                style,
+                // No DotNative style produces a calc() value.
+                |_, _| 0.,
+                |known, available| {
+                    // A native measurer may leave a pending JNI exception. Once
+                    // it fails, do not make additional native calls in this batch.
+                    let Some(id) = id.filter(|_| failure.is_none()) else {
+                        return Size::ZERO;
+                    };
+                    self.measure_leaf(model, id, known, available)
+                        .unwrap_or_else(|error| {
+                            failure = Some(error);
+                            Size::ZERO
+                        })
+                },
+            );
+            if let Some(id) = id {
+                apply_absolute_ratio(&model.nodes[&id], &input, &mut output.size);
+            }
+            output
+        });
         match failure {
             Some(error) => Err(error),
             None => Ok(()),
@@ -159,8 +153,13 @@ impl Engine {
         known: Size<Option<f32>>,
         available: Size<AvailableSpace>,
     ) -> Result<Size<f32>> {
-        // Padding wider than a container leaves a negative content size.
-        let known = known.map(|value| value.map(|value| value.max(0.)));
+        // Taffy reports a known size of the whole box and an available size of its
+        // content. Padding wider than a container leaves a negative content size.
+        let [left, top, right, bottom] = model.nodes[&id].padding();
+        let known = Size {
+            width: known.width.map(|width| (width - left - right).max(0.)),
+            height: known.height.map(|height| (height - top - bottom).max(0.)),
+        };
         let available = available.map(|space| match space {
             AvailableSpace::Definite(value) => AvailableSpace::Definite(value.max(0.)),
             other => other,
@@ -244,6 +243,28 @@ impl Engine {
     }
 }
 
+/// Taffy 0.17 asks an absolutely positioned leaf for its content size and does not
+/// apply the aspect ratio to the answer. The width then decides the height, as in CSS.
+fn apply_absolute_ratio(node: &Node, input: &LayoutInput, size: &mut Size<f32>) {
+    let Some(ratio) = node.behavior.aspect_ratio else {
+        return;
+    };
+    if node.behavior.position != 1
+        || input.sizing_mode != taffy::SizingMode::ContentSize
+        || input.known_dimensions.height.is_some()
+    {
+        return;
+    }
+    let limits = &node.extended_layout;
+    let [left, _, right, _] = node.padding();
+    let width = size
+        .width
+        .min(limits.max_width.unwrap_or(f32::INFINITY))
+        .max(limits.min_width.unwrap_or(0.))
+        .max(left + right);
+    size.height = size.height.max(width / ratio);
+}
+
 #[cfg(debug_assertions)]
 fn assert_changes_tracked(model: &Model, baseline: &Model, since_baseline: &HashSet<u32>) {
     for (id, node) in &model.nodes {
@@ -266,7 +287,7 @@ fn unlink_removed(
     model: &Model,
     baseline: &Model,
     since_baseline: &HashSet<u32>,
-    tree: &mut TaffyTree<u32>,
+    tree: &mut LayoutTree,
     ids: &mut HashMap<u32, NodeId>,
 ) -> Result<()> {
     for id in since_baseline {
@@ -278,12 +299,12 @@ fn unlink_removed(
             .get(id)
             .is_none_or(|new| new.children != old.children)
         {
-            tree.set_children(ids[id], &[])?;
+            tree.set_children(ids[id], &[]);
         }
     }
     for id in since_baseline {
         if baseline.nodes.contains_key(id) && !model.nodes.contains_key(id) {
-            tree.remove(ids.remove(id).ok_or(Error::Tree("missing layout node"))?)?;
+            tree.remove(ids.remove(id).ok_or(Error::Tree("missing layout node"))?);
         }
     }
     Ok(())
@@ -296,9 +317,9 @@ fn restyle(
     baseline: &Model,
     context: &LayoutContext,
     targets: &[u32],
-    tree: &mut TaffyTree<u32>,
+    tree: &mut LayoutTree,
     ids: &mut HashMap<u32, NodeId>,
-) -> Result<()> {
+) {
     let mut pages = Pages {
         bottom_insets: HashMap::new(),
         content: HashMap::new(),
@@ -311,26 +332,21 @@ fn restyle(
         let node = &model.nodes[id];
         let style = node_style(model, *id, context, &pages);
         if let Some(taffy_id) = ids.get(id).copied() {
-            if tree.style(taffy_id)? != &style {
-                tree.set_style(taffy_id, style)?;
+            if tree.style(taffy_id) != &style {
+                tree.set_style(taffy_id, style);
             }
             if baseline
                 .nodes
                 .get(id)
                 .is_some_and(|old| content_changed(old, node))
             {
-                tree.mark_dirty(taffy_id)?;
+                tree.mark_dirty(taffy_id);
             }
         } else {
-            let taffy_id = if node.kind.is_container() {
-                tree.new_leaf(style)?
-            } else {
-                tree.new_leaf_with_context(style, *id)?
-            };
-            ids.insert(*id, taffy_id);
+            let measured = (!node.kind.is_container()).then_some(*id);
+            ids.insert(*id, tree.insert(style, measured));
         }
     }
-    Ok(())
 }
 
 /// Whether a leaf's native measurement may differ between the two states.
@@ -347,16 +363,12 @@ fn content_changed(old: &Node, node: &Node) -> bool {
         || old.image != node.image
 }
 
-fn container_axis(model: &Model, id: u32) -> Option<taffy::geometry::AbsoluteAxis> {
-    // The root always receives the viewport size.
-    if id == model.root {
-        return None;
-    }
-    intrinsic_axis(&model.nodes[&id])
-}
-
-fn parent_axis(model: &Model, id: u32) -> Option<taffy::geometry::AbsoluteAxis> {
-    container_axis(model, *model.parents.get(&id)?)
+fn parent_is_grid(model: &Model, id: u32) -> bool {
+    model
+        .parents
+        .get(&id)
+        .and_then(|parent| model.nodes.get(parent))
+        .is_some_and(|parent| parent.advanced_layout.grid)
 }
 
 /// The Taffy style of node `id`, with navigation page, modal and safe-area
@@ -375,7 +387,7 @@ fn node_style(model: &Model, id: u32, context: &LayoutContext, pages: &Pages) ->
         node,
         id == model.root,
         root_viewport,
-        parent_axis(model, id),
+        parent_is_grid(model, id),
     );
     style.scrollbar_width = context.scrollbar_width;
     let navigation_viewport = context.navigation_viewport;
@@ -431,9 +443,9 @@ fn link_children(
     model: &Model,
     baseline: &Model,
     since_baseline: &HashSet<u32>,
-    tree: &mut TaffyTree<u32>,
+    tree: &mut LayoutTree,
     ids: &HashMap<u32, NodeId>,
-) -> Result<()> {
+) {
     for id in since_baseline {
         let Some(node) = model.nodes.get(id) else {
             continue;
@@ -444,10 +456,9 @@ fn link_children(
             .is_none_or(|old| old.children != node.children)
         {
             let children: Vec<_> = node.children.iter().map(|id| ids[id]).collect();
-            tree.set_children(ids[id], &children)?;
+            tree.set_children(ids[id], &children);
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
