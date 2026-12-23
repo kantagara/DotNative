@@ -15,6 +15,7 @@ rm -f "$checkpoint_dir/snapshot.json"
 rmdir "$checkpoint_dir"
 step "Test CLI";                      dotnet run --project tests/DotNative.Cli.Tests -c Release
 step "Check plugin registration";      bash scripts/ci/plugin-registration.sh
+step "Check publishing from an earlier run"; bash scripts/ci/existing-run-test.sh
 step "Check MCP stdio tools";         dotnet build tools/DotNative.Cli -c Release
 python3 tests/native/mcp-smoke.py dotnet tools/DotNative.Cli/bin/Release/net10.0/DotNative.Cli.dll
 dotnet run --project tests/DotNative.Studio.Tests -c Release

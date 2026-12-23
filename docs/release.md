@@ -39,7 +39,7 @@ fails on drift.
 | `ci.yml` | PR, push to `main`, manual | Linux core checks, FaliNamIgrac suites, NuGet audit and cargo-deny; macOS, iOS Simulator, Android, Windows and GTK jobs only when their paths change. `ci-passed` is the single required check. |
 | `publication.yml` | PR, push to `main`, manual | gitleaks (pinned, checksum-verified) over history and tracked files. |
 | `supply-chain.yml` | weekly, manual | NuGet audit and cargo-deny against `main` for newly published advisories. |
-| `release.yml` | manual | Computes the next version, builds, packs, verifies, attests, publishes (after approval), tags and creates the GitHub Release. `publish: false` is a dry run. |
+| `release.yml` | manual | Computes the next version, builds, packs, verifies, attests, publishes (after approval), tags and creates the GitHub Release. `publish: false` is a dry run. `from_run` publishes the packages of an earlier run. |
 | `desktop.yml`, `preview.yml` | manual | Windows/Linux renderer journeys and downloadable preview archives. Standalone publish is checked by the `desktop-publish` job in `ci.yml`. |
 
 All third-party actions are pinned to full commit SHAs; Dependabot updates them.
@@ -65,6 +65,31 @@ All third-party actions are pinned to full commit SHAs; Dependabot updates them.
    `Release v<version>` to `main`, tags it and creates the GitHub Release
    (marked prerelease for `-beta`/`-rc` versions) with the packages, SBOMs and
    `SHA256SUMS`. Rerunning a failed `publish` job reuses the same version.
+
+### Publish packages from an earlier run
+
+GitHub sometimes has no Mac machine for the last checks. The packages are already
+built and attested by then. To publish exactly those packages, without an API key:
+
+1. Run the missing check on a Mac against the packages of that run.
+
+   ~~~sh
+   gh run download <run ID> --name release-packages --dir /tmp/release
+   python3 scripts/check-versions.py --set <version>
+   bash scripts/ci/template-smoke.sh /tmp/release/packages ios
+   ~~~
+
+2. Cancel the waiting run. Only one release runs at a time.
+3. Actions → **Release** → **Run workflow** on `main`, enter the run ID in
+   `from_run` and enable `publish`. Without `publish` it only checks the run.
+
+[`existing-run.sh`](../scripts/ci/existing-run.sh) refuses a run from another
+workflow or branch, a run without packages and a run in which any check ran and
+failed. A check that never ran appears as a warning. `publish` still verifies the
+checksums and that each package was attested by `release.yml` for that commit
+of `main`. The tag points to the commit the packages were built from, with the
+version bump on top. The same nuget.org policy covers this mode. Packages that
+are already on nuget.org are skipped.
 
 ### One-time repository setup
 
