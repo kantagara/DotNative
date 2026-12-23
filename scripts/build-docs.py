@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parents[1]
 site = root / "mintlify"
 groups = {
     "Start here": "index quickstart packages migration platform-support",
-    "Build an app": "components startup-and-di cove shared-core core-interop navigation adaptive-navigation navigation-headers hot-reload",
+    "Build an app": "components startup-and-di cove chat-scroll shared-core core-interop navigation adaptive-navigation navigation-headers hot-reload",
     "Widgets": "gallery native-controls text-input wheel-picker virtual-lists nested-scrolling gestures",
     "Design": "theming styling-capabilities accessibility-semantics localization",
     "Platforms": "platforms desktop-preview desktop-menus platform-bindings skia-renderer",
@@ -22,7 +22,7 @@ manual = {"index", "quickstart", "packages", "migration", "components", "core-in
 pages = {key for items in groups.values() for key in items.split()}
 repo = "https://github.com/kantagara/DotNative/blob/main/docs/"
 titles = {
-    "cove": "Cove chat list",
+    "cove": "Build Cove", "chat-scroll": "Chat scroll exercise",
     "platform-support": "Support matrix", "startup-and-di": "Startup and DI",
     "navigation": "Routes and modals", "adaptive-navigation": "Adaptive navigation",
     "navigation-headers": "Navigation headers", "hot-reload": "Hot reload",

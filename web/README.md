@@ -105,5 +105,5 @@ on a physical Redmi A3. The silent recording shows a scripted local chat
 with original pixel art. It preserves playback speed and crops Android's
 system bars. The chat performance section reports a separate measured run.
 The video loads on request. Tempo's platform screenshots remain available
-under **Examples** after installation. See [the Cove guide](../docs/cove.md) for a runnable list example. The landing test checks playback, pause and screenshot
+under **Examples** after installation. See [the Cove guide](../docs/cove.md) for the complete screen, artwork and scrolling exercise. The landing test checks playback, pause and screenshot
 switching on desktop and mobile layouts.

@@ -46,6 +46,7 @@
           "components",
           "startup-and-di",
           "cove",
+          "chat-scroll",
           "shared-core",
           "core-interop",
           "navigation",
