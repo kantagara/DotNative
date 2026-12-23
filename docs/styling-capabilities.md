@@ -179,7 +179,8 @@ resolution. Use the same `ImageSource` object wherever a picture repeats: views
 share the decoded image. Images outside the screen are released when Android asks
 the app to free memory. Images over 16 KB are decoded on other threads, so
 scrolling does not wait for them: the view keeps its frame and is empty until the
-image is there, usually a few frames. An image that passed the check before the
+image is there, usually a few frames. An image that leaves the screen before its turn
+is not decoded and its bytes do not stay in the queue. An image that passed the check before the
 commit but cannot be decoded leaves the view empty, as on iOS. Code that draws a view into a software `Canvas` cannot
 show these images; use `PixelCopy` for screenshots in tests.
 

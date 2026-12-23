@@ -48,7 +48,7 @@ public final class ImageLoadingTest extends InstrumentationTestCase {
             images.show(view, 2, second, 300, 400);
         });
         await(() -> last() != null);
-        settle(1, 400, 300);
+        await(() -> !images.decoding(1));
         for (Bitmap bitmap : displayed) assertTrue(bitmap == null || bitmap.getWidth() == 300);
     }
 
@@ -58,7 +58,7 @@ public final class ImageLoadingTest extends InstrumentationTestCase {
             images.show(view, 1, photo, 400, 300);
             images.show(view, 0, null, 0, 0);
         });
-        settle(1, 400, 300);
+        await(() -> !images.decoding(1));
         assertNull(last());
     }
 
@@ -84,6 +84,46 @@ public final class ImageLoadingTest extends InstrumentationTestCase {
         });
         await(() -> last().getWidth() == 1200);
         assertEquals("Only the first call may show nothing", 1, displayed.stream().filter(b -> b == null).count());
+    }
+
+    public void testPassedPhotosLeaveTheQueue() {
+        int passed = 200;
+        byte[][] photos = new byte[passed][];
+        for (int i = 0; i < passed; i++) photos[i] = photo(300, 300);
+        View deleted = new View(getInstrumentation().getTargetContext());
+        ui(() -> {
+            for (int i = 0; i < passed; i++) {
+                images.show(view, i + 1, photos[i], 300, 300);
+                assertTrue("Only the last photo is wanted", images.queued() <= 1);
+            }
+            images.show(deleted, passed + 1, photo(300, 300), 300, 300);
+            images.forget(deleted);
+            assertFalse(images.decoding(passed + 1));
+        });
+        await(() -> last() != null);
+        assertEquals("Only the photo in view arrives", 1, displayed.stream().filter(b -> b != null).count());
+        // A passed photo is not lost: its bytes are asked for again.
+        ui(() -> {
+            assertFalse(images.show(view, 100, null, 300, 300));
+            assertTrue(images.show(view, 100, photos[99], 300, 300));
+        });
+        settle(100, 300, 300);
+    }
+
+    public void testPhotoStaysInTheQueueWhileAnotherViewWaits() {
+        View other = new View(getInstrumentation().getTargetContext());
+        byte[] busy = photo(1200, 900), photo = photo(1200, 900);
+        ui(() -> {
+            // Keep both threads busy, so that the shared photo waits in the queue.
+            images.show(new View(getInstrumentation().getTargetContext()), 1, busy, 1200, 900);
+            images.show(new View(getInstrumentation().getTargetContext()), 2, busy, 1200, 900);
+            images.show(other, 3, photo, 400, 300);
+            images.show(view, 3, null, 400, 300);
+            images.show(other, 0, null, 0, 0);
+            assertTrue(images.decoding(3));
+        });
+        await(() -> last() != null);
+        assertEquals(400, last().getWidth());
     }
 
     public void testSmallImageIsThereAtOnce() {
