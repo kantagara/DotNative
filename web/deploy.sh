@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 source ./azure-target.sh
 python3 ../scripts/check-versions.py
 python3 build_guides.py --check
-python3 package-cove.py "${@}"
+python3 package-cove.py ${1+"$@"}
 tier="$(az staticwebapp show "${target[@]}" --query sku.name -o tsv)"
 if [[ "$tier" != Free ]]; then
   echo "Expected Free tier, found $tier" >&2
