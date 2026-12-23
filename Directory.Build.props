@@ -36,4 +36,9 @@
     <WarningsAsErrors Condition="'$(ContinuousIntegrationBuild)' == 'true'"
       >$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
   </PropertyGroup>
+  <!-- .NET has only NativeAOT packs for 32-bit Android. Libraries need none. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm'">
+    <EnableRuntimePackDownload>false</EnableRuntimePackDownload>
+    <EnableAppHostPackDownload>false</EnableAppHostPackDownload>
+  </PropertyGroup>
 </Project>
