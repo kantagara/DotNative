@@ -66,8 +66,6 @@ coverage is deliberately narrower:
 | `DotNative.Connectivity` | API/package reserved; implementation absent | API/package reserved; implementation absent | Snapshot, initial watch event and cancellation cleanup runtime-tested; network-change event unverified | Snapshot, initial watch event and cancellation cleanup runtime-tested; network-change event unverified | Snapshot, initial watch event and cancellation cleanup tested on Debian 12 ARM64; network-change event unverified |
 | `DotNative.LocalDatabase` | API/package reserved; implementation absent | API/package reserved; implementation absent | SQLite CRUD, queries and transaction rollback runtime-tested | SQLite CRUD, queries and transaction rollback runtime-tested | SQLite CRUD, queries and transaction rollback runtime-tested on Debian 12 ARM64 |
 
-The [1.0 audit](https://github.com/kantagara/DotNative/blob/main/docs/production-roadmap.md)
-tracks independent public repositories, package revisions and outstanding device checks.
 Mobile Preferences and SecureStorage have native implementations. Recheck both
 after restarting the signed app on each device. Paths, Launcher, Connectivity
 and LocalDatabase remain desktop-only in the inspected sources.
