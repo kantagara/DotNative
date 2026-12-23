@@ -72,15 +72,20 @@ internal sealed class ListRows<T>
         ArgumentNullException.ThrowIfNull(items);
         var change = FindChange(items);
         var rows = ReadRows(items, change);
-        Starts.Splice(change.Head, change.Removed, rows.Heights);
+        var resized = _automatic ? [] : ReadResizedRows(items, change);
+        // Nothing has changed until here, and nothing after this line can fail.
+        Starts.Splice(
+            change.Head,
+            change.Removed,
+            rows.Heights,
+            CollectionsMarshal.AsSpan(resized)
+        );
         MovePositions(change, rows.Keys);
         Splice(_items, change, rows.Items);
         Splice(_keys, change, rows.Keys);
         Splice(_measured, change, rows.Measured);
         if (!typeof(T).IsValueType)
             AdoptEqualItems(items);
-        if (!_automatic)
-            RefreshExtents();
     }
 
     /// <summary>The rows [Head, Head + Removed) make way for Added new ones.</summary>
@@ -157,6 +162,25 @@ internal sealed class ListRows<T>
         return rows;
     }
 
+    // The rows outside the changed range that have another height now, by their new index.
+    // A height function may depend on more than the item, such as an expanded state.
+    private List<(int Index, float Height)> ReadResizedRows(IReadOnlyList<T> items, Change change)
+    {
+        var resized = new List<(int, float)>();
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (i == change.Head)
+                i += change.Added;
+            if (i == items.Count)
+                break;
+            int previous = i < change.Head ? i : i - change.Added + change.Removed;
+            float height = _extent(items[i]);
+            if (height != Starts.Height(previous))
+                resized.Add((i, height));
+        }
+        return resized;
+    }
+
     // Whether a row outside the changed range already has this key.
     private bool IsKept(string key, Change change)
     {
@@ -208,17 +232,6 @@ internal sealed class ListRows<T>
         // Equality may ignore the identity that the key describes.
         return Same.Equals(_items[index], item)
             && string.Equals(_keys[index], _key(item), StringComparison.Ordinal);
-    }
-
-    // A height function may depend on more than the item, such as an expanded state.
-    private void RefreshExtents()
-    {
-        for (int i = 0; i < Count; i++)
-        {
-            float height = _extent(_items[i]);
-            if (height != Starts.Height(i))
-                Starts.Update(i, height);
-        }
     }
 
     private static void Splice<TValue>(List<TValue> list, Change change, TValue[] added)
