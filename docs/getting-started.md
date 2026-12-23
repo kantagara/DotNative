@@ -10,7 +10,7 @@ Tools with **Desktop development with C++** and the Windows SDK. On Ubuntu
 directory is missing, run `mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}"`.
 
 ```sh
-dotnet new install DotNative.Templates@0.1.0-rc.6
+dotnet new install DotNative.Templates@0.1.0-rc.7
 dotnet new dotnative -n MyApp
 cd MyApp
 dotnet run
@@ -29,7 +29,7 @@ targets a booted iOS Simulator.
 The following commands build from source. Clone the public snapshot first.
 
 ```sh
-git clone --branch v0.1.0-rc.6 https://github.com/kantagara/DotNative.git
+git clone --branch v0.1.0-rc.7 https://github.com/kantagara/DotNative.git
 cd DotNative
 ```
 

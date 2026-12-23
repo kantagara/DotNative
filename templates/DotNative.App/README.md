@@ -15,7 +15,7 @@ From the generated project directory, run `dotnet run`. The first run
 downloads the matching DotNative CLI and its prebuilt Rust renderer from NuGet. The CLI starts WinUI 3 on Windows or GTK 4 on Linux. Edit App.cs
 to try hot reload. `dotnet run` is the development mode (renderer and managed
 host as two processes). To build a standalone, unpackaged application folder, run
-`dotnet tool exec DotNative.Cli@0.1.0-rc.6 -- publish windows|linux --project .`;
+`dotnet tool exec DotNative.Cli@0.1.0-rc.7 -- publish windows|linux --project .`;
 see `Platform/Windows/README.md` and `Platform/Linux/README.md`. There is no
 installer or code signing.
 

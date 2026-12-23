@@ -16,7 +16,7 @@ managed hot-reload host running as a second process.
 To build a standalone application folder and `.tar.gz` that runs in one process:
 
 ```sh
-dotnet tool exec DotNative.Cli@0.1.0-rc.6 -- publish linux --project .
+dotnet tool exec DotNative.Cli@0.1.0-rc.7 -- publish linux --project .
 ```
 
 The output is in `artifacts/publish/<rid>/`: ship the `<App>` folder (the

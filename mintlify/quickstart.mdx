@@ -7,7 +7,7 @@ description: "Install the DotNative template and run the same counter on your ta
 Use the .NET 10 SDK. The default app uses prebuilt native libraries. Install Rust 1.94.0 only for source renderer builds or static desktop plugin builds. Check the active SDK with `dotnet --version` in the directory where you want to create your project.
 
 ```bash
-dotnet new install DotNative.Templates@0.1.0-rc.6
+dotnet new install DotNative.Templates@0.1.0-rc.7
 dotnet new dotnative -n Trail
 cd Trail
 ```
@@ -19,7 +19,7 @@ The template sets up the references. You do not need to add any `DotNative.Runti
 For publishing, plugins and diagnostics, install the CLI once per machine.
 
 ```bash
-dotnet tool install --global DotNative.Cli --version 0.1.0-rc.6
+dotnet tool install --global DotNative.Cli --version 0.1.0-rc.7
 dotnative doctor
 ```
 

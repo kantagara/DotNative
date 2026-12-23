@@ -5,7 +5,7 @@ A weekly running log with five local runs. Select Time to switch the chart and r
 From the repository root, create a standard DotNative project outside the checkout and replace its starter component.
 
 ```sh
-dotnet new install DotNative.Templates@0.1.0-rc.6
+dotnet new install DotNative.Templates@0.1.0-rc.7
 dotnet new dotnative -n Tempo --bundleId dev.dotnative.tempo -o ../Tempo
 cp Samples/Tempo/App.cs ../Tempo/App.cs
 cd ../Tempo
