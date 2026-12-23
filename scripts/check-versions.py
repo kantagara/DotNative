@@ -63,8 +63,6 @@ COPIES = [
     ('mintlify/index.mdx', r'tree/v([^)]+)'),
     ('mintlify/quickstart.mdx', r'DotNative\.Cli --version (\S+)'),
     ('mintlify/quickstart.mdx', r'DotNative\.Templates@(\S+)'),
-    ('docs/cove.md', r'DotNative\.Templates@(\S+)'),
-    ('mintlify/cove.mdx', r'DotNative\.Templates@(\S+)'),
     ('Samples/Tempo/README.md', r'DotNative\.Templates@(\S+)'),
     ('tools/DotNative.Cli/README.md', r'DotNative\.Cli --version (\S+)'),
     ('docs/hot-reload.md', r'DotNative\.Cli --add-source \S+ --version (\S+)'),

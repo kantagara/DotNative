@@ -107,3 +107,10 @@ system bars. The chat performance section reports a separate measured run.
 The video loads on request. Tempo's platform screenshots remain available
 under **Examples** after installation. See [the Cove guide](https://docs.dotnative.dev/cove) for the complete screen, artwork and scrolling exercise. The landing test checks playback, pause and screenshot
 switching on desktop and mobile layouts.
+
+The deploy script builds the [Cove ZIP](https://dotnative.dev/cove/Cove.zip)
+from the RC7 template with an isolated template hive and the artwork and code
+in `Samples/Cove`. It requires the .NET 10 SDK. Run `python3 web/package-cove.py`
+to prepare the download for a local preview. Before publication on NuGet,
+pass the matching template nupkg path to the packaging or deployment script.
+Run `bash tests/web/cove-sample.sh` to extract and build the ZIP on Apple Silicon.
