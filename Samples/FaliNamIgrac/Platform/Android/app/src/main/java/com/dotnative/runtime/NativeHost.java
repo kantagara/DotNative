@@ -1510,6 +1510,7 @@ private void publishActivation(android.content.Intent intent) {
     /** Called before a deleted node's view is removed. WebViews must be destroyed explicitly. */
     public void releaseNode(View view){
         NodeView n=(NodeView)view;
+        images.forget(n);
         n.detachPlatformView();
         if(n.content instanceof android.webkit.WebView web){
             remove(n);n.removeView(web);

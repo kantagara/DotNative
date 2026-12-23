@@ -18,12 +18,13 @@ pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// Additive changes (new opcodes, new exports) keep `MIN_PROTOCOL_VERSION`;
 /// changing or removing an existing payload or export also raises the minimum.
 /// Shared with the dev-host TCP hello.
-pub(crate) const PROTOCOL_VERSION: u16 = 3;
+pub(crate) const PROTOCOL_VERSION: u16 = 4;
 /// Oldest batch version this core still parses. v1 batches have the identical
-/// layout and opcode numbering; v2 only adds the startup handshake and v3 only
+/// layout and opcode numbering; v2 only adds the startup handshake, v3 only
 /// adds opcodes (50–53 accessibility, 55–56 modals/back, 60–62 gestures, 65–73
-/// native controls, 75–76 layout direction), so they stay accepted
-/// (native-generated smoke batches still write v1).
+/// native controls, 75–76 layout direction) and v4 only adds opcode 42 and
+/// `dotnative_release_memory`, so they stay accepted (native-generated smoke
+/// batches still write v1).
 pub(crate) const MIN_PROTOCOL_VERSION: u16 = 1;
 const _: () = assert!(MIN_PROTOCOL_VERSION <= PROTOCOL_VERSION);
 const HEADER_SIZE: u16 = 16;
@@ -45,10 +46,10 @@ pub extern "C" fn dotnative_min_protocol_version() -> u32 {
 // `Error::Wire` carries a static string, so the accepted range is spelled out;
 // a unit test keeps it in sync with the constants above.
 pub(crate) const VERSION_TOO_NEW: &str = "unsupported protocol version: batch is newer than \
-this native core (accepts 1..=3); update the native core library to the same DotNative \
+this native core (accepts 1..=4); update the native core library to the same DotNative \
 release as the managed DotNative package";
 pub(crate) const VERSION_TOO_OLD: &str = "unsupported protocol version: batch is older than \
-this native core (accepts 1..=3); update the managed DotNative package to the same DotNative \
+this native core (accepts 1..=4); update the managed DotNative package to the same DotNative \
 release as the native core library";
 
 fn check_header(reader: &mut Reader<'_>) -> Result<()> {

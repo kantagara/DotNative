@@ -1,4 +1,4 @@
-# DotNative command protocol v3
+# DotNative command protocol v4
 
 This specifies the shared contract implemented by the C# writer and Rust engine
 in `native/core`. iOS presentation and intrinsic OS measurement are implemented in `platform/ios.rs`;
@@ -6,7 +6,7 @@ Android and macOS presentation are implemented in their corresponding platform m
 little-endian. Fields are packed with no padding. Dimensions are logical points
 on iOS and density-independent units on Android, never physical pixels.
 
-Each flush contains a 16-byte header: ASCII `DNTV`, u16 protocol version (3),
+Each flush contains a 16-byte header: ASCII `DNTV`, u16 protocol version (4),
 u16 header size (16), u32 total byte length including header, u32 command count. Each command
 is u8 opcode, u32 payload byte length, then exactly that many payload bytes.
 Maximum batch size is 16 MiB. IDs are nonzero u32, monotonically allocated for
@@ -18,18 +18,19 @@ One integer, the protocol version, covers the whole managed/native contract: the
 batch header and every opcode payload, the event and plugin encodings, and the C
 ABI in `native/core/include/dotnative_core.h`. It is defined once per side:
 `PROTOCOL_VERSION` in `native/core/src/protocol.rs` and
-`CommandBuffer.ProtocolVersion` in C#. The current version is **3**.
+`CommandBuffer.ProtocolVersion` in C#. The current version is **4**.
 
 - Bump the version for any contract change. Additive changes (a new opcode, a new
   node kind, a new export) only bump the current version; changing or removing an
   existing payload, encoding or export also raises the native minimum
   (`MIN_PROTOCOL_VERSION`).
 - The native core accepts batches whose header version `v` satisfies
-  `MIN_PROTOCOL_VERSION <= v <= PROTOCOL_VERSION` (today `1..=3`). Anything else
+  `MIN_PROTOCOL_VERSION <= v <= PROTOCOL_VERSION` (today `1..=4`). Anything else
   is rejected (status 1, state unchanged) with a message that names the accepted
   range and which package to update, instead of a later "unknown opcode".
 - v1 batches are still accepted: v1 and v2 share the identical layout and opcode
-  numbering. Version 2 adds the startup handshake. Version 3 adds commands for accessibility, modals, gestures, native controls and layout direction. Native-generated smoke
+  numbering. Version 2 adds the startup handshake. Version 3 adds commands for accessibility, modals, gestures, native controls and layout direction.
+  Version 4 (0.1.0-rc.7) adds `SetScrollAnchor` and `dotnative_release_memory`. Native-generated smoke
   batches (dev host, Objective-C smoke tests) still write v1.
 - Startup handshake: before the first native flush, plugin request or event poll,
   `NativeTransport.EnsureCompatibleNativeCore()` calls

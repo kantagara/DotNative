@@ -378,7 +378,9 @@ internal static partial class AppEntry
         public void Drain()
         {
             if (!CheckAccess())
-                throw new InvalidOperationException("UI dispatcher requires the thread that started the application.");
+                throw new InvalidOperationException(
+                    "UI dispatcher requires the thread that started the application."
+                );
             // Work posted while draining waits for the next display tick. A render does not: see RenderPending.
             int count = _pending.Count;
             while (count-- > 0 && _pending.TryDequeue(out var action))

@@ -26,11 +26,41 @@ internal sealed class RowExtentIndex
             ? _heights[index]
             : throw new ArgumentOutOfRangeException(nameof(index));
 
-    /// <summary>Replaces a range of rows. Invalid heights leave the index unchanged.</summary>
-    public void Splice(int index, int removed, ReadOnlySpan<float> added)
+    /// <summary>
+    /// Replaces a range of rows and gives other rows a new height, by their index after the
+    /// replacement. Invalid heights or a too long result leave the index unchanged.
+    /// </summary>
+    public void Splice(
+        int index,
+        int removed,
+        ReadOnlySpan<float> added,
+        ReadOnlySpan<(int Index, float Height)> resized = default
+    )
     {
         if (index < 0 || removed < 0 || index > _count - removed)
             throw new ArgumentOutOfRangeException(nameof(index));
+        RequireExtent(ExtentAfter(index, removed, added, resized), nameof(added));
+        MoveRows(index, removed, added);
+        foreach (var (row, height) in resized)
+            Resize(row, height);
+        // Entries before the change cover only rows before it.
+        for (int i = index + 1; i <= _count; i++)
+        {
+            double sum = _heights[i - 1];
+            for (int child = i - 1; child > i - (i & -i); child -= child & -child)
+                sum += _tree[child];
+            _tree[i] = sum;
+        }
+    }
+
+    // Validates every new height. Only the final sum counts: rows may grow while others shrink.
+    private double ExtentAfter(
+        int index,
+        int removed,
+        ReadOnlySpan<float> added,
+        ReadOnlySpan<(int Index, float Height)> resized
+    )
+    {
         double total = Sum(_count);
         for (int i = index; i < index + removed; i++)
             total -= _heights[i];
@@ -39,11 +69,16 @@ internal sealed class RowExtentIndex
             Validate(height);
             total += height;
         }
-        if (total > MaximumExtent)
-            throw new ArgumentOutOfRangeException(
-                nameof(added),
-                "List exceeds the supported scroll extent."
-            );
+        foreach (var (row, height) in resized)
+        {
+            Validate(height);
+            total += (double)height - _heights[row < index ? row : row - added.Length + removed];
+        }
+        return total;
+    }
+
+    private void MoveRows(int index, int removed, ReadOnlySpan<float> added)
+    {
         int count = _count - removed + added.Length,
             tail = _count - index - removed;
         if (count > _heights.Length)
@@ -55,14 +90,23 @@ internal sealed class RowExtentIndex
         Array.Copy(_heights, index + removed, _heights, index + added.Length, tail);
         added.CopyTo(_heights.AsSpan(index));
         _count = count;
-        // Entries before the change cover only rows before it.
-        for (int i = index + 1; i <= count; i++)
-        {
-            double sum = _heights[i - 1];
-            for (int child = i - 1; child > i - (i & -i); child -= child & -child)
-                sum += _tree[child];
-            _tree[i] = sum;
-        }
+    }
+
+    private void Resize(int index, float height)
+    {
+        double delta = (double)height - _heights[index];
+        _heights[index] = height;
+        for (int i = index + 1; i <= _count; i += i & -i)
+            _tree[i] += delta;
+    }
+
+    private static void RequireExtent(double total, string argument)
+    {
+        if (total > MaximumExtent)
+            throw new ArgumentOutOfRangeException(
+                argument,
+                "List exceeds the supported scroll extent."
+            );
     }
 
     private static void Validate(float height)
@@ -94,15 +138,8 @@ internal sealed class RowExtentIndex
         if ((uint)index >= (uint)_count)
             throw new ArgumentOutOfRangeException(nameof(index));
         Validate(height);
-        double delta = (double)height - _heights[index];
-        if (Sum(_count) + delta > MaximumExtent)
-            throw new ArgumentOutOfRangeException(
-                nameof(height),
-                "List exceeds the supported scroll extent."
-            );
-        _heights[index] = height;
-        for (int i = index + 1; i <= _count; i += i & -i)
-            _tree[i] += delta;
+        RequireExtent(Sum(_count) - _heights[index] + height, nameof(height));
+        Resize(index, height);
     }
 
     public int IndexAt(float offset)

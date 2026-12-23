@@ -115,6 +115,7 @@ var tests = new (string Name, Action Run)[]
         RowExtentIndexTests.Run
     ),
     ("Virtual lists bound 10,000 rows, retain anchors and reject stale events", ListViewTests.Run),
+    ("A rejected list snapshot leaves the rows unchanged", ListRowsTests.Run),
     ("Memory returns to the system once after a burst of updates", IdleMemoryTests.Run),
     ("Scroll axis and shrink updates, resets and validation", LayoutPolicyTests.Run),
     (
@@ -279,7 +280,7 @@ static void Wire()
     var b = new CommandBuffer(16);
     b.Create(0x01020304, NodeKind.Text);
     Check(
-        Convert.ToHexString(b.WrittenSpan) == "444E5456030010001A0000000100000001050000000403020102"
+        Convert.ToHexString(b.WrittenSpan) == "444E5456040010001A0000000100000001050000000403020102"
     );
     b.Reset();
     b.SetText(1, "é\0🙂");

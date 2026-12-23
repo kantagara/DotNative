@@ -101,7 +101,7 @@ public sealed partial class CommandBuffer
     /// Wire/ABI protocol version written into every batch header. Must match
     /// <c>PROTOCOL_VERSION</c> in native/core/src/protocol.rs; see docs/protocol.md.
     /// </summary>
-    public const ushort ProtocolVersion = 3;
+    public const ushort ProtocolVersion = 4;
     public const int HeaderSize = 16;
     public const int MaximumBytes = 16 * 1024 * 1024;
     private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
