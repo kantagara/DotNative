@@ -1154,3 +1154,100 @@ h3 {
 #analytics button:hover {
     background: var(--panel);
 }
+
+/* Tempo and the Android benchmark share the sample's violet and lime. */
+:root { --accent: #493cda; }
+:root[data-theme="dark"] { --accent: #afaaff; }
+.hero h1 span, .test-link { color: var(--accent); }
+.hero .primary { background: #493cda; color: white; }
+.hero .primary:hover { background: #3629bd; }
+.test-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 30px;
+    font-size: clamp(13px, 1.16vw, 15px);
+    font-weight: 580;
+}
+.test-link:hover, .report a:hover { text-decoration: underline; }
+.screens::before {
+    content: "";
+    position: absolute;
+    inset: -20% -32% -8% -20%;
+    background: radial-gradient(circle, #7465ff66 1px, transparent 1.3px) 0 0 / 11px 11px,
+                radial-gradient(ellipse, #7665ff44, transparent 69%);
+    mask-image: radial-gradient(ellipse, black 24%, transparent 71%);
+}
+#performance {
+    background: radial-gradient(ellipse at top right, #332c79, transparent 68%), #13122b;
+    color: white;
+    color-scheme: dark;
+}
+.report {
+    display: grid;
+    grid-template-columns: 44% 50%;
+    justify-content: space-between;
+    align-items: center;
+    padding-block: clamp(48px, 6vw, 84px);
+}
+.report .eyebrow, .report a, .scores div:last-child strong { color: #c6ff66; }
+.report p { margin: 16px 0; color: #d1d1e5; font-size: 17px; max-width: 44ch; }
+.report a { display: inline-block; margin-top: 8px; font-weight: 560; }
+.results {
+    background: #ffffff08;
+    border: 1px solid #ffffff35;
+    border-radius: 20px;
+    padding: clamp(18px, 3vw, 42px);
+    container-type: inline-size;
+}
+.results fieldset { margin: 0; padding: 0; border: 0; }
+.results legend { font-size: 20px; font-weight: 560; letter-spacing: -.03em; padding: 0 0 20px; }
+.results label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 14px;
+    border-radius: 30px;
+    cursor: pointer;
+    font-size: 14px;
+    background: #ffffff0d;
+}
+.results input { margin: 0; accent-color: #493cda; color-scheme: light; }
+.results label:has(:checked) { background: white; color: #181435; }
+.results label:focus-within { outline: 2px solid #afaaff; outline-offset: 2px; }
+.scores {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4%;
+    color: #dddafc;
+    margin: 36px 0;
+    font-size: clamp(12px, 3.75cqw, 16px);
+}
+.scores strong {
+    display: block;
+    font-weight: 540;
+    font-size: 14cqw;
+    letter-spacing: -.06em;
+    color: white;
+    margin-top: 8px;
+}
+.results:not(:has(#incoming:checked)) .incoming,
+.results:has(#incoming:checked) .scrolling { display: none; }
+.results:has(#incoming:checked) strong { font-size: 9.9cqw; line-height: 1.7; }
+.results details { border-top: 1px solid #ffffff35; padding-top: 20px; font-size: 15px; }
+.results summary { cursor: pointer; }
+.results table { width: 100%; font-size: clamp(12px, 3.6cqw, 15px); margin-top: 14px; }
+.results th { text-align: left; font-weight: 500; color: #dddafc; }
+.results td, .results th:not(:first-child) { text-align: right; white-space: nowrap; padding: 6px 0 6px 4px; }
+@media (max-width: 960px) and (min-width: 781px) {
+    nav { gap: 12px; font-size: 14px; }
+    .actions .install-link { display: none; }
+}
+@media (max-width: 780px) {
+    .report { grid-template-columns: 100%; gap: 32px; }
+    .hero h1 { font-size: min(11.7vw, 76px); }
+}
+@container (max-width: 310px) {
+    .results label { padding: 10px 7px; font-size: 12px; }
+    .scores small { display: none; }
+}

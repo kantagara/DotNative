@@ -20,7 +20,7 @@
             crossorigin
         />
 
-        <link rel="stylesheet" href="site.css?v=plan1" />
+        <link rel="stylesheet" href="site.css?v=redmi1" />
         <script defer src="analytics.js?v=launch4"></script>
         <script defer src="site.js?v=tempo1"></script>
     </head>
@@ -41,6 +41,7 @@
                         href="https://docs.dotnative.dev/quickstart"
                         >Docs</a
                     >
+                    <a href="#performance">Performance</a>
                     <a href="#example">C# &amp; Rust</a
                     >
                     <a href="#project">Plugins</a>
@@ -91,30 +92,21 @@
         <main>
             <section class="wrap hero">
                 <div class="copy">
-                    <h1>Native apps.<br />One C# project.</h1>
+                    <h1>Native apps.<br /><span>One C# project.</span></h1>
                     <p>
-                        Build for iOS, Android, macOS, Windows and Linux with
-                        native controls, a shared
-                        <a class="rustlink" href="#example"
-                            >Rust layout engine</a
-                        >
-                        and <a class="rustlink" href="#project">native plugins</a>
-                        defined in C#.
+                        Build for iOS, Android, macOS, Windows and Linux
+                        with native controls and a shared Rust layout engine.
                     </p>
                     <div class="buttons">
-                        <a href="#install" class="btn primary"
-                            >Get started <span>→</span></a
-                        >
-                        <a class="btn docs-link" href="https://docs.dotnative.dev/quickstart"
-                            >Read the docs <span aria-hidden="true">→</span></a
-                        >
-                        <div class="hero-links">
-                            <a class="source-link" href="https://github.com/kantagara/DotNative">
-                                <img src="github.svg" width="16" height="16" alt="" />
-                                Check the source code
-                            </a>
-                        </div>
+                        <a href="#install" class="btn primary">Get started <span>→</span></a>
+                        <a class="btn docs-link" href="https://docs.dotnative.dev/quickstart">Read the docs</a>
                     </div>
+                    <a class="test-link" href="#performance">
+                        <svg width="24" height="20" viewBox="0 0 24 20" fill="none" aria-hidden="true">
+                            <path d="M1 11h5l4-8 4 14 4-9 2 3h3" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                        </svg>
+                        10,000 chat messages on a Redmi A3 <span>↓</span>
+                    </a>
                 </div>
                 <figure class="showcase">
                     <div class="screens">
@@ -175,6 +167,46 @@
                     >
                 </div>
             </div>
+            <section id="performance" aria-labelledby="benchmark-title">
+                <div class="wrap report">
+                    <div>
+                        <div class="eyebrow">ANDROID &nbsp; / &nbsp; RC7 BENCHMARK</div>
+                        <h2 id="benchmark-title">10,000 messages.<br />One budget phone.</h2>
+                        <p>We ran a chat on a Redmi A3 with a 60 Hz display.
+                            The app handled 100 changes per second in one-minute runs.</p>
+                        <p>Moving C# and layout to a separate thread kept scrolling smooth.
+                            Processing incoming messages took about 15% more CPU time.</p>
+                        <a href="https://github.com/kantagara/DotNative/blob/43b2e7c6b1858fb1e62a999e8a3c316dba29c957/docs/android-app-thread.md#when-it-helps">See the test setup and results ↗</a>
+                    </div>
+                    <div class="results">
+                        <fieldset>
+                            <legend>Frames missed on Redmi A3</legend>
+                            <label><input type="radio" name="scenario" checked />Scrolling</label>
+                            <label><input type="radio" name="scenario" id="incoming" />New messages</label>
+                        </fieldset>
+                        <div aria-live="polite">
+                            <div class="scores">
+                                <div>Main thread <small>(default)</small>
+                                    <strong><span class="scrolling">0.5%</span><span class="incoming">4.3–4.4%</span></strong>
+                                </div>
+                                <div>App thread
+                                    <strong><span class="scrolling">0%</span><span class="incoming">4.9–5.2%</span></strong>
+                                </div>
+                            </div>
+                        </div>
+                        <details>
+                            <summary>Compare CPU time and memory</summary>
+                            <table>
+                                <thead><tr><th scope="col">Metric</th><th scope="col">Main</th><th scope="col">App</th></tr></thead>
+                                <tbody>
+                                    <tr><th scope="row">CPU time, new messages</th><td>76 s</td><td>88 s</td></tr>
+                                    <tr><th scope="row">Memory after run</th><td>93–94 MiB</td><td>94–96 MiB</td></tr>
+                                </tbody>
+                            </table>
+                        </details>
+                    </div>
+                </div>
+            </section>
             <section class="wrap block" id="example">
                 <div class="eyebrow">01 &nbsp; / &nbsp; C# &amp; Rust</div>
                 <h2>Build a counter in C#</h2>
