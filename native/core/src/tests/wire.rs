@@ -76,13 +76,25 @@ fn platform_view_type_is_stored_and_rejected() {
     )
     .is_err());
 }
+/// A new export needs a new version, so that a package never calls a core without it.
+/// When this fails, raise the version on both sides as docs/protocol.md describes.
+#[test]
+fn exported_functions_belong_to_this_protocol_version() {
+    let header = include_str!("../../include/dotnative_core.h");
+    let exports: std::collections::BTreeSet<_> = header
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '(')
+        .filter_map(|word| word.split_once('('))
+        .map(|(name, _)| name)
+        .filter(|name| name.starts_with("dotnative_"))
+        .collect();
+    assert_eq!((crate::protocol::PROTOCOL_VERSION, exports.len()), (4, 37));
+}
 #[test]
 fn protocol_versions_are_accepted_in_range_and_rejected_clearly() {
     use crate::protocol::{
         dotnative_min_protocol_version, dotnative_protocol_version, MIN_PROTOCOL_VERSION,
         PROTOCOL_VERSION, VERSION_TOO_NEW, VERSION_TOO_OLD,
     };
-    assert_eq!(PROTOCOL_VERSION, 3);
     assert_eq!(dotnative_protocol_version(), u32::from(PROTOCOL_VERSION));
     assert_eq!(
         dotnative_min_protocol_version(),

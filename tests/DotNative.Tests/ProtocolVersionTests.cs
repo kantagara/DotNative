@@ -5,7 +5,7 @@ internal static class ProtocolVersionTests
 {
     public static void Run()
     {
-        Check(CommandBuffer.ProtocolVersion == 3);
+        CommandsBelongToThisVersion();
         var buffer = new CommandBuffer();
         buffer.SetViewport(1, 1);
         Check(
@@ -30,6 +30,28 @@ internal static class ProtocolVersionTests
         Check(newer.NativeMinimumVersion == 3);
         Check(newer.Message.Contains("accepts v3..v4", StringComparison.Ordinal));
         Check(newer.Message.Contains("update the managed DotNative", StringComparison.Ordinal));
+    }
+
+    // A core rejects commands it does not know, so an app must find out at startup that its core
+    // is older. When this fails, raise the version on both sides as docs/protocol.md describes.
+    private static void CommandsBelongToThisVersion()
+    {
+        Check(CommandBuffer.ProtocolVersion == 4);
+        var commands = Enum.GetValues<OpCode>().Select(code => (int)code).Order();
+        IEnumerable<int> version4 =
+        [
+            .. Enumerable.Range(1, 42),
+            .. Enumerable.Range(50, 4),
+            .. Enumerable.Range(55, 2),
+            .. Enumerable.Range(60, 3),
+            .. Enumerable.Range(65, 9),
+            .. Enumerable.Range(75, 2),
+        ];
+        Check(commands.SequenceEqual(version4));
+        // The first release with SetScrollAnchor does not start with the core of an earlier one.
+        Check(
+            Mismatch(4, 3, 1).Message.Contains("update the native core", StringComparison.Ordinal)
+        );
     }
 
     private static NativeProtocolMismatchException Mismatch(uint managed, uint native, uint min)
