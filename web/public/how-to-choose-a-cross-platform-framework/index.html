@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>How to choose a cross-platform UI framework | DotNative</title>
+        <meta name="description" content="Choosing between Flutter, .NET MAUI, Avalonia, Uno and DotNative? Use a real file import to test native controls, plugin work and code reuse." />
+        <link rel="canonical" href="https://dotnative.dev/how-to-choose-a-cross-platform-framework/" />
+        <meta property="og:title" content="How to choose a cross-platform UI framework | DotNative" />
+        <meta property="og:description" content="Choosing between Flutter, .NET MAUI, Avalonia, Uno and DotNative? Use a real file import to test native controls, plugin work and code reuse." />
+        <meta property="og:url" content="https://dotnative.dev/how-to-choose-a-cross-platform-framework/" />
+        <meta property="og:type" content="article" />
+        <meta property="og:site_name" content="DotNative" />
+        <meta property="og:image" content="https://dotnative.dev/tempo/mac.png" />
+        <meta property="og:image:alt" content="Tempo sample app built with DotNative" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <script type="application/ld+json">{"@context": "https://schema.org", "url": "https://dotnative.dev/how-to-choose-a-cross-platform-framework/", "description": "Choosing between Flutter, .NET MAUI, Avalonia, Uno and DotNative? Use a real file import to test native controls, plugin work and code reuse.", "@type": "TechArticle", "headline": "Which framework should you choose for cross-platform development?", "image": "https://dotnative.dev/tempo/mac.png", "isPartOf": {"@type": "WebSite", "name": "DotNative", "url": "https://dotnative.dev/"}}</script>
+        <meta name="ga4" content="G-F73DZS50RJ" />
+        <link rel="icon" href="/mark.svg" />
+        <script src="/theme.js"></script>
+        <link rel="stylesheet" href="/guides.css?v=guides2" />
+        <script defer src="/analytics.js?v=launch4"></script>
+    </head>
+    <body>
+        <header class="wrap bar guide-header">
+            <a class="brand" href="/"><img width="30" src="/mark.svg" alt="" />DotNative</a>
+            <a href="https://docs.dotnative.dev/quickstart">Docs</a>
+            <button id="theme" aria-label="Toggle color theme">◐</button>
+        </header>
+        <main class="wrap guide">
+            <article>
+                <div class="eyebrow"><a href="/">DotNative</a> / Guides</div>
+                <h1>Which framework should you choose for cross-platform development?</h1>
+<p>If I had one afternoon to choose a cross-platform UI framework, I’d build an import button.</p>
+<p>Imagine a running app. Someone finishes a trail run, exports a GPX file from their watch and wants to see the route on their phone. Later they want to open the same file on a Linux laptop. Your team already has a C# library that reads a stream of GPS points. How much of the rest can you share?</p>
+<p>For that app, I’d try <strong>DotNative</strong> first. You keep the parser, write the screen in C# and let each operating system show its own file picker. We build DotNative, so here’s the code behind that recommendation and where we’d choose something else.</p>
+
+<h2>What would change the decision?</h2>
+<p><strong>We already ship a MAUI app.</strong> If your pages, handlers and dependencies work on every target you need, ship the import feature in <a href="/dotnative-vs-dotnet-maui/">.NET MAUI</a>. Adding a Linux desktop client would make me revisit that decision.</p>
+<p><strong>The dashboard has to look identical on every desktop.</strong> I’d start with <a href="/dotnative-vs-avalonia/">Avalonia</a>. Its own control templates give a C# team a consistent place to tune the details, down to the focus outline around a selected run.</p>
+<p><strong>We need to open the dashboard in a browser.</strong> If you have WinUI screens and XAML resources, try <a href="/dotnative-vs-uno-platform/">Uno Platform</a> on WebAssembly. Test file access in the browser before estimating how much of the desktop app carries over.</p>
+<p><strong>We have a custom mobile design and a Dart team.</strong> I’d pick <a href="/dotnative-vs-flutter/">Flutter</a> and look for an existing package for the watch. If the vendor only ships native SDKs, include the integration in the prototype.</p>
+
+<h2>Why I’d try DotNative for the running app</h2>
+<figure><img src="/tempo/mac.png" width="830" height="552" alt="Tempo on macOS showing weekly distance and recent runs"><figcaption>Our <a href="https://github.com/kantagara/DotNative/blob/main/Samples/Tempo/App.cs">Tempo sample</a> supplies the dashboard. The GPX import below is a proposed addition.</figcaption></figure>
+<p>The chart, recent runs and import button can live in one C# component tree. DotNative computes updates in C#, runs layout in Rust and uses the platform’s controls by default. The same button can be a UIKit control on iOS, an Android View or a GTK4 widget on Linux.</p>
+<p>The part I like most is what happens after the tap. Register the FilePicker plugin with <code>builder.Services.AddFilePicker()</code> and inject <code>IFilePicker</code> into the service that owns the import. Here’s the body of its async method, with <code>importer</code> standing in for your GPX library.</p>
+<pre><code>await using var file = await picker.PickAsync(ct);
+if (file is null)
+    return;
+
+await using var input = await file.OpenReadAsync(ct);
+await importer.ImportGpxAsync(input, ct);</code></pre>
+<p>Why a stream? On Android, the user might pick a document from a cloud provider. You can get a URI with permission to read it and still have no local path to pass to <code>File.OpenRead</code>. The plugin handles that distinction. Your GPX parser reads bytes. If the runner dismisses the picker, the method returns before the importer touches the training log.</p>
+
+<h2>What if the watch vendor releases a new SDK?</h2>
+<p>Say the vendor adds direct sync. You need two operations in the first release, pairing the watch and reading the latest workout. In DotNative you can describe just those calls in a C# interface. The CLI generates typed interfaces for Swift, Kotlin and C++. The plugin author writes the calls into the vendor SDK on each supported platform.</p>
+<p>You can see that division of work in the <a href="https://github.com/kantagara/DotNative/blob/main/plugins/DotNative.FilePicker/FilePickerContract.cs">FilePicker contract</a> and its <a href="https://github.com/kantagara/DotNative/tree/main/plugins/DotNative.FilePicker/Platform">platform implementations</a>. Even cancellation has a place in the contract. If a user cancels one import and starts another, the plugin can identify which picker to dismiss.</p>
+<p>That’s the strongest reason I’d choose DotNative here. A team can own a small, typed integration and update it when the SDK changes. If the vendor skips Linux, keep GPX import available there. No binding generator can supply a missing SDK.</p>
+
+<h2>How much should benchmarks influence the choice?</h2>
+<p>We measured seven screens of a sports app on the iOS Simulator. Across five launches per app, median time to the first-frame marker was <strong>836 ms for DotNative</strong>, 1,003 ms for MAUI and 1,053 ms for Avalonia. Avalonia led the scrolling test at 60.1 fps, followed by DotNative at 58.1 and MAUI at 50.3.</p>
+<p>Those <a href="/benchmarks/startup.json">historical tests</a> used different build settings and omitted production plugins. Flutter and Uno weren’t in that run. For our runner, I’d measure the time from choosing a large GPX file to seeing the route, then try cancelling halfway through on an older phone.</p>
+
+<h2>What I’d want to see before committing</h2>
+<p>Bring two release builds to the demo. Open a cloud file on Android and a local file on Linux. Cancel, retry, then import a malformed track. Show what the user sees and open the diff for both platforms. That tells you how much work the next integration will take.</p>
+<p>DotNative is still a release candidate and Android NativeAOT is experimental. If you have a store deadline, test a signed build with your real SDKs early. To try the example, start with the <a href="/csharp-native-mobile-apps/">mobile walkthrough</a>, then <a href="https://docs.dotnative.dev/plugin-authoring">connect the plugin</a> and run the <a href="/csharp-cross-platform-desktop/">desktop project</a>.</p>
+
+                <a class="btn primary" href="/#install">Get started with DotNative →</a>
+            </article>
+            <aside class="guide-links" aria-label="Related guides">
+                <h2>More guides</h2>
+<a href="/dotnet-maui-alternatives/">Choosing a .NET MAUI alternative <span aria-hidden="true">→</span></a>
+<a href="/csharp-native-mobile-apps/">Build native iOS and Android apps in C# <span aria-hidden="true">→</span></a>
+<a href="/csharp-cross-platform-desktop/">One C# desktop app for Windows, macOS and Linux <span aria-hidden="true">→</span></a>
+<div role="navigation" class="framework-links" aria-label="Compare frameworks">
+<a href="/dotnative-vs-flutter/">DotNative vs Flutter <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-dotnet-maui/">DotNative vs .NET MAUI <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-avalonia/">DotNative vs Avalonia <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-uno-platform/">DotNative vs Uno Platform <span aria-hidden="true">→</span></a>
+</div>
+            </aside>
+        </main>
+        <footer class="wrap">
+            <a class="brand" href="/"
+                ><img width="27" src="/mark.svg" alt="" />DotNative</a
+            ><span class="contact">Contact · nikola[at]garabandic.com</span>
+            <a href="https://www.nuget.org/packages/DotNative">NuGet ↗</a
+            ><a href="https://github.com/kantagara/DotNative">GitHub ↗</a
+            ><a href="https://github.com/kantagara/DotNative/blob/main/LICENSE"
+                >License ↗</a
+            >
+            <button id="analytics-settings" hidden>Cookie settings</button>
+        </footer>
+        <aside id="analytics" aria-label="Analytics cookies" hidden>
+            <p>We count page loads without cookies. Allow Google Analytics
+                cookies to measure visits, link clicks and install command copies?
+                Change your choice in the footer.</p>
+            <div>
+                <button id="analytics-decline">Decline</button>
+                <button id="analytics-allow">Allow analytics</button>
+            </div>
+        </aside>
+        <div role="status" id="status"></div>
+    </body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>DotNative vs Flutter | C# native views and Dart widgets</title>
+        <meta name="description" content="Compare a button in Dart and C#, see how Pigeon and DotNative connect to platform SDKs, and decide what you can reuse from a .NET app." />
+        <link rel="canonical" href="https://dotnative.dev/dotnative-vs-flutter/" />
+        <meta property="og:title" content="DotNative vs Flutter | C# native views and Dart widgets" />
+        <meta property="og:description" content="Compare a button in Dart and C#, see how Pigeon and DotNative connect to platform SDKs, and decide what you can reuse from a .NET app." />
+        <meta property="og:url" content="https://dotnative.dev/dotnative-vs-flutter/" />
+        <meta property="og:type" content="article" />
+        <meta property="og:site_name" content="DotNative" />
+        <meta property="og:image" content="https://dotnative.dev/tempo/ios.png" />
+        <meta property="og:image:alt" content="Tempo sample app built with DotNative" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <script type="application/ld+json">{"@context": "https://schema.org", "url": "https://dotnative.dev/dotnative-vs-flutter/", "description": "Compare a button in Dart and C#, see how Pigeon and DotNative connect to platform SDKs, and decide what you can reuse from a .NET app.", "@type": "TechArticle", "headline": "DotNative vs Flutter", "image": "https://dotnative.dev/tempo/ios.png", "isPartOf": {"@type": "WebSite", "name": "DotNative", "url": "https://dotnative.dev/"}}</script>
+        <meta name="ga4" content="G-F73DZS50RJ" />
+        <link rel="icon" href="/mark.svg" />
+        <script src="/theme.js"></script>
+        <link rel="stylesheet" href="/guides.css?v=guides2" />
+        <script defer src="/analytics.js?v=launch4"></script>
+    </head>
+    <body>
+        <header class="wrap bar guide-header">
+            <a class="brand" href="/"><img width="30" src="/mark.svg" alt="" />DotNative</a>
+            <a href="https://docs.dotnative.dev/quickstart">Docs</a>
+            <button id="theme" aria-label="Toggle color theme">◐</button>
+        </header>
+        <main class="wrap guide">
+            <article>
+                <div class="eyebrow"><a href="/">DotNative</a> / Guides</div>
+                <h1>DotNative vs Flutter</h1>
+<p>Flutter is a good fit for a team building a custom design system in Dart across mobile, desktop and web. Try DotNative if you already have a C# domain model and want UIKit and Android Views to handle everyday controls. DotNative is still a release candidate, so check your hardest platform integration first.</p>
+<h2>What happens when you tap a button?</h2>
+<p>Imagine a running log. Each tap adds five kilometres to the weekly total. In a Flutter State object, the callback asks Flutter to rebuild the widget with the updated distance.</p>
+<pre><code>int km = 0;
+
+@override
+Widget build(BuildContext context) {
+  return ElevatedButton(
+    onPressed: () =&gt; setState(() =&gt; km += 5),
+    child: Text('Logged $km km'),
+  );
+}</code></pre>
+<p>In a DotNative component, changing the state value updates the label on the platform button. The C# layer computes the changes and the Rust core handles layout.</p>
+<pre><code>private readonly State&lt;int&gt; km = new(0);
+
+public override Element Build() =&gt;
+    new Button($"Logged {km.Value} km",
+        () =&gt; km.Value += 5);</code></pre>
+<p>The two callbacks look similar. The difference shows up when you change the device theme or text size. Flutter draws its Material button using its <a href="https://docs.flutter.dev/resources/architectural-overview">widget and rendering pipeline</a>. DotNative uses the operating system’s button by default. Check how both versions handle a longer translation and a larger system font.</p>
+<h2>How do you call a platform SDK?</h2>
+<p>Suppose the log reads workouts from a vendor SDK. In Flutter, look for an existing package, then consider <a href="https://docs.flutter.dev/platform-integration/platform-channels">platform channels or Pigeon</a>. Pigeon can generate typed bindings from a Dart definition. In DotNative, define the calls in a C# interface and <a href="/#project">generate the platform interfaces</a>. Both approaches still need someone to implement the SDK calls when a package is missing.</p>
+<p>Prototype one workout import, including denied permissions and cancellation. Count the code you have to maintain on each platform. We have no matched Flutter timing data. For a performance decision, measure the same import in release builds on the same phone.</p>
+<p><a href="/csharp-native-mobile-apps/">Run the complete C# running log example</a> on iOS and Android.</p>
+
+                <a class="btn primary" href="/#install">Get started with DotNative →</a>
+            </article>
+            <aside class="guide-links" aria-label="Related guides">
+                <h2>More guides</h2>
+<a href="/how-to-choose-a-cross-platform-framework/">Which framework should you choose for cross-platform development? <span aria-hidden="true">→</span></a>
+<a href="/dotnet-maui-alternatives/">Choosing a .NET MAUI alternative <span aria-hidden="true">→</span></a>
+<a href="/csharp-native-mobile-apps/">Build native iOS and Android apps in C# <span aria-hidden="true">→</span></a>
+<a href="/csharp-cross-platform-desktop/">One C# desktop app for Windows, macOS and Linux <span aria-hidden="true">→</span></a>
+<div role="navigation" class="framework-links" aria-label="Compare frameworks">
+<a href="/dotnative-vs-dotnet-maui/">DotNative vs .NET MAUI <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-avalonia/">DotNative vs Avalonia <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-uno-platform/">DotNative vs Uno Platform <span aria-hidden="true">→</span></a>
+</div>
+            </aside>
+        </main>
+        <footer class="wrap">
+            <a class="brand" href="/"
+                ><img width="27" src="/mark.svg" alt="" />DotNative</a
+            ><span class="contact">Contact · nikola[at]garabandic.com</span>
+            <a href="https://www.nuget.org/packages/DotNative">NuGet ↗</a
+            ><a href="https://github.com/kantagara/DotNative">GitHub ↗</a
+            ><a href="https://github.com/kantagara/DotNative/blob/main/LICENSE"
+                >License ↗</a
+            >
+            <button id="analytics-settings" hidden>Cookie settings</button>
+        </footer>
+        <aside id="analytics" aria-label="Analytics cookies" hidden>
+            <p>We count page loads without cookies. Allow Google Analytics
+                cookies to measure visits, link clicks and install command copies?
+                Change your choice in the footer.</p>
+            <div>
+                <button id="analytics-decline">Decline</button>
+                <button id="analytics-allow">Allow analytics</button>
+            </div>
+        </aside>
+        <div role="status" id="status"></div>
+    </body>
+</html>

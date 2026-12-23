@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>DotNative vs Avalonia | Desktop controls and mobile benchmarks</title>
+        <meta name="description" content="Compare native desktop controls with Avalonia’s Skia rendering. See where each led in a shared iOS startup and scrolling test." />
+        <link rel="canonical" href="https://dotnative.dev/dotnative-vs-avalonia/" />
+        <meta property="og:title" content="DotNative vs Avalonia | Desktop controls and mobile benchmarks" />
+        <meta property="og:description" content="Compare native desktop controls with Avalonia’s Skia rendering. See where each led in a shared iOS startup and scrolling test." />
+        <meta property="og:url" content="https://dotnative.dev/dotnative-vs-avalonia/" />
+        <meta property="og:type" content="article" />
+        <meta property="og:site_name" content="DotNative" />
+        <meta property="og:image" content="https://dotnative.dev/tempo/linux.png" />
+        <meta property="og:image:alt" content="Tempo sample app built with DotNative" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <script type="application/ld+json">{"@context": "https://schema.org", "url": "https://dotnative.dev/dotnative-vs-avalonia/", "description": "Compare native desktop controls with Avalonia’s Skia rendering. See where each led in a shared iOS startup and scrolling test.", "@type": "TechArticle", "headline": "DotNative vs Avalonia", "image": "https://dotnative.dev/tempo/linux.png", "isPartOf": {"@type": "WebSite", "name": "DotNative", "url": "https://dotnative.dev/"}}</script>
+        <meta name="ga4" content="G-F73DZS50RJ" />
+        <link rel="icon" href="/mark.svg" />
+        <script src="/theme.js"></script>
+        <link rel="stylesheet" href="/guides.css?v=guides2" />
+        <script defer src="/analytics.js?v=launch4"></script>
+    </head>
+    <body>
+        <header class="wrap bar guide-header">
+            <a class="brand" href="/"><img width="30" src="/mark.svg" alt="" />DotNative</a>
+            <a href="https://docs.dotnative.dev/quickstart">Docs</a>
+            <button id="theme" aria-label="Toggle color theme">◐</button>
+        </header>
+        <main class="wrap guide">
+            <article>
+                <div class="eyebrow"><a href="/">DotNative</a> / Guides</div>
+                <h1>DotNative vs Avalonia</h1>
+<p>Both let you build a Linux desktop app in C#. The decision often comes down to who styles the controls. Avalonia gives you a shared theme and control templates across desktops. DotNative delegates controls to GTK4, AppKit and WinUI, so the same C# screen can pick up platform differences.</p>
+<h2>Try a desktop screen with a dense list</h2>
+<p>Consider a training dashboard with a weekly chart and hundreds of runs. If row height, selection colour and focus outlines must match a design spec on every OS, <a href="https://docs.avaloniaui.net/docs/welcome">Avalonia’s rendering model</a> is a good starting point. It draws its own controls with Skia as the default backend.</p>
+<figure><img src="/tempo/linux.png" width="900" height="560" alt="DotNative Tempo showing a weekly chart and a list of runs on Linux"><figcaption>The <a href="https://github.com/kantagara/DotNative/blob/main/Samples/Tempo/App.cs">Tempo dashboard</a> running on Linux with GTK4.</figcaption></figure>
+<p>If each desktop should feel familiar to its users, start with the <a href="/csharp-cross-platform-desktop/">DotNative desktop builds</a>. Resize the window until the longest run title wraps, navigate by keyboard and change display scaling. Compare the actual focus order and text clipping alongside the screenshots. Include packaging on your target Linux distribution in the trial.</p>
+<h2>Which framework led on mobile?</h2>
+<p>It depended on the operation. In our iOS Simulator test of seven sports app screens, DotNative reached its first-frame marker sooner. Median startup over five launches was <strong>835.8 ms for DotNative and 1,053.1 ms for Avalonia</strong>.</p>
+<p>Avalonia scrolled more smoothly in the list test. It recorded <strong>60.1 fps against DotNative’s 58.1 fps</strong>. The 95th percentile frame time was 23.3 ms for Avalonia and 33.3 ms for DotNative. That difference is easier to miss if you look only at average fps.</p>
+<p>These <a href="/benchmarks/startup.json">historical results</a> cover three scrolling runs, differing build settings and no production plugins. They tell us little about desktop performance. Design a test around your own workload.</p>
+
+                <a class="btn primary" href="/#install">Get started with DotNative →</a>
+            </article>
+            <aside class="guide-links" aria-label="Related guides">
+                <h2>More guides</h2>
+<a href="/how-to-choose-a-cross-platform-framework/">Which framework should you choose for cross-platform development? <span aria-hidden="true">→</span></a>
+<a href="/dotnet-maui-alternatives/">Choosing a .NET MAUI alternative <span aria-hidden="true">→</span></a>
+<a href="/csharp-native-mobile-apps/">Build native iOS and Android apps in C# <span aria-hidden="true">→</span></a>
+<a href="/csharp-cross-platform-desktop/">One C# desktop app for Windows, macOS and Linux <span aria-hidden="true">→</span></a>
+<div role="navigation" class="framework-links" aria-label="Compare frameworks">
+<a href="/dotnative-vs-flutter/">DotNative vs Flutter <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-dotnet-maui/">DotNative vs .NET MAUI <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-uno-platform/">DotNative vs Uno Platform <span aria-hidden="true">→</span></a>
+</div>
+            </aside>
+        </main>
+        <footer class="wrap">
+            <a class="brand" href="/"
+                ><img width="27" src="/mark.svg" alt="" />DotNative</a
+            ><span class="contact">Contact · nikola[at]garabandic.com</span>
+            <a href="https://www.nuget.org/packages/DotNative">NuGet ↗</a
+            ><a href="https://github.com/kantagara/DotNative">GitHub ↗</a
+            ><a href="https://github.com/kantagara/DotNative/blob/main/LICENSE"
+                >License ↗</a
+            >
+            <button id="analytics-settings" hidden>Cookie settings</button>
+        </footer>
+        <aside id="analytics" aria-label="Analytics cookies" hidden>
+            <p>We count page loads without cookies. Allow Google Analytics
+                cookies to measure visits, link clicks and install command copies?
+                Change your choice in the footer.</p>
+            <div>
+                <button id="analytics-decline">Decline</button>
+                <button id="analytics-allow">Allow analytics</button>
+            </div>
+        </aside>
+        <div role="status" id="status"></div>
+    </body>
+</html>

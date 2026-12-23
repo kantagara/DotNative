@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>Cross-platform C# desktop apps for Windows, macOS and Linux</title>
+        <meta name="description" content="Run one C# desktop project on WinUI, AppKit and GTK4. Compare setup, preview and publishing commands for each platform with real app screenshots." />
+        <link rel="canonical" href="https://dotnative.dev/csharp-cross-platform-desktop/" />
+        <meta property="og:title" content="Cross-platform C# desktop apps for Windows, macOS and Linux" />
+        <meta property="og:description" content="Run one C# desktop project on WinUI, AppKit and GTK4. Compare setup, preview and publishing commands for each platform with real app screenshots." />
+        <meta property="og:url" content="https://dotnative.dev/csharp-cross-platform-desktop/" />
+        <meta property="og:type" content="article" />
+        <meta property="og:site_name" content="DotNative" />
+        <meta property="og:image" content="https://dotnative.dev/tempo/windows.png" />
+        <meta property="og:image:alt" content="Tempo sample app built with DotNative" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <script type="application/ld+json">{"@context": "https://schema.org", "url": "https://dotnative.dev/csharp-cross-platform-desktop/", "description": "Run one C# desktop project on WinUI, AppKit and GTK4. Compare setup, preview and publishing commands for each platform with real app screenshots.", "@type": "TechArticle", "headline": "One C# desktop app for Windows, macOS and Linux", "image": "https://dotnative.dev/tempo/windows.png", "isPartOf": {"@type": "WebSite", "name": "DotNative", "url": "https://dotnative.dev/"}}</script>
+        <meta name="ga4" content="G-F73DZS50RJ" />
+        <link rel="icon" href="/mark.svg" />
+        <script src="/theme.js"></script>
+        <link rel="stylesheet" href="/guides.css?v=guides2" />
+        <script defer src="/analytics.js?v=launch4"></script>
+    </head>
+    <body>
+        <header class="wrap bar guide-header">
+            <a class="brand" href="/"><img width="30" src="/mark.svg" alt="" />DotNative</a>
+            <a href="https://docs.dotnative.dev/quickstart">Docs</a>
+            <button id="theme" aria-label="Toggle color theme">◐</button>
+        </header>
+        <main class="wrap guide">
+            <article>
+                <div class="eyebrow"><a href="/">DotNative</a> / Guides</div>
+                <h1>One C# desktop app for Windows, macOS and Linux</h1>
+<p>A shared C# desktop view can use WinUI on Windows, AppKit on macOS and GTK4 on Linux. Start with the same DotNative project on each host. Build and test the desktop package on its target operating system.</p>
+<figure><img src="/tempo/windows.png" width="946" height="665" alt="Tempo running in a native Windows desktop window"><figcaption>Windows · WinUI. <a href="https://github.com/kantagara/DotNative/tree/main/Samples/Tempo">Open the Tempo project</a>.</figcaption></figure>
+<h2>Start from the .NET CLI</h2>
+<p>Install the .NET 10 SDK. To follow this example with RC5, run the following commands on one machine, then copy the project source to your other hosts.</p>
+<pre><code>dotnet new install DotNative.Templates@0.1.0-rc.7
+dotnet new dotnative -n Dashboard
+cd Dashboard</code></pre>
+<h2>Windows with WinUI</h2>
+<p>Use a Windows x64 developer shell with the Visual Studio C++ desktop tools and Windows SDK. In Dashboard run <code>dotnet run</code>. For a standalone build with the DotNative CLI installed, run <code>dotnative publish windows</code>. Test the published app separately from your development build.</p>
+<h2>macOS with AppKit</h2>
+<p>On an Apple Silicon Mac with Xcode, specify the macOS runtime. The default mobile target on a Mac can otherwise start the iOS Simulator.</p>
+<pre><code>dotnet run -r osx-arm64</code></pre>
+<figure><img loading="lazy" src="/tempo/mac.png" width="830" height="552" alt="Tempo in an AppKit window on macOS"><figcaption>macOS · AppKit</figcaption></figure>
+<h2>Linux with GTK4</h2>
+<p>Use a graphical desktop session with GTK 4.8 or newer. On Ubuntu 24.04 the runtime package is <code>libgtk-4-1</code>. Start with <code>dotnet run</code>. For NativeAOT publishing, install Clang and the zlib development files. With the CLI installed, run <code>dotnative publish linux</code>. Your users still need GTK on the destination machine.</p>
+<figure><img loading="lazy" src="/tempo/linux.png" width="900" height="560" alt="Tempo in a GTK4 window on Linux"><figcaption>Linux · GTK4</figcaption></figure>
+<h2>What changes between preview and publish?</h2>
+<p>On Windows and Linux, development runs the C# code in a separate process so you can hot reload. The published build runs the app and renderer together in one process. Package size and startup timings from the preview can be misleading. Measure the executable you plan to distribute.</p>
+<p>Validate resizing, text input, scaling and keyboard focus on every host. The <a href="https://docs.dotnative.dev/desktop-preview">desktop build guide</a> covers architecture flags, distribution formats and platform dependencies.</p>
+
+                <a class="btn primary" href="/#install">Get started with DotNative →</a>
+            </article>
+            <aside class="guide-links" aria-label="Related guides">
+                <h2>More guides</h2>
+<a href="/how-to-choose-a-cross-platform-framework/">Which framework should you choose for cross-platform development? <span aria-hidden="true">→</span></a>
+<a href="/dotnet-maui-alternatives/">Choosing a .NET MAUI alternative <span aria-hidden="true">→</span></a>
+<a href="/csharp-native-mobile-apps/">Build native iOS and Android apps in C# <span aria-hidden="true">→</span></a>
+<div role="navigation" class="framework-links" aria-label="Compare frameworks">
+<a href="/dotnative-vs-flutter/">DotNative vs Flutter <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-dotnet-maui/">DotNative vs .NET MAUI <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-avalonia/">DotNative vs Avalonia <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-uno-platform/">DotNative vs Uno Platform <span aria-hidden="true">→</span></a>
+</div>
+            </aside>
+        </main>
+        <footer class="wrap">
+            <a class="brand" href="/"
+                ><img width="27" src="/mark.svg" alt="" />DotNative</a
+            ><span class="contact">Contact · nikola[at]garabandic.com</span>
+            <a href="https://www.nuget.org/packages/DotNative">NuGet ↗</a
+            ><a href="https://github.com/kantagara/DotNative">GitHub ↗</a
+            ><a href="https://github.com/kantagara/DotNative/blob/main/LICENSE"
+                >License ↗</a
+            >
+            <button id="analytics-settings" hidden>Cookie settings</button>
+        </footer>
+        <aside id="analytics" aria-label="Analytics cookies" hidden>
+            <p>We count page loads without cookies. Allow Google Analytics
+                cookies to measure visits, link clicks and install command copies?
+                Change your choice in the footer.</p>
+            <div>
+                <button id="analytics-decline">Decline</button>
+                <button id="analytics-allow">Allow analytics</button>
+            </div>
+        </aside>
+        <div role="status" id="status"></div>
+    </body>
+</html>

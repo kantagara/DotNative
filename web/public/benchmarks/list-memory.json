@@ -1,0 +1,91 @@
+{
+  "date": "2026-12-15",
+  "fixture": "dotnative-maui-v4, 10000 rows, Android 16 ARM64 emulator, 4 GiB RAM, .NET 10.0.405",
+  "method": "Release builds, two runs per app in opposite order. First fixed list, jump to row 5000, variable rows and jump, then six clear/reset/jump cycles. Each value is one dumpsys meminfo TOTAL PSS snapshot in KiB after UI idle and two seconds. Each run retained one PID. DotNative NativeAOT vs MAUI 10.0.110 Android Release defaults. Android app process only.",
+  "runs": [
+    {
+      "framework": "maui",
+      "runtime_mode": "default",
+      "build_revision": "86edc9f",
+      "collector_revision": "86edc9fa4bed1019cf48c6332c4f83af00e9501f",
+      "collector_dirty": true,
+      "apk_sha256": "b5d87c3c9131f93dd1392cb3a79345666cb12766438a5c7dded142b0d14836e9",
+      "instrumentation_apk_sha256": "30438da9b4a48b5e8688d98d84ced48f1b2d7b0b0420e6d5337cdd22341df417",
+      "fingerprint": "google/sdk_gphone64_arm64/emu64a:16/BE4B.251210.005/14574095:user/release-keys",
+      "memory_pss_kib": {
+        "initial_fixed": 87494,
+        "jump_fixed": 96874,
+        "jump_variable": 95847,
+        "clear_reset_variable": 101107,
+        "clear_reset_variable_2": 102162,
+        "clear_reset_variable_3": 104466,
+        "clear_reset_variable_4": 106496,
+        "clear_reset_variable_5": 109314,
+        "clear_reset_variable_6": 109875
+      }
+    },
+    {
+      "framework": "dotnative",
+      "runtime_mode": "nativeaot",
+      "build_revision": "86edc9f",
+      "collector_revision": "86edc9fa4bed1019cf48c6332c4f83af00e9501f",
+      "collector_dirty": true,
+      "apk_sha256": "d6fef5cc3a4e80444081e0dd7ce75b95e4a2b1c559dc535b08aea6c061a55314",
+      "instrumentation_apk_sha256": "30438da9b4a48b5e8688d98d84ced48f1b2d7b0b0420e6d5337cdd22341df417",
+      "fingerprint": "google/sdk_gphone64_arm64/emu64a:16/BE4B.251210.005/14574095:user/release-keys",
+      "memory_pss_kib": {
+        "initial_fixed": 33825,
+        "jump_fixed": 40450,
+        "jump_variable": 43709,
+        "clear_reset_variable": 47331,
+        "clear_reset_variable_2": 44595,
+        "clear_reset_variable_3": 47074,
+        "clear_reset_variable_4": 45066,
+        "clear_reset_variable_5": 44610,
+        "clear_reset_variable_6": 47470
+      }
+    },
+    {
+      "framework": "dotnative",
+      "runtime_mode": "nativeaot",
+      "build_revision": "86edc9f",
+      "collector_revision": "86edc9fa4bed1019cf48c6332c4f83af00e9501f",
+      "collector_dirty": true,
+      "apk_sha256": "d6fef5cc3a4e80444081e0dd7ce75b95e4a2b1c559dc535b08aea6c061a55314",
+      "instrumentation_apk_sha256": "30438da9b4a48b5e8688d98d84ced48f1b2d7b0b0420e6d5337cdd22341df417",
+      "fingerprint": "google/sdk_gphone64_arm64/emu64a:16/BE4B.251210.005/14574095:user/release-keys",
+      "memory_pss_kib": {
+        "initial_fixed": 34098,
+        "jump_fixed": 40563,
+        "jump_variable": 44234,
+        "clear_reset_variable": 47279,
+        "clear_reset_variable_2": 46811,
+        "clear_reset_variable_3": 48105,
+        "clear_reset_variable_4": 44833,
+        "clear_reset_variable_5": 44157,
+        "clear_reset_variable_6": 47436
+      }
+    },
+    {
+      "framework": "maui",
+      "runtime_mode": "default",
+      "build_revision": "86edc9f",
+      "collector_revision": "86edc9fa4bed1019cf48c6332c4f83af00e9501f",
+      "collector_dirty": true,
+      "apk_sha256": "b5d87c3c9131f93dd1392cb3a79345666cb12766438a5c7dded142b0d14836e9",
+      "instrumentation_apk_sha256": "30438da9b4a48b5e8688d98d84ced48f1b2d7b0b0420e6d5337cdd22341df417",
+      "fingerprint": "google/sdk_gphone64_arm64/emu64a:16/BE4B.251210.005/14574095:user/release-keys",
+      "memory_pss_kib": {
+        "initial_fixed": 87377,
+        "jump_fixed": 96573,
+        "jump_variable": 95806,
+        "clear_reset_variable": 100821,
+        "clear_reset_variable_2": 102312,
+        "clear_reset_variable_3": 104128,
+        "clear_reset_variable_4": 106388,
+        "clear_reset_variable_5": 109212,
+        "clear_reset_variable_6": 109599
+      }
+    }
+  ]
+}
