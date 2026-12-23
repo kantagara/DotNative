@@ -4,4 +4,8 @@
     <DotNativeDevelopment Condition="'$(DotNativeDevelopment)' == ''">true</DotNativeDevelopment>
     <DotNativeRepositoryRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))/</DotNativeRepositoryRoot>
   </PropertyGroup>
+  <!-- .NET has only NativeAOT packs for 32-bit Android, and looks for those only while it publishes. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm'">
+    <_IsPublishing>true</_IsPublishing>
+  </PropertyGroup>
 </Project>

@@ -18,6 +18,10 @@
       >iossimulator-arm64</RuntimeIdentifier>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
+  <!-- .NET has only NativeAOT packs for 32-bit Android, and looks for those only while it publishes. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm'">
+    <_IsPublishing>true</_IsPublishing>
+  </PropertyGroup>
   <!-- The desktop CLI builds the native renderer and the managed hot-reload host.
        Its inner build supplies the framework reference and must not launch another CLI. -->
   <PropertyGroup Condition="'$(_DesktopHost)' != '' and '$(DotNativeDevelopment)' != 'true'">

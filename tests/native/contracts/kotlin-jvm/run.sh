@@ -14,5 +14,5 @@ here="$root/tests/native/contracts/kotlin-jvm"
 java -cp "$KOTLIN_COMPILER_CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 \
   -cp "$KOTLIN_STDLIB" -d "$out/classes" \
   "$here"/android-shims*.kt "$sdk/PluginChannels.kt" "$sdk/EventChannels.kt" "$sdk/ChannelValues.kt" \
-  "$sdk/TypedChannels.kt" "$root/tests/native/contracts/golden/Contracts.g.kt" "$here/kotlin-glue-test.kt"
+  "$sdk/TypedChannels.kt" "$sdk/ThreadCalls.kt" "$root/tests/native/contracts/golden/Contracts.g.kt" "$here/kotlin-glue-test.kt" "$here/thread-calls-test.kt"
 java -cp "$out/classes:$KOTLIN_STDLIB" com.dotnative.contractsample.test.Kotlin_glue_testKt "$out/$lib"

@@ -29,19 +29,24 @@ mod ffi;
 mod gestures;
 #[cfg(test)]
 mod gradients;
+mod ids;
 #[cfg(any(
     test,
     target_os = "macos",
     all(feature = "desktop", target_os = "linux")
 ))]
 mod image_fit;
+#[cfg(any(target_os = "ios", test))]
+mod list_anchor;
 mod locale;
 #[cfg(feature = "managed-host")]
 mod managed_host;
+pub mod memory;
 pub mod native_controls;
 mod platform_view;
 mod plugins;
 mod session;
+mod session_state;
 pub use error::{Error, Result};
 pub use events::dotnative_poll_click;
 pub use ffi::{

@@ -4,12 +4,10 @@ namespace DotNative;
 // acquire subscriptions only after the command transport commits successfully.
 internal sealed class ElementResolver(Action schedule)
 {
-    internal sealed class Entry(Element source, BuildContext context, Action schedule)
+    internal sealed class Entry(Element source, BuildContext context, Action schedule) : BuildReads
     {
         internal readonly Element Source = source;
         internal readonly BuildContext Context = context;
-        internal readonly HashSet<IStateDependency> Reads = [];
-        internal readonly Dictionary<Type, object?> ContextReads = [];
         internal Entry[] Children = [];
         internal Element? Built;
         internal Node Node = null!;
@@ -76,7 +74,6 @@ internal sealed class ElementResolver(Action schedule)
         if (!_path.Add(element))
             throw new InvalidOperationException("Cyclic component/tree.");
         var previousReads = BuildScope.Reads;
-        var previousContextReads = BuildScope.ContextReads;
         try
         {
             bool sameSource = old is not null && ReferenceEquals(element, old.Source);
@@ -91,13 +88,12 @@ internal sealed class ElementResolver(Action schedule)
             _created.Add(next);
             if (old is not null)
                 _replaced.Add(old);
-            BuildScope.Reads = next.Reads;
-            BuildScope.ContextReads = next.ContextReads;
+            BuildScope.Reads = next;
 
             if (element is Component component)
             {
                 bool rebuild =
-                    !sameSource || _force || old!.DirtySelf || !context.Matches(old.ContextReads);
+                    !sameSource || _force || old!.DirtySelf || !context.Matches(old.Contexts);
                 if (rebuild)
                 {
                     if (ReferenceEquals(component, MenuOwner))
@@ -112,9 +108,7 @@ internal sealed class ElementResolver(Action schedule)
                 else
                 {
                     next.Built = old!.Built;
-                    next.Reads.UnionWith(old.Reads);
-                    foreach (var read in old.ContextReads)
-                        next.ContextReads.Add(read.Key, read.Value);
+                    next.AddAll(old);
                 }
                 next.Children = [Visit(next.Built!, SingleChild(old), context, depth + 1)];
                 next.Node = next.Children[0].Node;
@@ -201,7 +195,6 @@ internal sealed class ElementResolver(Action schedule)
         finally
         {
             BuildScope.Reads = previousReads;
-            BuildScope.ContextReads = previousContextReads;
             _path.Remove(element);
         }
     }
@@ -300,31 +293,31 @@ internal sealed class ElementResolver(Action schedule)
         if (prior.Length == 0 || CanMatchInPlace(prior, children))
             return prior;
 
-        var used = new HashSet<Entry>();
-        var byIdentity = new Dictionary<Element, Queue<Entry>>(ReferenceEqualityComparer.Instance);
-        foreach (var child in prior)
+        // The first unused entry of each instance, and after each entry the next one of the same instance.
+        const int none = -1;
+        var first = new Dictionary<Element, int>(prior.Length, ReferenceEqualityComparer.Instance);
+        var following = new int[prior.Length];
+        var used = new bool[prior.Length];
+        for (int i = prior.Length - 1; i >= 0; i--)
         {
-            if (!byIdentity.TryGetValue(child.Source, out var occurrences))
-                byIdentity.Add(child.Source, occurrences = new());
-            occurrences.Enqueue(child);
+            following[i] = first.GetValueOrDefault(prior[i].Source, none);
+            first[prior[i].Source] = i;
         }
         var matches = new Entry?[children.Count];
         // Reserve retained instances before positional matching. An
         // insertion must not consume the old entry of a later sibling.
         for (int i = 0; i < children.Count; i++)
         {
-            if (
-                byIdentity.TryGetValue(children[i], out var occurrences)
-                && occurrences.TryDequeue(out var candidate)
-            )
-            {
-                matches[i] = candidate;
-                used.Add(candidate);
-            }
+            int match = first.GetValueOrDefault(children[i], none);
+            if (match == none)
+                continue;
+            matches[i] = prior[match];
+            used[match] = true;
+            first[children[i]] = following[match];
         }
         for (int i = 0; i < prior.Length; i++)
         {
-            if (used.Contains(prior[i]))
+            if (used[i])
                 continue;
             if (i < matches.Length && matches[i] is null)
                 matches[i] = prior[i];
@@ -357,8 +350,9 @@ internal sealed class ElementResolver(Action schedule)
             entry.Committed = null;
             foreach (var child in entry.Children)
                 child.Parent = entry;
-            foreach (var read in entry.Reads)
-                read.Subscribe(entry.Changed);
+            if (entry.States is { } states)
+                foreach (var read in states)
+                    read.Subscribe(entry.Changed);
         }
         Clear();
         return caught;
@@ -382,7 +376,8 @@ internal sealed class ElementResolver(Action schedule)
     private static void Unsubscribe(Entry entry)
     {
         entry.Mounted = false;
-        foreach (var read in entry.Reads)
-            read.Unsubscribe(entry.Changed);
+        if (entry.States is { } states)
+            foreach (var read in states)
+                read.Unsubscribe(entry.Changed);
     }
 }

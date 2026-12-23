@@ -1,7 +1,8 @@
 //! Phase 2: parks, evicts and deletes views of nodes the new model no longer has.
+use crate::engine::{NodeTree, Scene};
 use crate::platform::android::{controls, Bridge, Parked, Registry, M};
 use crate::platform::row_recycling::Recycling;
-use crate::{Engine, Kind, PresentDelta, Result};
+use crate::{PresentDelta, Result};
 use jni::{objects::JValue, JNIEnv};
 
 impl Registry {
@@ -9,7 +10,7 @@ impl Registry {
         &mut self,
         env: &mut JNIEnv,
         b: &Bridge,
-        e: &Engine,
+        e: &Scene,
         delta: &PresentDelta,
         recycling: &Recycling,
     ) -> Result<()> {
@@ -42,13 +43,7 @@ impl Registry {
             let v = self.views.remove(&id).unwrap();
             // `v` is dropped at the end of this iteration (DeleteGlobalRef), even if
             // Java throws: deleted nodes never keep their reference until stop.
-            b.call(env, v.as_obj(), M::DetachPlatformView, id, &[])?;
-            if matches!(
-                self.applied.get(&id).map(|n| n.kind),
-                Some(Kind::WebView | Kind::DatePicker | Kind::Picker)
-            ) {
-                b.host(env, M::ReleaseNode, id, &[JValue::Object(v.as_obj())])?;
-            }
+            b.host(env, M::ReleaseNode, id, &[JValue::Object(v.as_obj())])?;
             b.host(env, M::Remove, id, &[JValue::Object(v.as_obj())])?;
         }
         Ok(())
@@ -114,9 +109,7 @@ impl Registry {
         Ok(())
     }
     /// Destroys parked views the pool let go of (overflow, list removed, full
-    /// present) exactly as deleting a removed node does. Parked rows only hold
-    /// plain containers, text, buttons and images, so nothing needs
-    /// `ReleaseNode`.
+    /// present) exactly as deleting a removed node does.
     fn evict_views(
         &mut self,
         env: &mut JNIEnv,
@@ -136,7 +129,7 @@ impl Registry {
             };
             controls::forget(id);
             let v = parked.view;
-            b.call(env, v.as_obj(), M::DetachPlatformView, id, &[])?;
+            b.host(env, M::ReleaseNode, id, &[JValue::Object(v.as_obj())])?;
             b.host(env, M::Remove, id, &[JValue::Object(v.as_obj())])?;
         }
         Ok(())

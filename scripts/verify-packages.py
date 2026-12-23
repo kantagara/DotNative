@@ -22,11 +22,12 @@ expected = {
         'runtimes/iossimulator-arm64/native/libcore.a', 'README.md',
     },
     'DotNative.Native.Mac': {'README.md', 'buildTransitive/DotNative.Native.Mac.targets', 'runtimes/osx-arm64/native/libcore.a'},
-    'DotNative.Native.Android': {'README.md', 'buildTransitive/DotNative.Native.Android.targets', 'runtimes/linux-bionic-arm64/native/libcore.a'},
+    'DotNative.Native.Android': {'README.md', 'buildTransitive/DotNative.Native.Android.targets', 'runtimes/linux-bionic-arm64/native/libcore.a', 'runtimes/linux-bionic-arm/native/libcore.a'},
     'DotNative.DeviceInfo': {'lib/net10.0/DotNative.DeviceInfo.dll', 'native/ios/device_info.m', 'buildTransitive/DotNative.DeviceInfo.targets', 'README.md'},
     'DotNative.Essentials': {'README.md'},
     'DotNative.App': {
         'buildTransitive/DotNative.App.targets', 'tools/AppEntry.cs', 'README.md',
+        'tools/AndroidRunner/NativeHost.java',
         'tools/NativeBuild/DotNative.NativeBuild.dll',
         'tools/NativeBuild/DotNative.NativeBuild.runtimeconfig.json',
     },

@@ -706,6 +706,7 @@ internal sealed class KotlinToolchain(
                 "EventChannels.kt",
                 "ChannelValues.kt",
                 "TypedChannels.kt",
+                "ThreadCalls.kt",
             }
         )
             all.Add(Path.Combine(sdk, name));

@@ -4,7 +4,7 @@ package android.os
 
 import java.util.concurrent.LinkedBlockingQueue
 
-class Looper private constructor() {
+class Looper {
     val queue = LinkedBlockingQueue<Runnable>()
 
     companion object {
@@ -14,7 +14,22 @@ class Looper private constructor() {
 
         @JvmStatic fun getMainLooper(): Looper = main
 
-        @JvmStatic fun myLooper(): Looper? = if (Thread.currentThread() === mainThread) main else null
+        private val current = ThreadLocal<Looper>()
+
+        @JvmStatic
+        fun myLooper(): Looper? = if (Thread.currentThread() === mainThread) main else current.get()
+
+        /** A thread with a looper of its own, like `HandlerThread`. */
+        fun start(): Looper {
+            val looper = Looper()
+            val thread = Thread {
+                current.set(looper)
+                while (true) looper.queue.take().run()
+            }
+            thread.isDaemon = true
+            thread.start()
+            return looper
+        }
     }
 }
 

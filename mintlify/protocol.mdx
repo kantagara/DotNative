@@ -364,6 +364,20 @@ events are coalesced per node while retaining their order relative to other inpu
 Managed controllers ignore events from superseded requests. Implemented on iOS,
 Android, macOS, Windows and Linux.
 
+Opcode **42 SetScrollAnchor**: node ID u32, jump u32, shift f32, tolerance f32,
+end u8 (0/1). Exactly 17 bytes; both distances are finite. Only virtual lists
+accept it. It tells a native list how to hold its position when rows change, so
+a change in flight cannot move a user who is scrolling. The offset of opcode 35
+applies when `jump` changes; with `end` set the list goes to its real end, since
+that offset is an estimate. Otherwise the list stays at its end if it was within
+`tolerance` of it (negative: never), or keeps the first visible row that still
+exists in place. `shift` is the distance the managed anchor row moved since the
+jump, used when no visible row survives. Lists that received it append
+`:jump:shift:following` to the text of event 10. The managed controller rejects a
+report only for another jump, and moves a report from before a row change by the
+difference in `shift`. iOS and Android implement it; desktop renderers ignore it
+and keep the rules of opcode 35.
+
 Opcode **36 ObserveLayout**: node ID u32, observation revision u32 (zero disables).
 Event **11 LayoutMeasured**: value=committed height, text=`revision:width`.
 Geometry comes from the layout engine using native intrinsic measurements and is

@@ -378,6 +378,28 @@ static T OnState<T>(this T node, InteractionState state, InteractionStyle style)
 static T ClearStateStyles<T>(this T node)
 ```
 
+## `IosFrameworkAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+IosFrameworkAttribute(string framework)
+string Framework { get; }
+```
+
+## `IosPermissionAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+IosPermissionAttribute(string permission)
+string Permission { get; }
+```
+
 ## `JavaScriptException`
 
 `DotNative` · Class
@@ -559,8 +581,20 @@ int Overscan { get; init; }
 float? CacheExtent { get; init; }
 bool FillAvailableHeight { get; init; }
 bool KeepEndVisible { get; init; }
+float EndTolerance { get; init; }
 NestedScrollMode NestedScrolling { get; init; }
 Func<Task>? OnRefresh { get; init; }
+```
+
+## `LocalNetworkUsageAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+LocalNetworkUsageAttribute(string purpose)
+string Purpose { get; }
 ```
 
 ## `LocaleScope`
@@ -636,6 +670,17 @@ CultureInfo Culture { get; }
 FlowDirection Direction { get; }
 bool IsRightToLeft { get; }
 string this[string key] { get; }
+```
+
+## `LocationUsageAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+LocationUsageAttribute(string purpose)
+string Purpose { get; }
 ```
 
 ## `LongPressGesture`

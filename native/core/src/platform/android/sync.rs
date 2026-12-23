@@ -9,17 +9,21 @@ mod content;
 mod create;
 mod delete;
 mod frames;
+mod images;
 mod post_layout;
 mod rebind;
 mod widgets;
 
 use super::{context, Registry, VM};
 use crate::platform::row_recycling::Recycling;
-use crate::{engine::Frame, Engine, Error, Node, PresentDelta, Result};
+use crate::{
+    engine::{Frame, NodeTree, Scene},
+    Error, Node, PresentDelta, Result,
+};
 
 /// Whether `n` is a virtual list or the document node that holds its rows.
 /// Their children are managed by `NativeHost.virtualList`, not attached directly.
-fn is_virtual_parent(e: &Engine, id: u32, n: &Node) -> bool {
+fn is_virtual_parent(e: &Scene, id: u32, n: &Node) -> bool {
     n.virtual_list
         || e.parent(id)
             .and_then(|parent| e.node(parent))
@@ -34,7 +38,7 @@ impl Registry {
     /// `self.frames`, so skipping it is exact.
     pub(super) fn sync(
         &mut self,
-        e: &Engine,
+        e: &Scene,
         delta: &PresentDelta,
         recycling: &Recycling,
     ) -> Result<()> {
@@ -91,7 +95,9 @@ impl Registry {
         self.sync_children(&mut env, &b, e, &touched)?;
         self.sync_paint_order(&mut env, &b, e, &touched)?;
         self.sync_root(&mut env, &b, e)?;
+        let grown = self.grown(&frames);
         self.sync_frames(&mut env, &b, frames)?;
+        self.sync_images(&mut env, &b, e, &touched, &grown)?;
         let lists = Self::lists_to_sync(e, delta);
         self.sync_virtual_lists(&mut env, &b, e, &lists)?;
         let hosts = Self::navigations_to_sync(e, delta);
@@ -109,7 +115,7 @@ impl Registry {
     /// engine for every node, whichever path ran. Logs instead of panicking
     /// because a panic would unwind through JNI.
     #[cfg(debug_assertions)]
-    fn check_invariants(&self, e: &Engine) {
+    fn check_invariants(&self, e: &Scene) {
         // Keep debug builds usable on large trees.
         if e.node_count() > 4096 {
             return;

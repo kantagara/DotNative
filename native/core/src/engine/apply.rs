@@ -15,18 +15,18 @@ mod validate;
 mod visual;
 
 use super::model::{Changes, Model};
+use crate::ids::IdSet;
 use crate::{protocol::Command, Result};
-use std::collections::HashSet;
 
 /// Per-batch bookkeeping shared by the command groups and the final checks.
 #[derive(Default)]
 pub(super) struct ApplyState {
     /// Nodes deleted by the current run of `Delete` commands (unlinked lazily).
-    pub(super) deleted: HashSet<u32>,
+    pub(super) deleted: IdSet,
     /// Nodes whose text or runs changed; their runs must still match the text.
-    pub(super) rich_changed: HashSet<u32>,
+    pub(super) rich_changed: IdSet,
     /// Reachable set cached while `deleted` is non-empty and parents are ambiguous.
-    pub(super) live: Option<HashSet<u32>>,
+    pub(super) live: Option<IdSet>,
     /// Nodes named by accessibility requests; they must exist after the batch.
     pub(super) accessibility_targets: Vec<u32>,
 }
@@ -80,6 +80,7 @@ impl Model {
             | Command::MirrorInRtl(..) => self.apply_visual(command),
             Command::Scroll(..)
             | Command::ScrollPosition(..)
+            | Command::ScrollAnchor(..)
             | Command::ScrollAxis(..)
             | Command::VirtualList(_)
             | Command::Refresh(..) => self.apply_scroll(command),

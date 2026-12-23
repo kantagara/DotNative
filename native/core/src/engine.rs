@@ -1,11 +1,9 @@
+use crate::ids::{IdMap, IdSet};
 use crate::{
     protocol::{self, Command, Kind},
     Error, Result,
 };
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::sync::Arc;
 use taffy::prelude::*;
 
 const MAX_NODES: usize = 100_000;
@@ -29,28 +27,33 @@ mod validate;
 use layout::LayoutContext;
 use layout_tree::LayoutTree;
 mod model;
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod scene;
 mod tree;
 use model::{at, Model};
+pub(crate) use scene::NodeTree;
+#[cfg(target_os = "android")]
+pub(crate) use scene::{Scene, SceneUpdate};
 /// One committed layout generation.
 struct Generation {
     model: Model,
     tree: LayoutTree,
-    ids: HashMap<u32, NodeId>,
+    ids: IdMap<NodeId>,
     context: Option<LayoutContext>,
     /// Nodes changed between this generation and the active one.
-    delta: HashSet<u32>,
+    delta: IdSet,
 }
 
 pub struct Engine {
     model: Model,
     tree: LayoutTree,
-    ids: HashMap<u32, NodeId>,
+    ids: IdMap<NodeId>,
     context: Option<LayoutContext>,
     measure: Box<dyn Measure>,
     spare: Option<Generation>,
     /// Nodes changed by presentation-only commits since the active layout.
-    dirty_since_layout: HashSet<u32>,
-    reported_layouts: HashMap<u32, (u32, f32, f32)>,
+    dirty_since_layout: IdSet,
+    reported_layouts: IdMap<(u32, f32, f32)>,
     /// What changed since the last `take_present_delta`.
     present: delta::PresentState,
     /// Committed imperative requests (dialogs, scripts) awaiting presentation.
@@ -70,13 +73,13 @@ impl Engine {
         Self {
             model: Model::default(),
             tree: LayoutTree::default(),
-            ids: HashMap::new(),
+            ids: IdMap::default(),
             context: None,
             measured: measure_cache::MeasureCache::new(measure.adaptive_measure_cache()),
             measure,
             spare: None,
-            dirty_since_layout: HashSet::new(),
-            reported_layouts: HashMap::new(),
+            dirty_since_layout: IdSet::default(),
+            reported_layouts: IdMap::default(),
             present: delta::PresentState::new(),
             actions: Vec::new(),
             #[cfg(test)]
@@ -134,7 +137,8 @@ impl Engine {
         self.model.base_flow.max(1)
     }
     /// O(1) shared presentation snapshot. Unchanged payloads are never deep-cloned.
-    pub(crate) fn presentation_nodes(&self) -> imbl::HashMap<u32, Arc<Node>> {
+    #[cfg(any(test, not(target_os = "android")))]
+    pub(crate) fn presentation_nodes(&self) -> crate::ids::SharedIdMap<Arc<Node>> {
         self.model.nodes.clone()
     }
     /// Drains committed imperative requests in batch order. Presentation
@@ -158,7 +162,7 @@ impl Engine {
     /// Enqueue committed geometry before presentation scroll events. No managed callback
     /// runs until the native flush returns successfully. Deduplicated across commits.
     pub(crate) fn report_layouts(&mut self) -> Result<()> {
-        let mut current = HashMap::new();
+        let mut current = IdMap::default();
         for id in &self.model.observers {
             let node = &self.model.nodes[id];
             let frame = self.frame(*id)?;

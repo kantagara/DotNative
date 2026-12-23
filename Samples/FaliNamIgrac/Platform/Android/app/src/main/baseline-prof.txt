@@ -1,0 +1,4 @@
+# Android compiles these classes when it installs the application. Without this it interprets
+# them until it has a profile of its own, which slows down the first starts and scrolls.
+HSPLcom/dotnative/runtime/**->**(**)**
+Lcom/dotnative/runtime/**;

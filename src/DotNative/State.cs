@@ -9,10 +9,28 @@ internal interface IStateDependency
 internal static class BuildScope
 {
     [ThreadStatic]
-    internal static HashSet<IStateDependency>? Reads;
+    internal static BuildReads? Reads;
+}
 
-    [ThreadStatic]
-    internal static Dictionary<Type, object?>? ContextReads;
+/// <summary>What a part of the tree read while it was built. Most parts read nothing and keep no sets.</summary>
+internal class BuildReads
+{
+    internal HashSet<IStateDependency>? States { get; private set; }
+    internal Dictionary<Type, object?>? Contexts { get; private set; }
+
+    internal void Add(IStateDependency state) => (States ??= []).Add(state);
+
+    internal void Add(Type context, object? value) => (Contexts ??= [])[context] = value;
+
+    internal void AddAll(BuildReads other)
+    {
+        if (other.States is { } states)
+            foreach (var state in states)
+                Add(state);
+        if (other.Contexts is { } contexts)
+            foreach (var (context, value) in contexts)
+                Add(context, value);
+    }
 }
 
 // Provider/store integrations derive from this class. TrackRead registers a

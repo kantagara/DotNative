@@ -277,6 +277,50 @@ fn scroll_requests_validate_atomically_without_layout() {
     assert_eq!(engine.node(1).unwrap().scroll_position, (3, 120., true));
 }
 #[test]
+fn scroll_anchors_belong_to_virtual_lists_and_validate_atomically() {
+    let mut engine = Engine::new(Box::new(FixtureMeasure));
+    let mut mount = BatchBuilder::default();
+    mount
+        .create(1, 4)
+        .create(2, 1)
+        .op(37, &1u32.to_le_bytes())
+        .children(1, &[2])
+        .root(1);
+    engine.flush(&mount.finish()).unwrap();
+    assert!(engine.node(1).unwrap().scroll_anchor.is_none());
+    let mut anchor = 1u32.to_le_bytes().to_vec();
+    anchor.extend(3u32.to_le_bytes());
+    anchor.extend((-56f32).to_le_bytes());
+    anchor.extend(40f32.to_le_bytes());
+    anchor.push(1);
+    let passes = engine.layout_passes;
+    engine
+        .flush(&BatchBuilder::default().op(42, &anchor).finish())
+        .unwrap();
+    assert_eq!(engine.layout_passes, passes);
+    let applied = engine.node(1).unwrap().scroll_anchor.unwrap();
+    assert_eq!(
+        (applied.jump, applied.shift, applied.tolerance, applied.end),
+        (3, -56., 40., true)
+    );
+    let mut reject = |bytes: &[u8]| {
+        assert!(engine
+            .flush(&BatchBuilder::default().op(42, bytes).finish())
+            .is_err());
+    };
+    reject(&anchor[..16]);
+    let mut invalid = anchor.clone();
+    invalid[16] = 2;
+    reject(&invalid);
+    invalid = anchor.clone();
+    invalid[8..12].copy_from_slice(&f32::NAN.to_le_bytes());
+    reject(&invalid);
+    invalid = anchor.clone();
+    invalid[..4].copy_from_slice(&2u32.to_le_bytes());
+    reject(&invalid);
+    assert_eq!(engine.node(1).unwrap().scroll_anchor, Some(applied));
+}
+#[test]
 fn measured_layout_tracks_content_width_revision_and_failed_batches() {
     fn poll() -> Vec<u8> {
         // Tests run on worker threads; avoid the FFI entry point's process UI-thread binding.

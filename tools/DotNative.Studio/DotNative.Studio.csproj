@@ -75,8 +75,8 @@
       WithCulture="false"
     />
     <EmbeddedResource
-      Include="../../templates/DotNative.App/Platform/Android/app/src/main/java/com/dotnative/runtime/NativeHost.java"
-      LogicalName="Starter/Platform/Android/app/src/main/java/com/dotnative/runtime/NativeHost.java"
+      Include="../../templates/DotNative.App/Platform/Android/app/src/main/java/com/dotnative/runtime/*.java"
+      LogicalName="Starter/Platform/Android/app/src/main/java/com/dotnative/runtime/%(Filename)%(Extension)"
       WithCulture="false"
     />
     <EmbeddedResource

@@ -5,7 +5,7 @@
     <PackageId>DotNative.Native.Android</PackageId>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Authors>DotNative</Authors>
-    <Description>DotNative Rust and JNI static library for Android ARM64.</Description>
+    <Description>DotNative Rust and JNI static library for Android ARM64 and 32-bit ARM.</Description>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <NoWarn>$(NoWarn);NU5128</NoWarn>
   </PropertyGroup>
@@ -20,6 +20,11 @@
       Include="../../native/core/target/aarch64-linux-android/release/libcore.a"
       Pack="true"
       PackagePath="runtimes/linux-bionic-arm64/native/"
+    />
+    <None
+      Include="../../native/core/target/armv7-linux-androideabi/release/libcore.a"
+      Pack="true"
+      PackagePath="runtimes/linux-bionic-arm/native/"
     />
   </ItemGroup>
   <ItemGroup>

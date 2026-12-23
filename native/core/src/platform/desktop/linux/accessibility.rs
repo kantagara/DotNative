@@ -50,7 +50,7 @@ where
 /// is the identical `Arc<Node>`) and `semantic_nodes` stands in for "some live
 /// node has semantics". GTK passes `live = false`, so no announcements.
 pub(super) fn plan(
-    previous: &imbl::HashMap<u32, Arc<Node>>,
+    previous: &crate::ids::SharedIdMap<Arc<Node>>,
     engine: &Engine,
     recycled: &[(u32, u32)],
     delta: &PresentDelta,

@@ -1,14 +1,24 @@
 //! Physical-to-logical control ID bindings and in-flight interaction state.
-use std::{cell::RefCell, collections::HashMap};
+use crate::ids::IdMap;
+use crate::session_state::session_state;
+use std::hash::BuildHasherDefault;
 // Native callbacks may keep a physical control ID while its logical item changes.
 // Resolve at enqueue time: already queued events keep their old logical ID.
-#[derive(Default)]
 pub(super) struct Bindings {
-    pub(super) physical: HashMap<u32, u32>,
-    pub(super) logical: HashMap<u32, u32>,
-    pub(super) interacting: HashMap<u32, u8>,
+    pub(super) physical: IdMap<u32>,
+    pub(super) logical: IdMap<u32>,
+    pub(super) interacting: IdMap<u8>,
 }
-thread_local! { pub(super) static BINDINGS: RefCell<Bindings> = RefCell::new(Bindings::default()); }
+impl Bindings {
+    pub(super) const fn new() -> Self {
+        Self {
+            physical: IdMap::with_hasher(BuildHasherDefault::new()),
+            logical: IdMap::with_hasher(BuildHasherDefault::new()),
+            interacting: IdMap::with_hasher(BuildHasherDefault::new()),
+        }
+    }
+}
+session_state! { pub(super) static BINDINGS: Bindings = Bindings::new(); }
 #[cfg(any(test, not(target_os = "windows")))]
 pub(crate) fn rebind(old: u32, new: u32) {
     BINDINGS.with(|b| {

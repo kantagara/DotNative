@@ -89,6 +89,13 @@ int32_t dotnative_report_locale(const uint8_t *text, size_t length, int32_t dire
  * when called from a thread other than the UI thread. UI thread. */
 size_t dotnative_current_locale(uint8_t *buffer, size_t capacity);
 
+/* ---- Memory ---- */
+
+/* Collects platform garbage and returns freed allocator pages to the system on Android and
+ * iOS; does nothing elsewhere. Takes milliseconds. Any thread, but not the UI thread while
+ * it is animating. */
+void dotnative_release_memory(void);
+
 /* ---- Application assets ---- */
 
 /* Opens the packaged asset `name` (UTF-8, `name_len` <= 4096 bytes; longer

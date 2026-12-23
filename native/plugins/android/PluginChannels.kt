@@ -195,6 +195,8 @@ class NativeChannel {
 
 object NativeChannels {
     val main = Handler(Looper.getMainLooper())
+    private val mainCalls = CallThread(Looper.getMainLooper())
+    @Volatile private var appCalls = mainCalls
     internal val pending = mutableMapOf<Long, PluginReply>()
     private val channels = mutableMapOf<Int, NativeChannel>()
     private val results = mutableMapOf<Int, (Int, Intent?) -> Unit>()
@@ -218,7 +220,16 @@ object NativeChannels {
 
     internal fun hostPost(bytes: ByteArray): Int = nativeHostPost(bytes)
 
-    internal fun hostInvoke(bytes: ByteArray): ByteArray? = nativeHostInvoke(bytes)
+    /** Calls from the main thread run on the application's thread, all others on the calling thread. */
+    internal fun hostInvoke(bytes: ByteArray): ByteArray? =
+        if (mainCalls.isCurrent()) appCalls.call(mainCalls) { nativeHostInvoke(bytes) }
+        else nativeHostInvoke(bytes)
+
+    /** Called by the runner before the plugins register, if C# has a thread of its own. */
+    @JvmStatic
+    fun runApplicationOn(looper: Looper) {
+        appCalls = CallThread(looper)
+    }
 
     fun channel(name: String, version: Long = 1): NativeChannel =
         channel(ChannelDescriptor(name, version))
@@ -242,9 +253,11 @@ object NativeChannels {
         return nativeReply(packet) == 0
     }
 
+    /** Handles one request of the application on the main thread, before it returns. */
     @JvmStatic
-    fun dispatch(bytes: ByteArray) {
-        check(Looper.myLooper() == Looper.getMainLooper())
+    fun dispatch(bytes: ByteArray) = mainCalls.call(appCalls) { handle(bytes) }
+
+    private fun handle(bytes: ByteArray) {
         val header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val id = header.long
         val channel = header.int

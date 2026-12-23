@@ -29,6 +29,10 @@ scrolling or more expensive rows; memory and initial measurement work grow with
 this window, not with the entire item source. The WidgetSamples demo uses 1,200
 pixels plus eight rows on each side.
 
+The first screen does not wait for that window. Until the native list has reported
+its size, only the visible rows and at most a quarter of a viewport on each side are
+built. The rest of the window follows right after the first frame.
+
 `FillAvailableHeight = true` lets the list grow/shrink into its parent's remaining
 height. Give the parent a bounded height; `Height` remains the initial viewport
 estimate until native scroll metrics arrive. The default is a fixed `Height`.
@@ -51,6 +55,31 @@ can be distinguished from unchanged data.
 Inserts, reorders and height changes preserve the first visible item's key and
 its offset where possible. `KeepEndVisible = true` follows appended data only
 when already at the end. Height corrections at the end preserve the bottom.
+
+A chat combines this with `EndTolerance`, the distance from the end in logical
+pixels that still counts as being at the end (default 1):
+
+```csharp
+private readonly ListView<Message> messages = new(
+    initialMessages,
+    message => new MessageRow(message),
+    message => message.Id)
+{
+    FillAvailableHeight = true,
+    KeepEndVisible = true,
+    EndTolerance = 40,
+};
+```
+
+On iOS and Android the native list applies this rule itself, so messages can
+arrive many times per second while the user scrolls. A user at the end keeps
+seeing the newest message, also when the keyboard makes the list shorter. A user
+who drags away stays with the same message while rows are added below or above
+it, and a fling continues. Dragging away stops following immediately, inside
+`EndTolerance` too. Returning to the end resumes it. macOS, Linux and Windows
+still correct the position from C#; there, very frequent updates can pull a
+scrolling user back, and a shorter window does not keep the end visible.
+
 `ScrollToIndex(index)` and `ScrollToEnd()` work with estimates and settle as the
 new visible window is measured. The scrollbar's total extent therefore changes
 as previously unseen rows are measured.
@@ -69,7 +98,13 @@ Mobile cell containers are reused by the native collection adapters. Android
 uses stable IDs and DiffUtil updates; iOS dequeues UICollectionViewCells with a
 layout driven by committed row geometry. Recycling removes the previous content
 before a cell binds another row. Managed components outside the window are disposed. Compatible native row
-subtrees are rebound to new logical IDs in the same commit.
+subtrees are rebound to new logical IDs in the same commit. On Android and iOS a row
+without an equally shaped predecessor takes over the most similar one if at least half
+of the native views match, such as a message with a reaction after one without. The
+views that do not match are created or removed as usual.
+On Android a text that was just measured is shown in the view that measured it, so it is laid
+out once. The accessibility description moves along. A text that has accessibility focus, a
+place in an explicit reading order or a live region keeps its own view.
 Native cells cover the managed viewport/overscan window plus extent spacers; the
 managed side continues to choose which data items are realized. This is not yet
 full native ownership of the entire item source.
@@ -91,8 +126,13 @@ control creation; per-platform RAM and frame-time improvements require measureme
 Native scroll metrics and programmatic jumps work through the shared controller.
 Height metadata is O(item count). A Fenwick index updates a measured height and
 finds the visible item in O(log n), without allocating arrays per measurement.
-Replacing the dataset or invalidating measurements after a width change remains
-O(n). Pixel scrolling inside the same realization window retains the window description.
+`SetItems` compares the new snapshot with the current rows and updates only the
+range between the unchanged rows at the start and at the end. Appending or
+prepending rows allocates only for those rows, whatever the length of the list,
+and unchanged rows are not measured again. The comparison visits every item, so
+pass the same item objects where nothing changed; it then costs one reference
+check per row. Edits in two distant places rebuild the range between them.
+Invalidating measurements after a width change remains O(n). Pixel scrolling inside the same realization window retains the window description.
 Overlapping rows retain their wrapper and subscriptions; departed rows release
 their subscriptions and captured models. Unchanged keyed item values reuse their mounted row components; changed
 content updates the existing native row and its callbacks.

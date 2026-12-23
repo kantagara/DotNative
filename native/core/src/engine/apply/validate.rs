@@ -5,11 +5,12 @@ use crate::engine::{
     model::{at, Changes, Model},
     wrap::is_limited_column,
 };
+use crate::ids::IdSet;
 use crate::{
     protocol::{Command, Kind},
     Error, Result,
 };
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 impl Model {
     /// Finishes a batch: unlinks pending deletes, validates the result,
@@ -164,7 +165,7 @@ impl Model {
         Ok(())
     }
 
-    fn validate_rich_text(&self, rich_changed: HashSet<u32>) -> Result<()> {
+    fn validate_rich_text(&self, rich_changed: IdSet) -> Result<()> {
         for id in rich_changed {
             let Some(node) = self.nodes.get(&id) else {
                 continue;

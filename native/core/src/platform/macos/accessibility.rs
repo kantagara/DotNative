@@ -357,7 +357,7 @@ fn focus(element: &NSView) {
 /// Compute the presentation plan before `Registry::sync` replaces `applied`.
 pub(super) fn plan(
     registry: &Registry,
-    previous: &imbl::HashMap<u32, std::sync::Arc<Node>>,
+    previous: &crate::ids::SharedIdMap<std::sync::Arc<Node>>,
     engine: &Engine,
     delta: &crate::PresentDelta,
     recycled: &[(u32, u32)],

@@ -70,6 +70,7 @@ public enum OpCode : byte
     RegisterFont = 39,
     SetFontReference = 40,
     SetPlatformView = 41,
+    SetScrollAnchor = 42,
     SetAccessibilitySemantics = 50,
     SetAccessibilityActions = 51,
     Announce = 52,
@@ -135,10 +136,10 @@ public sealed partial class CommandBuffer
             _bytes = new byte[Math.Clamp(_length * 2, 4096, RetainedCapacity)];
             // The dropped array and the smaller ones it grew from sit in the large object
             // heap, which only a full collection frees. An idle UI may not reach one for
-            // minutes, so megabytes of dead buffer would stay committed. Ask for one in
-            // the background; this happens only after a batch that carried fonts or images.
+            // minutes, so megabytes of dead buffer would stay committed. This happens only
+            // after a batch that carried fonts or images, such as the first screen.
             if (large)
-                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: false);
+                UnusedMemory.CollectDroppedBuffers();
         }
         _length = HeaderSize;
         _count = 0;
@@ -537,6 +538,17 @@ public sealed partial class CommandBuffer
         U32(p[4..], request.Revision);
         F32(p[8..], request.Offset);
         p[12] = request.Observe ? (byte)1 : (byte)0;
+    }
+
+    internal void SetScrollAnchor(uint id, ScrollAnchor anchor)
+    {
+        RequireId(id);
+        var p = Begin(OpCode.SetScrollAnchor, 17);
+        U32(p, id);
+        U32(p[4..], anchor.Jump);
+        F32(p[8..], anchor.Shift);
+        F32(p[12..], anchor.Tolerance);
+        p[16] = anchor.End ? (byte)1 : (byte)0;
     }
 
     internal void SetTextInput(uint id, TextInputOptions input)

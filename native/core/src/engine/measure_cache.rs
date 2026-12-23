@@ -4,6 +4,7 @@
 //! the row is scrolled back in), so their sizes never reach the platform again.
 
 use super::Node;
+use crate::ids::IdMap;
 use std::{
     collections::HashMap,
     hash::{Hash, Hasher},
@@ -34,7 +35,7 @@ type Resolved = (Arc<Node>, u64, u64);
 pub(super) struct MeasureCache {
     /// Skips hashing while a node is unchanged. The `Arc` keeps the address
     /// from being reused by another node state.
-    by_id: HashMap<u32, Resolved>,
+    by_id: IdMap<Resolved>,
     /// Contents by hash. Lookups promote from `previous`; once `current` is
     /// full it becomes `previous`, so contents unused for a generation go.
     current: HashMap<u64, Vec<Content>>,
@@ -220,6 +221,7 @@ fn measured_alike(a: &Node, b: &Node) -> bool {
         contain_scroll,
         scroll_axis,
         scroll_position: _,
+        scroll_anchor: _,
         layout_observer: _,
         virtual_list: _,
         navigation_transition: _,

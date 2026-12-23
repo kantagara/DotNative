@@ -103,6 +103,8 @@ internal sealed record SwipeActionSet(SwipeAction[] Leading, SwipeAction[] Trail
 {
     internal static bool SameWire(SwipeActionSet? a, SwipeActionSet? b)
     {
+        if (ReferenceEquals(a, b))
+            return true;
         var (al, at) = (a?.Leading ?? [], a?.Trailing ?? []);
         var (bl, bt) = (b?.Leading ?? [], b?.Trailing ?? []);
         return al.Length == bl.Length

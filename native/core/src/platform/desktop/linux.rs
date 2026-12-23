@@ -82,7 +82,7 @@ struct Registry {
     /// Shared by every entry's callbacks; set while a sync mutates widgets.
     suppress: Rc<Cell<bool>>,
     /// The nodes the last successful sync applied (O(1) clone of the model).
-    snapshot: imbl::HashMap<u32, Arc<Node>>,
+    snapshot: crate::ids::SharedIdMap<Arc<Node>>,
     /// Live nodes with `virtual_list`.
     lists: HashSet<u32>,
     /// Entries that own a scroll binding.
@@ -103,7 +103,7 @@ impl Registry {
             parked: HashMap::new(),
             pool: Default::default(),
             suppress: Rc::new(Cell::new(false)),
-            snapshot: imbl::HashMap::new(),
+            snapshot: crate::ids::SharedIdMap::default(),
             lists: HashSet::new(),
             scrolls: HashSet::new(),
             row_hosts: HashMap::new(),
@@ -128,7 +128,7 @@ impl Registry {
         self.update_indexes(delta, &nodes);
         // The previous state: every entry's applied node, which after a
         // successful sync equals `snapshot`.
-        let previous: imbl::HashMap<u32, Arc<Node>> = if delta.full {
+        let previous: crate::ids::SharedIdMap<Arc<Node>> = if delta.full {
             self.entries
                 .iter()
                 .filter_map(|(id, e)| e.applied.as_ref().map(|n| (*id, n.clone())))
@@ -150,8 +150,8 @@ impl Registry {
         &mut self,
         engine: &Engine,
         delta: &crate::PresentDelta,
-        applied: imbl::HashMap<u32, Arc<Node>>,
-    ) -> (imbl::HashMap<u32, Arc<Node>>, Recycling) {
+        applied: crate::ids::SharedIdMap<Arc<Node>>,
+    ) -> (crate::ids::SharedIdMap<Arc<Node>>, Recycling) {
         let mut rec = self.pool.plan(&applied, engine, delta);
         let previous = rec.previous(&applied);
         let mut refused = Vec::new();
@@ -180,8 +180,8 @@ impl Registry {
         &mut self,
         engine: &Engine,
         delta: &crate::PresentDelta,
-        nodes: &imbl::HashMap<u32, Arc<Node>>,
-        previous: &imbl::HashMap<u32, Arc<Node>>,
+        nodes: &crate::ids::SharedIdMap<Arc<Node>>,
+        previous: &crate::ids::SharedIdMap<Arc<Node>>,
         rec: &Recycling,
     ) -> Result<()> {
         self.semantic_nodes = self.semantic_count(engine, delta);

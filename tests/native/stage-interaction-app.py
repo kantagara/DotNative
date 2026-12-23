@@ -13,5 +13,6 @@ for platform in ("Android", "iOS", "Mac"):
                     ignore=shutil.ignore_patterns("bin", "obj", "build", ".gradle", "artifacts"))
 dest = out / "Platform/Android/app/src/androidTest/java/com/dotnative/runtime"
 dest.mkdir(parents=True, exist_ok=True)
-shutil.copy2(root / "tests/native/InteractionInputTest.java", dest)
+for test in ("ViewText", "InteractionInputTest", "ImageLoadingTest", "TextLayoutsTest"):
+    shutil.copy2(root / f"tests/native/{test}.java", dest)
 print(out)

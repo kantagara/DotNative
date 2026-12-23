@@ -25,7 +25,7 @@ pub fn run_virtual_list_smoke() {
         entries: HashMap::new(),
         parked: HashMap::new(),
         pool: Default::default(),
-        applied: imbl::HashMap::new(),
+        applied: crate::ids::SharedIdMap::default(),
         frames: HashMap::new(),
         root: 0,
         index: Default::default(),

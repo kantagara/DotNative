@@ -4,6 +4,7 @@ Requires a connected ARM64 Android device/emulator or a booted iOS simulator. Al
 import argparse
 import os
 import pathlib
+import secrets
 import signal
 import subprocess
 import sys
@@ -16,11 +17,14 @@ parser.add_argument("--device", required=True)
 parser.add_argument("--test-filter", help="Optional XCTest class/method to run")
 parser.add_argument("--navigation", action="store_true", help="Run the navigation timing/lifetime fixture")
 parser.add_argument("--virtual-list", action="store_true", help="Run the 10,000-row virtualization fixture")
+parser.add_argument("--app-thread", action="store_true", help="Android: run the app on a thread of its own")
 parser.add_argument("--output", type=pathlib.Path)
 parser.add_argument("--reduce-motion", action="store_true", help="iOS navigation: verify stationary interactive Back with Reduce Motion")
 args = parser.parse_args()
 if args.virtual_list and args.navigation:
     parser.error("Choose one fixture: --virtual-list or --navigation")
+if args.app_thread and args.platform != "android":
+    parser.error("--app-thread requires android")
 if args.reduce_motion:
     if args.platform != "ios" or not args.navigation:
         parser.error("--reduce-motion requires ios --navigation")
@@ -31,6 +35,11 @@ out.mkdir(parents=True, exist_ok=True)
 env = os.environ.copy()
 env.setdefault("JAVA_HOME", "/opt/homebrew/opt/openjdk@17")
 env.setdefault("ANDROID_HOME", str(pathlib.Path.home() / "Library/Android/sdk"))
+# The iOS tests relaunch the app, which then has to authenticate again. Xcode
+# passes TEST_RUNNER_ variables to the test process without the prefix.
+if args.platform == "ios":
+    token = secrets.token_hex(32)
+    env["DOTNATIVE_PREVIEW_TOKEN"] = env["TEST_RUNNER_DOTNATIVE_PREVIEW_TOKEN"] = token
 app = out / "app"
 
 def run(command, log, timeout=600):
@@ -49,6 +58,9 @@ if args.virtual_list:
     import shutil
     shutil.copy2(root / "tests/native/VirtualListApp/App.cs", app / "App.cs")
     shutil.copy2(root / "tests/native/VirtualListInputTest.java", app / "Platform/Android/app/src/androidTest/java/com/dotnative/runtime/VirtualListInputTest.java")
+if args.app_thread:
+    from android_manifest import set_app_thread
+    set_app_thread(app / "Platform/Android", True)
 preview_log = out / "preview.log"
 with preview_log.open("w") as stream:
     preview = subprocess.Popen(["dotnet", "run", "--project", "tools/DotNative.Cli", "--",
@@ -64,15 +76,19 @@ try:
     while "DotNative preview ready." not in preview_log.read_text():
         if preview.poll() is not None:
             raise RuntimeError(f"Preview exited; see {preview_log}")
+        if "[preview] Build failed" in preview_log.read_text():
+            raise RuntimeError(f"Preview did not build; see {preview_log}")
         if time.monotonic() > deadline:
             raise TimeoutError(f"Preview did not start; see {preview_log}")
         time.sleep(.25)
     if args.platform == "android":
         env["ANDROID_SERIAL"] = args.device
         native = root / "tools/DotNative.DevHost/obj/Previews/InteractionApp/android/Android"
+        tests = ["VirtualListInputTest"] if args.virtual_list else ["NavigationInputTest"] if args.navigation \
+            else ["InteractionInputTest", "ImageLoadingTest", "TextLayoutsTest"]
         try:
             run(["bash", str(native / "gradlew"), "-p", str(native),
-                "-Pandroid.testInstrumentationRunnerArguments.class=com.dotnative.runtime." + ("VirtualListInputTest" if args.virtual_list else "NavigationInputTest" if args.navigation else "InteractionInputTest"),
+                "-Pandroid.testInstrumentationRunnerArguments.class=" + ",".join("com.dotnative.runtime." + test for test in tests),
                 "connectedDebugAndroidTest"], "android-input.log")
         finally:
             # Preserve failing XML/logcat before the next fixture overwrites obj.

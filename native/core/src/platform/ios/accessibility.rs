@@ -305,7 +305,7 @@ pub(super) fn plan(
     delta: &crate::PresentDelta,
     visit: &super::delta::Visit,
     recycled: &[(u32, u32)],
-    previous: &imbl::HashMap<u32, Arc<Node>>,
+    previous: &crate::ids::SharedIdMap<Arc<Node>>,
 ) -> a11y::Plan {
     // Multiline changes replace the UIKit editor class.
     let force = |_: u32, node: &Node, old: Option<&Node>| {

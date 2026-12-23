@@ -194,10 +194,14 @@ public sealed class ApplicationSession : IDisposable, IAsyncDisposable
             5 => MemoryPressureLevel.Critical,
             _ => throw new ArgumentOutOfRangeException(nameof(signal)),
         };
-        if (!_stopRequested)
-            new DispatcherSynchronizationContext(Dispatcher, this).Run(() =>
-                _lifecycle.ReportPressure(level)
-            );
+        if (_stopRequested)
+            return;
+        new DispatcherSynchronizationContext(Dispatcher, this).Run(() =>
+            _lifecycle.ReportPressure(level)
+        );
+        // After the application has dropped its caches.
+        if (level == MemoryPressureLevel.Critical)
+            UnusedMemory.ReleaseSoon();
     }
 
     public void SetActivity(ApplicationActivity activity)

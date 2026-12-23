@@ -361,8 +361,8 @@ internal static partial class Preview
                         "-ObjC -liconv -L/usr/lib/swift -Wl,-export_dynamic "
                             // The Apple SDK supplies an exported-symbols allowlist. Keeping
                             // these functions linked (-u) does not make them visible to dlsym.
-                            + "-Wl,-u,_flush_commands,-u,_dotnative_flush,-u,_dotnative_last_error,-u,_dotnative_plugins_reset,-u,_dotnative_send_plugin,-u,_dotnative_poll_plugin,-u,_dotnative_poll_host,-u,_dotnative_register_host,-u,_dotnative_poll_event,-u,_dotnative_open_activation,-u,_dotnative_protocol_version,-u,_dotnative_min_protocol_version "
-                            + "-Wl,-exported_symbol,_flush_commands,-exported_symbol,_dotnative_flush,-exported_symbol,_dotnative_last_error,-exported_symbol,_dotnative_plugins_reset,-exported_symbol,_dotnative_send_plugin,-exported_symbol,_dotnative_poll_plugin,-exported_symbol,_dotnative_poll_host,-exported_symbol,_dotnative_register_host,-exported_symbol,_dotnative_poll_event,-exported_symbol,_dotnative_open_activation,-exported_symbol,_dotnative_protocol_version,-exported_symbol,_dotnative_min_protocol_version"
+                            + "-Wl,-u,_flush_commands,-u,_dotnative_flush,-u,_dotnative_last_error,-u,_dotnative_plugins_reset,-u,_dotnative_send_plugin,-u,_dotnative_poll_plugin,-u,_dotnative_poll_host,-u,_dotnative_register_host,-u,_dotnative_poll_event,-u,_dotnative_open_activation,-u,_dotnative_protocol_version,-u,_dotnative_min_protocol_version,-u,_dotnative_release_memory "
+                            + "-Wl,-exported_symbol,_flush_commands,-exported_symbol,_dotnative_flush,-exported_symbol,_dotnative_last_error,-exported_symbol,_dotnative_plugins_reset,-exported_symbol,_dotnative_send_plugin,-exported_symbol,_dotnative_poll_plugin,-exported_symbol,_dotnative_poll_host,-exported_symbol,_dotnative_register_host,-exported_symbol,_dotnative_poll_event,-exported_symbol,_dotnative_open_activation,-exported_symbol,_dotnative_protocol_version,-exported_symbol,_dotnative_min_protocol_version,-exported_symbol,_dotnative_release_memory"
                     )
                 )
             );
@@ -448,6 +448,7 @@ internal static partial class Preview
                 "dotnative_open_activation",
                 "dotnative_protocol_version",
                 "dotnative_min_protocol_version",
+                "dotnative_release_memory",
             };
             if (skia)
                 exports.AddRange([

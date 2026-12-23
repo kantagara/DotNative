@@ -2,12 +2,12 @@
 //! preferred UI languages and the system layout direction; the managed side
 //! receives one `LocaleChanged` (56) event with node ID 0 per actual change.
 use crate::events::kinds::EVENT_LOCALE_CHANGED;
-use std::cell::RefCell;
+use crate::session_state::session_state;
 
 const MAX_TAGS: usize = 16;
 const MAX_TAG: usize = 85;
 
-thread_local! { static LAST: RefCell<Option<(String, u8)>> = const { RefCell::new(None) }; }
+session_state! { static LAST: Option<(String, u8)> = None; }
 
 /// Normalizes a platform identifier (`sr_Latn_RS`, `en-US@calendar=gregorian`,
 /// `de_DE.UTF-8`) to a BCP-47 tag. Returns None for invalid or empty input.

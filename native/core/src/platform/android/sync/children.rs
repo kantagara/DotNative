@@ -1,6 +1,7 @@
 //! Phase 5: attach and order children.
+use crate::engine::{NodeTree, Scene};
 use crate::platform::android::{Bridge, Registry, M};
-use crate::{Engine, Result};
+use crate::Result;
 use jni::{
     objects::{JObject, JValue},
     JNIEnv,
@@ -11,7 +12,7 @@ impl Registry {
         &self,
         env: &mut JNIEnv,
         b: &Bridge,
-        e: &Engine,
+        e: &Scene,
         ids: &[u32],
     ) -> Result<()> {
         for &id in ids {
@@ -56,7 +57,7 @@ impl Registry {
         &self,
         env: &mut JNIEnv,
         b: &Bridge,
-        e: &Engine,
+        e: &Scene,
         ids: &[u32],
     ) -> Result<()> {
         for &id in ids {

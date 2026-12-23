@@ -1,7 +1,8 @@
 use super::{layout_tree::LayoutTree, model::at, Engine, Model};
+use crate::ids::{IdMap, IdSet};
 use crate::protocol::Kind;
 use crate::{Error, Result};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::BTreeSet;
 use taffy::prelude::*;
 
 /// Everything outside the node itself that shapes a node's Taffy style. When it
@@ -24,7 +25,7 @@ impl Engine {
         let bottom_safe_area = self.measure.bottom_safe_area();
         let mut has_navigation = false;
         let mut root_owns_bottom = false;
-        let mut pages_with_bar = HashSet::new();
+        let mut pages_with_bar = IdSet::default();
         for id in &model.special {
             match model.nodes[id].kind {
                 Kind::Navigation => has_navigation = true,
@@ -102,8 +103,8 @@ impl Engine {
         &self,
         model: &Model,
         tree: &LayoutTree,
-        ids: &HashMap<u32, NodeId>,
-        since_active: &HashSet<u32>,
+        ids: &IdMap<NodeId>,
+        since_active: &IdSet,
         check_all: bool,
     ) -> Result<()> {
         let finite = |id: u32, node: NodeId| -> Result<&taffy::Layout> {

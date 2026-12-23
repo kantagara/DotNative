@@ -27,6 +27,12 @@
       Pack="true"
       PackagePath="tools/PluginSdk/%(RecursiveDir)%(Filename)%(Extension)"
     />
+    <!-- What DNANDROID001 compares a project's copy with, and tells its owner to copy. -->
+    <None
+      Include="../../templates/DotNative.App/Platform/Android/app/src/main/java/com/dotnative/runtime/*.java"
+      Pack="true"
+      PackagePath="tools/AndroidRunner"
+    />
     <None Include="../../templates/DotNative.App/README.md" Pack="true" PackagePath="README.md" />
   </ItemGroup>
   <Target Name="PackNativePluginBuilder" BeforeTargets="_GetPackageFiles">

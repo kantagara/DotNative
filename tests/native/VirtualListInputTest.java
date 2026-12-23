@@ -10,8 +10,7 @@ public final class VirtualListInputTest extends ActivityInstrumentationTestCase2
     public VirtualListInputTest(){super(NativeHost.class);}
     interface Check {boolean test();}
     private void await(String message,Check test){long deadline=SystemClock.uptimeMillis()+10000;boolean[] ok={false};while(SystemClock.uptimeMillis()<deadline){getInstrumentation().runOnMainSync(()->ok[0]=test.test());if(ok[0])return;SystemClock.sleep(16);}fail(message);}
-    private View find(View root,String text){if(root instanceof TextView && ((TextView)root).getText().toString().equals(text))return root;if(root instanceof ViewGroup){ViewGroup group=(ViewGroup)root;for(int i=0;i<group.getChildCount();i++){View found=find(group.getChildAt(i),text);if(found!=null)return found;}}return null;}
-    private View text(String value){View[] found={null};await("Missing "+value,()->(found[0]=find(getActivity().getWindow().getDecorView(),value))!=null);return found[0];}
+    private View text(String value){View[] found={null};await("Missing "+value,()->(found[0]=ViewText.find(getActivity().getWindow().getDecorView(),value))!=null);return found[0];}
     private void tap(View view){int[] xy=new int[2];getInstrumentation().runOnMainSync(()->view.getLocationOnScreen(xy));long now=SystemClock.uptimeMillis();float x=xy[0]+view.getWidth()/2f,y=xy[1]+view.getHeight()/2f;for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){MotionEvent e=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,x,y,0);e.setSource(InputDevice.SOURCE_TOUCHSCREEN);assertTrue(getInstrumentation().getUiAutomation().injectInputEvent(e,true));e.recycle();}}
     private int rows(View root){int count=root instanceof Button && ((Button)root).getText().toString().startsWith("Row ")?1:0;if(root instanceof ViewGroup){ViewGroup group=(ViewGroup)root;for(int i=0;i<group.getChildCount();i++)count+=rows(group.getChildAt(i));}return count;}
     private void rowControls(View root,java.util.Set<View> result){
@@ -78,12 +77,12 @@ public final class VirtualListInputTest extends ActivityInstrumentationTestCase2
         });
         await("RecyclerView did not reuse any native cell",()->{ViewGroup recycler=(ViewGroup)scroller(getActivity().getWindow().getDecorView());for(int i=0;i<recycler.getChildCount();i++)if(originalCells.contains(recycler.getChildAt(i)))return true;return false;});
         tap(text("Jump 5000"));View row=text("Row 5000");
-        await("Offscreen row retained",()->find(getActivity().getWindow().getDecorView(),"Row 0")==null);
+        await("Offscreen row retained",()->ViewText.find(getActivity().getWindow().getDecorView(),"Row 0")==null);
 
         tap(row);text("Selected 5000");
         int[] before=new int[2];getInstrumentation().runOnMainSync(()->row.getLocationOnScreen(before));
         mutate("Prepend");
-        await("Prepend moved anchor or replaced native row",()->{View current=find(getActivity().getWindow().getDecorView(),"Row 5000");if(current!=row)return false;int[] after=new int[2];current.getLocationOnScreen(after);return Math.abs(after[1]-before[1])<=2;});
+        await("Prepend moved anchor or replaced native row",()->{View current=ViewText.find(getActivity().getWindow().getDecorView(),"Row 5000");if(current!=row)return false;int[] after=new int[2];current.getLocationOnScreen(after);return Math.abs(after[1]-before[1])<=2;});
         int[] nextBefore=new int[2];View next=text("Row 5001");
         getInstrumentation().runOnMainSync(()->next.getLocationOnScreen(nextBefore));
         mutate("Grow");
@@ -93,12 +92,12 @@ public final class VirtualListInputTest extends ActivityInstrumentationTestCase2
         await("Native measured row did not shrink",()->{int[] xy=new int[2];next.getLocationOnScreen(xy);return Math.abs(xy[1]-nextBefore[1])<=2;});
         for(int reorder=0;reorder<2;reorder++){
             mutate("Reverse");
-            await("Reorder changed native row identity or anchor",()->{View current=find(getActivity().getWindow().getDecorView(),"Row 5000");if(current!=row)return false;int[] xy=new int[2];current.getLocationOnScreen(xy);return Math.abs(xy[1]-before[1])<=2;});
+            await("Reorder changed native row identity or anchor",()->{View current=ViewText.find(getActivity().getWindow().getDecorView(),"Row 5000");if(current!=row)return false;int[] xy=new int[2];current.getLocationOnScreen(xy);return Math.abs(xy[1]-before[1])<=2;});
         }
         getInstrumentation().runOnMainSync(()->{androidx.recyclerview.widget.RecyclerView recycler=(androidx.recyclerview.widget.RecyclerView)scroller(getActivity().getWindow().getDecorView());assertFalse("Contained list must not hand off nested flings",recycler.isNestedScrollingEnabled());assertTrue("Unbounded recycler pool",recycler.getRecycledViewPool().getRecycledViewCount(0)<=32);});
         // Real native scroll callback -> C# window -> newly realized native rows.
         getInstrumentation().runOnMainSync(()->scroller(getActivity().getWindow().getDecorView()).scrollBy(0,Math.round(1200*getActivity().getResources().getDisplayMetrics().density)));
-        await("Native scroll did not replace window",()->find(getActivity().getWindow().getDecorView(),"Row 5000")==null);
+        await("Native scroll did not replace window",()->ViewText.find(getActivity().getWindow().getDecorView(),"Row 5000")==null);
         await("Scrolled list exceeds its window",()->rows(getActivity().getWindow().getDecorView())<24);
         tap(text("End"));text("Row 9999");
         tap(text("Clear"));text("Empty");

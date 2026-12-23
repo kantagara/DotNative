@@ -8,7 +8,6 @@ import android.test.ActivityInstrumentationTestCase2;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.TextView;
 import android.text.InputType;
 import android.text.method.PasswordTransformationMethod;
 import android.view.inputmethod.BaseInputConnection;
@@ -51,7 +50,7 @@ public final class RecreationTest extends ActivityInstrumentationTestCase2<Nativ
     }
 
     private boolean hasLabel(View view, String label) {
-        if (view instanceof TextView text && label.contentEquals(text.getText()) && text.isShown())
+        if (label.equals(ViewText.of(view)) && view.isShown())
             return true;
         if (view instanceof ViewGroup group) {
             for (int i = 0; i < group.getChildCount(); ++i)

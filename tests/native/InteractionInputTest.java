@@ -18,13 +18,8 @@ public final class InteractionInputTest extends ActivityInstrumentationTestCase2
         }
         fail(reason);
     }
-    private View find(View view,String text){
-        if(view instanceof TextView && ((TextView)view).getText().toString().equals(text))return view;
-        if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){View result=find(group.getChildAt(i),text);if(result!=null)return result;}}
-        return null;
-    }
     private View text(String value){
-        View[] result={null};await("Missing "+value,()->(result[0]=find(getActivity().getWindow().getDecorView(),value))!=null);return result[0];
+        View[] result={null};await("Missing "+value,()->(result[0]=ViewText.find(getActivity().getWindow().getDecorView(),value))!=null);return result[0];
     }
     private float[] center(View view){float[] p=new float[2];getInstrumentation().runOnMainSync(()->{int[] xy=new int[2];view.getLocationOnScreen(xy);p[0]=xy[0]+view.getWidth()/2f;p[1]=xy[1]+view.getHeight()/2f;});return p;}
     private void touch(int action,long down,float[] p){

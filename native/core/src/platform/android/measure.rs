@@ -154,6 +154,7 @@ impl Measure for NativeMeasurer {
                         JValue::Int(n.text_input.capitalization as i32),
                         JValue::Int(n.text_input.autofill as i32),
                         JValue::Int(n.text_input.flags as i32),
+                        JValue::Bool(n.is_rtl() as u8),
                     ],
                 )?
                 .l()?;

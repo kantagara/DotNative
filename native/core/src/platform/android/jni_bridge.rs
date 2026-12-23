@@ -131,7 +131,7 @@ macro_rules! methods {
 }
 methods! {
     RegisterFont => ("registerFont", "(Ljava/lang/String;Ljava/nio/ByteBuffer;)V", Void, Host),
-    Measure => ("measure", "(ILjava/lang/String;FF[BLjava/lang/String;IZIIIFFI[BLjava/lang/String;IIIII)[F", Array, Host),
+    Measure => ("measure", "(ILjava/lang/String;FF[BLjava/lang/String;IZIIIFFI[BLjava/lang/String;IIIIIZ)[F", Array, Host),
     Create => ("create", "(IIZ)Landroid/view/View;", Object, Host),
     Remove => ("remove", "(Landroid/view/View;)V", Void, Host),
     Configure => ("configure", "(Landroid/view/View;Ljava/lang/String;FFFFIFIF)V", Void, Host),
@@ -145,13 +145,14 @@ methods! {
     Header => ("header", "(Landroid/view/View;Ljava/lang/String;ZZI[Ljava/lang/String;I)V", Void, Host),
     BottomNavigation => ("bottomNavigation", "(Landroid/view/View;I[Ljava/lang/String;[I)V", Void, Host),
     ScrollPosition => ("scrollPosition", "(Landroid/view/View;IFZ)V", Void, Host),
+    ScrollAnchor => ("scrollAnchor", "(Landroid/view/View;IFFZ)V", Void, Host),
     ScrollPolicy => ("scrollPolicy", "(Landroid/view/View;ZI)V", Void, Host),
-    BackgroundImage => ("backgroundImage", "(Landroid/view/View;J[BI)Z", Bool, Host),
+    BackgroundImage => ("backgroundImage", "(Landroid/view/View;J[BIFF)Z", Bool, Host),
     Enabled => ("enabled", "(Landroid/view/View;Z)V", Void, Host),
     FontVariations => ("fontVariations", "(Landroid/view/View;Ljava/lang/String;)V", Void, Host),
     RichText => ("richText", "(Landroid/view/View;[B)V", Void, Host),
     Decoration => ("decoration", "(Landroid/view/View;[F[I[I)V", Void, Host),
-    Image => ("image", "(Landroid/view/View;J[B)Z", Bool, Host),
+    Image => ("image", "(Landroid/view/View;J[BFF)Z", Bool, Host),
     ImageFit => ("imageFit", "(Landroid/view/View;I)V", Void, Host),
     ImageTint => ("imageTint", "(Landroid/view/View;ZI)V", Void, Host),
     Children => ("children", "(Landroid/view/View;[Landroid/view/View;)V", Void, Host),
@@ -162,7 +163,6 @@ methods! {
     Navigation => ("navigation", "(Landroid/view/View;[Landroid/view/View;IIFI)V", Void, Host),
     SetVisibility => ("setVisibility", "(I)V", Void, View),
     BringToFront => ("bringToFront", "()V", Void, View),
-    DetachPlatformView => ("detachPlatformView", "()V", Void, Target),
     MountPlatformView => ("mountPlatformView", "(ILjava/lang/String;)V", Void, Target),
     Modal => ("modal", "(Landroid/view/View;II[F[II)V", Void, Host),
     BackInterception => ("backInterception", "(Landroid/view/View;Z)V", Void, Host),
@@ -183,6 +183,7 @@ methods! {
     Semantics => ("semantics", "(Landroid/view/View;IIIIIILjava/lang/String;Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/String;[Landroid/view/View;Z)V", Void, Host),
     AccessibilityOrder => ("accessibilityOrder", "([Landroid/view/View;Z)V", Void, Host),
     Announce => ("announce", "(Landroid/view/View;Ljava/lang/String;Z)V", Void, Host),
+    PostPresent => ("postPresent", "()V", Void, Host),
     AccessibilityFocus => ("accessibilityFocus", "(Landroid/view/View;)V", Void, Host),
 }
 const MAX_ARGS: usize = 24;

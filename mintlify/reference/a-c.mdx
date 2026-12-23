@@ -145,6 +145,17 @@ AccessibilityLiveRegion LiveRegion { get; init; }
 static T FontScaling<T>(this T node, bool enabled = true)
 ```
 
+## `AddPhotosUsageAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+AddPhotosUsageAttribute(string purpose)
+string Purpose { get; }
+```
+
 ## `AdvancedLayoutExtensions`
 
 `DotNative` · Class
@@ -196,6 +207,17 @@ int ColumnSpan { get; init; }
 int GridRow { get; init; }
 int RowSpan { get; init; }
 static AdvancedLayoutStyle Default { get; }
+```
+
+## `AndroidPermissionAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+AndroidPermissionAttribute(string permission)
+string Permission { get; }
 ```
 
 ## `AnimationController`
@@ -320,6 +342,17 @@ BackgroundAttribute()
 
 ```csharp
 static T BackgroundImage<T>(this T node, ImageSource? source, ImageFit fit = Cover)
+```
+
+## `BluetoothUsageAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+BluetoothUsageAttribute(string purpose)
+string Purpose { get; }
 ```
 
 ## `BorderLineStyle`
@@ -507,6 +540,17 @@ string Title { get; }
 Action OnClick { get; }
 ```
 
+## `CameraUsageAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+CameraUsageAttribute(string purpose)
+string Purpose { get; }
+```
+
 ## `ChannelId`
 
 `DotNative.Plugins` · Struct
@@ -607,6 +651,17 @@ virtual Element Build(BuildContext context)
 virtual MenuBar? BuildMenu()
 virtual DesktopWindowOptions? BuildWindow()
 protected Component()
+```
+
+## `ContactsUsageAttribute`
+
+`DotNative.Plugins` · Class
+
+Extends or implements `Attribute`
+
+```csharp
+ContactsUsageAttribute(string purpose)
+string Purpose { get; }
 ```
 
 ## `Container`

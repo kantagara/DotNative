@@ -16,8 +16,8 @@ for project in tests/DotNative.Tests tests/DotNative.Cli.Tests tests/DotNative.C
   dotnet restore "$project" "${audit[@]}"
 done
 # NativeAOT app restores (template-parity sample) for every mobile/desktop RID.
-for rid in iossimulator-arm64 ios-arm64 osx-arm64 linux-bionic-arm64; do
-  dotnet restore Samples/Counter/Counter.csproj -r "$rid" "${audit[@]}"
+for rid in iossimulator-arm64 ios-arm64 osx-arm64 linux-bionic-arm64 linux-bionic-arm; do
+  dotnet restore Samples/Counter/Counter.csproj -p:RuntimeIdentifier="$rid" "${audit[@]}"
 done
 dotnet restore tools/DotNative.DevHost/DotNative.DevHost.csproj -r linux-x64 -p:PublishAot=true "${audit[@]}"
 echo "PASS NuGet audit: no known vulnerable packages"

@@ -39,4 +39,36 @@ impl<T: Message> ImageCache<T> {
         self.entries.push((bytes.clone(), image.clone()));
         Some(image)
     }
+
+    /// Forgets the images whose payload is not in use any more. A decoded photo takes
+    /// one or two megabytes, and nothing else would drop it while the UI is idle.
+    #[cfg(any(test, target_os = "ios"))]
+    pub(crate) fn retain(&mut self, in_use: impl Fn(&Arc<[u8]>) -> bool) {
+        self.entries.retain(|(bytes, _)| in_use(bytes));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use objc2::runtime::NSObject;
+
+    #[test]
+    fn unused_images_are_forgotten() {
+        let (shown, gone): (Arc<[u8]>, Arc<[u8]>) = (Arc::from([1]), Arc::from([2]));
+        let mut cache = ImageCache::<NSObject>::new();
+        let mut decoded = 0;
+        let mut read = |cache: &mut ImageCache<NSObject>, bytes: &Arc<[u8]>| {
+            let before = decoded;
+            cache.get_or_decode(bytes, |_| {
+                decoded += 1;
+                Some(NSObject::new())
+            });
+            decoded > before
+        };
+        assert!(read(&mut cache, &shown) && read(&mut cache, &gone));
+        cache.retain(|bytes| Arc::ptr_eq(bytes, &shown));
+        assert!(!read(&mut cache, &shown), "a shown image stays decoded");
+        assert!(read(&mut cache, &gone), "an unused one is decoded again");
+    }
 }

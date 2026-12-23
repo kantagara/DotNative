@@ -3,7 +3,7 @@
 # NuGet packages into a local feed (default: bin/packages).
 #
 #   bash scripts/pack-local.sh
-#   DOTNATIVE_ANDROID_ABIS="arm64-v8a x86_64" bash scripts/pack-local.sh
+#   DOTNATIVE_ANDROID_ABIS="arm64-v8a armeabi-v7a x86_64" bash scripts/pack-local.sh
 #   DOTNATIVE_PACKAGE_FEED=/tmp/feed bash scripts/pack-local.sh
 #
 # Between releases Directory.Build.props holds the last published version, so a
@@ -17,7 +17,7 @@
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 feed="${DOTNATIVE_PACKAGE_FEED:-$repo/bin/packages}"
-android_abis="${DOTNATIVE_ANDROID_ABIS:-arm64-v8a}"
+android_abis="${DOTNATIVE_ANDROID_ABIS:-arm64-v8a armeabi-v7a}"
 manifest="$repo/native/core/Cargo.toml"
 version="${DOTNATIVE_PACKAGE_VERSION:-}"
 if [ -n "$version" ]; then
@@ -50,10 +50,10 @@ targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin)
 for abi in $android_abis; do
   case "$abi" in
     arm64-v8a) targets+=(aarch64-linux-android) ;;
-    # Emulator ABI. Built for local x86_64 emulators; the Android package
-    # currently ships linux-bionic-arm64 only.
+    armeabi-v7a) targets+=(armv7-linux-androideabi) ;;
+    # Emulator ABI. Built for local x86_64 emulators; the Android package does not ship it.
     x86_64) targets+=(x86_64-linux-android) ;;
-    *) echo "Unsupported Android ABI: $abi (use arm64-v8a and/or x86_64)" >&2; exit 1 ;;
+    *) echo "Unsupported Android ABI: $abi (use arm64-v8a, armeabi-v7a, x86_64)" >&2; exit 1 ;;
   esac
 done
 rustup target add "${targets[@]}" >/dev/null

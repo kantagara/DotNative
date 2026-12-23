@@ -10,7 +10,7 @@ use super::*;
 #[test]
 fn gesture_changes_coalesce_and_phases_survive_shedding() {
     EVENTS.with(|q| q.borrow_mut().clear());
-    BINDINGS.with(|b| *b.borrow_mut() = Bindings::default());
+    BINDINGS.with(|b| *b.borrow_mut() = Bindings::new());
     emit(9, 42, 1., "0,0,0,0,1,1".into());
     for i in 0..500 {
         emit(9, 42, 2., format!("{i},0,0,0,1,1"));

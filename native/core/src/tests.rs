@@ -25,7 +25,7 @@ mod navigation;
 // interception).
 mod navigation_modal;
 mod style;
-mod support;
+pub(crate) mod support;
 mod text;
 mod wire;
 

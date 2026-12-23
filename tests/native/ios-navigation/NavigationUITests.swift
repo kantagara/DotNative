@@ -4,7 +4,7 @@ final class NavigationUITests: XCTestCase {
     func testConfiguredTransitionsAndNativeBack() {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.dotnative.preview.interactionapp")
-        app.launch()
+        app.launchWithPreviewToken()
         XCTAssertTrue(app.buttons["Run timing suite"].waitForExistence(timeout: 15))
         app.buttons["Run timing suite"].tap()
         let result = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'PASS ' OR label BEGINSWITH 'FAIL '")).firstMatch
@@ -21,14 +21,14 @@ final class NavigationUITests: XCTestCase {
     func testSystemSwipe() {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.dotnative.preview.interactionapp")
-        app.launch()
+        app.launchWithPreviewToken()
         XCTAssertTrue(app.buttons["Open system swipe"].waitForExistence(timeout: 15))
         verifySystemSwipe(app)
     }
     func testCustomInteractiveCancellationAndCompletion() {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.dotnative.preview.interactionapp")
-        app.launch()
+        app.launchWithPreviewToken()
         XCTAssertTrue(app.buttons["Open slide swipe"].waitForExistence(timeout: 15))
         for (index, button) in ["Open slide swipe", "Open native Back"].enumerated() {
             app.buttons[button].tap()

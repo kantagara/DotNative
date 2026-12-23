@@ -84,6 +84,7 @@ pub(crate) enum Command<'a> {
     DesktopNavigation(u32, DesktopNavigation),
     TextInput(u32, TextInputOptions),
     ScrollPosition(u32, u32, f32, bool),
+    ScrollAnchor(u32, ScrollAnchor),
     ObserveLayout(u32, u32),
     VirtualList(u32),
     Scroll(u32, bool),

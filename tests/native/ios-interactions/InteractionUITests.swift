@@ -5,7 +5,7 @@ final class InteractionUITests: XCTestCase {
     func testTouchRoundTrip() {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.dotnative.preview.interactionapp")
-        app.launch()
+        app.launchWithPreviewToken()
         let radio = app.buttons["Test radio"]
         XCTAssertTrue(radio.waitForExistence(timeout: 15))
         let reset = app.buttons["Reset"]

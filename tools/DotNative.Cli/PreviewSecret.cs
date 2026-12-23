@@ -16,6 +16,12 @@ internal static class PreviewSecret
     /// <summary>256 bits from the OS CSPRNG, hex encoded.</summary>
     public static string NewToken() => RandomNumberGenerator.GetHexString(64, lowercase: true);
 
+    /// <summary>The secret from this process's environment, or a new one.</summary>
+    public static string SuppliedOrNew() =>
+        Environment.GetEnvironmentVariable(TokenVariable) is { Length: > 0 } supplied
+            ? supplied
+            : NewToken();
+
     /// <summary>Reads the ephemeral port the host published after binding.</summary>
     public static async Task<int> ReadPort(
         string file,

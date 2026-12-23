@@ -145,6 +145,17 @@ pub(super) fn scroll_position<'a>(payload: &mut Reader<'a>) -> Result<Command<'a
     }
     Ok(Command::ScrollPosition(id, revision, offset, observe != 0))
 }
+pub(super) fn scroll_anchor<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>> {
+    Ok(Command::ScrollAnchor(
+        payload.id()?,
+        ScrollAnchor {
+            jump: payload.u32()?,
+            shift: payload.finite()?,
+            tolerance: payload.finite()?,
+            end: payload.flag("invalid scroll anchor")?,
+        },
+    ))
+}
 pub(super) fn modal<'a>(payload: &mut Reader<'a>) -> Result<Command<'a>> {
     let id = payload.id()?;
     let style = payload.u8()?;

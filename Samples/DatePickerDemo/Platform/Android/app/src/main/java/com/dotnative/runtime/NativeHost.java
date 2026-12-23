@@ -6,13 +6,18 @@ import android.view.*;
 import android.widget.*;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
-import androidx.recyclerview.widget.RecyclerView;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.DiffUtil;
 
 /** Native controls only. Rust owns the model and Taffy layout; C# owns state. */
 public final class NativeHost extends Activity implements Choreographer.FrameCallback {
     static { System.loadLibrary(BuildConfig.DOTNATIVE_LIBRARY); }
+    // Main thread.
+    // Raise this whenever the native core stops working with older copies of these classes. A project keeps its own
+    // copy, and both builds refuse one with another number (DNANDROID001).
+    static final int RUNNER = 1;
+    private static native int attach(NativeHost host);
+    private static native void present();
+    private static native int detach();
+    // The app's thread, up to systemTheme.
     private static native int start(NativeHost host, float width, float height);
     private static native int resize(float width, float height);
     private static native int windowInsets(float top, float bottom, float keyboard);
@@ -21,6 +26,7 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
     private static native int activity(int activity);
     private static native int accessibility(int reduceMotion,float fontScale,int highContrast);
     private static native int systemTheme(int theme);
+    // Main thread: input and what the system asks the views.
     private static native int locale(String tags, int direction);
     private static native void click(int id);
     private static native void event(int id,int kind,float value,String text);
@@ -30,22 +36,27 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
     // The core's event queue belongs to the main thread. Callbacks from other threads
     // (plugins, platform views, executors) are marshalled instead of being lost.
     static void emit(int id,int kind,float value,String text){
-        if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())event(id,kind,value,text);
-        else mainHandler.post(()->event(id,kind,value,text));
+        runOnMain(()->event(id,kind,value,text));
     }
     static void emitClick(int id){
-        if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())click(id);
-        else mainHandler.post(()->click(id));
+        runOnMain(()->click(id));
+    }
+    private static void runOnMain(Runnable work){
+        if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())work.run();
+        else mainHandler.post(work);
     }
     private NodeView mount;
     private FrameLayout safeArea;
     private int chromeBackground;
     private boolean chromeApplied;
-    private TextView measureText;
+    private TextLayouts texts;
     private Button measureButton;
     // Detached, lazy prototypes: at most one per supported control kind.
     private final android.util.SparseArray<View> measureControls = new android.util.SparseArray<>();
-    private boolean started, resumed, visible, destroyed;
+    // Written on the main thread, read by the frames of the app's thread.
+    private volatile boolean started, resumed;
+    private boolean visible, destroyed;
+    private boolean contentShown;
     private static boolean runtimeStopping;
     private static final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     public interface PlatformViewFactory {
@@ -70,6 +81,8 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
     // every app shares this file unchanged (tests/DotNative.Template.Tests checks drift):
     //   com.dotnative.edgeToEdge (bool): draw under system bars; the app applies safe areas
     //       from the published top/bottom insets. Default false pads the root instead.
+    //   com.dotnative.appThread (bool): run the app and its layout on a thread of their own
+    //       (see AppThread). Default false runs everything on the main thread.
     //   com.dotnative.dataDirectoryVariable / com.dotnative.dataDirectoryName (string):
     //       export <filesDir>/<name> under an app-specific environment variable.
     // DOTNATIVE_DATA_DIRECTORY always names the app's private files directory.
@@ -101,8 +114,9 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
         if (!started || insets == null) return;
         android.graphics.Insets bars = insets.getInsets(SAFE_TYPES);
         int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
-        if (edgeToEdge) check(windowInsets(bars.top / density, bars.bottom / density, ime / density));
-        else check(windowInsets(0, 0, Math.max(0, ime - bars.bottom) / density));
+        float top = edgeToEdge ? bars.top / density : 0, bottom = edgeToEdge ? bars.bottom / density : 0;
+        float keyboard = (edgeToEdge ? ime : Math.max(0, ime - bars.bottom)) / density;
+        AppThread.run(() -> check(windowInsets(top, bottom, keyboard)));
     }
     @Override public void onCreate(Bundle state) {
         // Apps may launch with a splash theme and declare their runtime theme as NormalTheme.
@@ -112,10 +126,10 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
         android.os.Bundle configuration = runnerConfiguration();
         edgeToEdge = configuration.getBoolean("com.dotnative.edgeToEdge", false);
         configureEnvironment(configuration);
+        AppThread.prepare(configuration.getBoolean("com.dotnative.appThread", false));
         density=getResources().getDisplayMetrics().density;
         headerHeight=resolveHeaderHeight();
-        measureText=new TextView(this); measureButton=new Button(this);
-        measureText.setLayoutParams(new ViewGroup.LayoutParams(-2,-2));
+        texts=new TextLayouts(this); measureButton=new Button(this);
         measureButton.setLayoutParams(new ViewGroup.LayoutParams(-2,-2));
         mount=new NodeView(this,0,1);
         mount.setBackgroundColor(0xffffffff);
@@ -148,7 +162,7 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
         mount.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             if(r-l<=0 || b-t<=0)return;
             if(!started){startWhenReady();}
-            else check(resize((r-l)/density,(b-t)/density));
+            else AppThread.run(()->check(resize((r-l)/density,(b-t)/density)));
         });
     }
     // Android 15+ paints transparent system bars over the app surface. Updating
@@ -176,6 +190,7 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
         return srgb <= 0.04045 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
     }
 
+    // App thread, as the values are reported from its frames.
     private int previousMotion=-1,previousContrast=-1;private float previousFontScale=-1;
     private void syncAccessibility(){
         int motion=android.provider.Settings.Global.getFloat(getContentResolver(),android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1)==0?1:0;
@@ -185,7 +200,8 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
     }
     private void syncSystemTheme() {
         int mode = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-        check(systemTheme(mode == android.content.res.Configuration.UI_MODE_NIGHT_YES ? 2 : 1));
+        int theme = mode == android.content.res.Configuration.UI_MODE_NIGHT_YES ? 2 : 1;
+        AppThread.run(() -> check(systemTheme(theme)));
     }
     private String previousLocale;
     // Formatting locale first, then the user's preferred languages (BCP-47).
@@ -201,15 +217,29 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
         check(locale(tags.toString(), direction));
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration configuration) {
-        super.onConfigurationChanged(configuration); headerHeight=resolveHeaderHeight(); syncSystemTheme(); syncLocale();
+        super.onConfigurationChanged(configuration); texts.systemChanged(); headerHeight=resolveHeaderHeight(); syncSystemTheme(); syncLocale();
     }
-    @Override public void onStart(){super.onStart();visible=true;if(started)check(activity(1));}
-    @Override public void onResume(){super.onResume();resumed=true;if(started)check(activity(0));Choreographer.getInstance().postFrameCallback(this);}
-    @Override public void onPause(){if(backNavigation!=null && backNavigation.predictiveFrom!=null){finishPredictive(backNavigation,false);if(backNavigation.navigationAnimation!=null)backNavigation.navigationAnimation.end();}if(started)check(activity(1));resumed=false;Choreographer.getInstance().removeFrameCallback(this);super.onPause();}
+    @Override public void onStart(){super.onStart();visible=true;if(started)signal(1);}
+    @Override public void onResume(){super.onResume();resumed=true;if(started)signal(0);AppThread.startFrames(this);}
+    @Override public void onPause(){if(backNavigation!=null && backNavigation.predictiveFrom!=null){finishPredictive(backNavigation,false);if(backNavigation.navigationAnimation!=null)backNavigation.navigationAnimation.end();}if(started)signal(1);resumed=false;AppThread.stopFrames(this);super.onPause();}
+    private void signal(int activity) { AppThread.run(() -> check(activity(activity))); }
     private void memoryPressure(int signal) {
         if (!started) return;
-        decodedImages.evictAll();
-        check(activity(signal));
+        images.clear();
+        signal(signal);
+    }
+    /**
+     * Called by the core on a background thread while the UI is idle. The first collection finds the
+     * views that are gone, the second one frees the images that only they showed.
+     */
+    private void releaseUnusedMemory() throws InterruptedException {
+        System.gc();
+        System.runFinalization();
+        java.util.concurrent.CountDownLatch released = new java.util.concurrent.CountDownLatch(1);
+        mainHandler.post(() -> { images.releaseUnused(); texts.clear(); released.countDown(); });
+        released.await(1, java.util.concurrent.TimeUnit.SECONDS);
+        System.gc();
+        System.runFinalization();
     }
     @Override public void onLowMemory() {
         super.onLowMemory();
@@ -221,36 +251,86 @@ public final class NativeHost extends Activity implements Choreographer.FrameCal
         if (level >= 80 || level == 15) memoryPressure(5);
         else if (level >= 40 || (level >= 5 && level < 15)) memoryPressure(4);
     }
-    @Override public void onStop(){visible=false;if(started)check(activity(2));super.onStop();}
-    @Override public void doFrame(long time){if(started){syncAccessibility();check(tick());}if(resumed)Choreographer.getInstance().postFrameCallback(this);}
+    @Override public void onStop(){visible=false;if(started)signal(2);super.onStop();}
+    @Override public void doFrame(long time){
+        if(treeWaits)frameDue=true;else runFrame();
+        if(resumed)Choreographer.getInstance().postFrameCallback(this);
+    }
+    private void runFrame(){
+        frameDue=false;
+        if(started){syncAccessibility();check(tick());}
+    }
+    /** Android holds ordinary messages back until a frame it waits for is drawn. A tree can still be part of that frame. */
+    private final android.os.Handler frameHandler=android.os.Handler.createAsync(android.os.Looper.getMainLooper());
+    /** Used by the app's thread only: a tree the main thread has not taken yet, and a frame that waits for that. */
+    private boolean treeWaits,frameDue;
+    // Called by the native core on the app's thread when a committed tree waits to be shown.
+    private void postPresent() {
+        treeWaits = true;
+        frameHandler.post(this::showTree);
+    }
+    private void showTree() {
+        AppThread.run(this::treeTaken);
+        // Ask for the frame first: views only do so once they change, which may be too late for the next one.
+        Choreographer.getInstance().postFrameCallback(frame -> {});
+        present();
+        contentShown = true;
+    }
+    /** The app prepares its next frame while the main thread shows this one. A frame that had to wait runs late, not never. */
+    private void treeTaken() {
+        treeWaits = false;
+        if (frameDue && resumed) runFrame();
+    }
+    /** An app on its own thread shows its first content a moment later: keep the launch screen until then. */
+    private void holdFirstFrame() {
+        long deadline = android.os.SystemClock.uptimeMillis() + 1000;
+        mount.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                if (!contentShown && android.os.SystemClock.uptimeMillis() < deadline) return false;
+                mount.getViewTreeObserver().removeOnPreDrawListener(this);
+                return true;
+            }
+        });
+    }
     private void startWhenReady() {
         if(destroyed || started || mount.getWidth()<=0 || mount.getHeight()<=0)return;
         if(runtimeStopping){mainHandler.postDelayed(this::startWhenReady,10);return;}
-        syncSystemTheme();syncAccessibility();syncLocale();
-        int status=start(this,mount.getWidth()/density,mount.getHeight()/density);
+        int status=attach(this);
         // Replacement Activities may be laid out before their predecessor is
         // destroyed. Wait for its session instead of treating overlap as fatal.
         if(status==1){mainHandler.postDelayed(this::startWhenReady,10);return;}
-        check(status);started=true;publishActivation(getIntent());publishWindowInsets(getWindow().getDecorView().getRootWindowInsets());check(activity(resumed?0:visible?1:2));
+        check(status);
+        // Plugin channels must exist before the app is constructed: its startup code calls plugins
+        // (preferences, session storage) synchronously from the constructor.
+        registerPlugins();
+        syncSystemTheme();syncLocale();
+        if(!AppThread.isMain())holdFirstFrame();
+        float width=mount.getWidth()/density,height=mount.getHeight()/density;
+        AppThread.run(()->{syncAccessibility();check(start(this,width,height));});
+        started=true;publishActivation(getIntent());publishWindowInsets(getWindow().getDecorView().getRootWindowInsets());signal(resumed?0:visible?1:2);
     }
-    // Called by the native start() after the runtime is bound and before the app is constructed, so plugin
-    // channels are registered when the app's first (startup) plugin calls run.
-    public void registerPlugins() {
+    private void registerPlugins() {
+        if(!AppThread.isMain())pluginHook("com.dotnative.plugins.NativeChannels", "runApplicationOn", new Class<?>[]{android.os.Looper.class}, AppThread.looper());
         pluginHook("com.dotnative.plugins.GeneratedPlugins", "register", new Class<?>[]{Activity.class}, this);
     }
     private static void pollStop() {
         int status=stop();
-        if(status==1){mainHandler.postDelayed(NativeHost::pollStop,10);return;}
+        if(status==1){AppThread.runLater(NativeHost::pollStop,10);return;}
+        runOnMain(()->releaseSession(status));
+    }
+    private static void releaseSession(int stopped) {
+        int status=stopped==0?detach():stopped;
+        if(status==1){mainHandler.postDelayed(()->releaseSession(0),10);return;}
+        pluginHook("com.dotnative.plugins.NativeChannels", "detach", new Class<?>[]{});
         runtimeStopping=false;check(status);
     }
     @Override public void onDestroy(){
         destroyed=true;
-        decodedImages.evictAll();
+        images.close();
         updateBack(0, false);
         for(int i=0;i<dialogs.size();i++){DialogState state=dialogs.valueAt(i);state.done=true;state.dialog.dismiss();}
         dialogs.clear();
-        if(started){started=false;runtimeStopping=true;pollStop();}
-        pluginHook("com.dotnative.plugins.NativeChannels", "detach", new Class<?>[]{});
+        if(started){started=false;runtimeStopping=true;AppThread.run(NativeHost::pollStop);}
         super.onDestroy();
     }
 
@@ -289,7 +369,7 @@ private void publishActivation(android.content.Intent intent) {
     pluginHook("com.dotnative.plugins.NativeChannels", "activityResult", new Class<?>[]{int.class, int.class, android.content.Intent.class}, request, result, data);
 }
 
-    // Called synchronously by Rust JNI on this Activity's main thread. The Rust
+    // Called by Rust JNI on the main thread, except for registerFont and measure (the app's thread). The Rust
     // registry holds GlobalRefs; Java's ViewGroup owns attached children as usual.
     // final: the Rust bridge caches jmethodIDs against NodeView and verifies the result type; an override could not be trusted.
     public final View create(int id,int kind){return create(id,kind,false);}
@@ -358,7 +438,7 @@ private void publishActivation(android.content.Intent intent) {
     }
     // Header height follows the theme's action bar size (56dp portrait, 48dp on
     // landscape phones, 64dp on tablets) instead of a hard-coded value.
-    private float headerHeight=56;
+    private volatile float headerHeight=56;
     private float resolveHeaderHeight(){
         TypedValue value=new TypedValue();
         if(getTheme().resolveAttribute(android.R.attr.actionBarSize,value,true)){
@@ -398,7 +478,7 @@ private void publishActivation(android.content.Intent intent) {
         for(Object[] entry:table)ICONS.put((String)entry[0],(Integer)entry[1]);
     }
     private static final int PLACEHOLDER_ICON=android.R.drawable.ic_menu_report_image;
-    private final java.util.Set<String> warnedIcons=new java.util.HashSet<>();
+    private final java.util.Set<String> warnedIcons=java.util.concurrent.ConcurrentHashMap.newKeySet();
     private int icon(String name){
         int custom=name.isEmpty()?0:getResources().getIdentifier("ic_"+name,"drawable",getPackageName());
         if(custom!=0)return custom;
@@ -412,6 +492,7 @@ private void publishActivation(android.content.Intent intent) {
         try{
             n.paddingLeft=left*density;n.paddingTop=top*density;n.paddingRight=right*density;n.paddingBottom=bottom*density;
             n.boxColor=bg;n.boxRadius=radius*density;applyBox(n);
+            if(n.text!=null){n.showText(text,font,fg);return;}
             if(n.content instanceof TextView)textStyle((TextView)n.content,n.kind==19?n.dateLabel:text,font,fg);
             if(n.kind==9){ImageView image=(ImageView)n.content;image.setImageResource(icon(text));image.setColorFilter(fg);}
         }finally{n.updating=false;}
@@ -419,11 +500,14 @@ private void publishActivation(android.content.Intent intent) {
     }
     public void typography(View view,String family,int weight,boolean italic,int alignment,int maxLines,int overflow,float letterSpacing,float lineHeight,int decoration){
         NodeView n=(NodeView)view;
+        if(n.text!=null){
+            n.text.style(new TextSpec.Style(family,weight,italic,alignment,maxLines,overflow,letterSpacing,lineHeight,decoration));
+            n.invalidate();
+        }
         if(n.content instanceof TextView)applyTypography((TextView)n.content,n.kind,family,weight,italic,alignment,maxLines,overflow,letterSpacing,lineHeight,decoration);
     }
     private void applyTypography(TextView text,int kind,String family,int weight,boolean italic,int alignment,int maxLines,int overflow,float letterSpacing,float lineHeight,int decoration){
-        android.graphics.Typeface base=baseFont(family);
-        text.setTypeface(android.graphics.Typeface.create(base,weight,italic));
+        text.setTypeface(typeface(family,weight,italic));
         text.setLetterSpacing(letterSpacing*density/text.getTextSize());
         text.setLineSpacing(lineHeight==0?0:lineHeight*density-text.getPaint().getFontSpacing(),1);
         int flags=text.getPaintFlags() & ~(android.graphics.Paint.UNDERLINE_TEXT_FLAG|android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
@@ -435,11 +519,11 @@ private void publishActivation(android.content.Intent intent) {
             text.setGravity((multiline?android.view.Gravity.TOP:android.view.Gravity.CENTER_VERTICAL)|(alignment==1?android.view.Gravity.CENTER_HORIZONTAL:alignment==2?android.view.Gravity.RIGHT:android.view.Gravity.LEFT));
             return; // TextInputOptions owns wrapping and password transformation.
         }
-        int lines=maxLines<0?(kind==2?0:1):maxLines;
+        int lines=maxLines<0?1:maxLines;
         text.setSingleLine(lines==1);text.setMaxLines(lines==0?Integer.MAX_VALUE:lines);
         text.setGravity(android.view.Gravity.CENTER_VERTICAL|(kind==3&&alignment!=2?android.view.Gravity.CENTER_HORIZONTAL:alignment==1?android.view.Gravity.CENTER_HORIZONTAL:alignment==2?android.view.Gravity.RIGHT:android.view.Gravity.LEFT));
         text.setJustificationMode(alignment==3?android.text.Layout.JUSTIFICATION_MODE_INTER_WORD:android.text.Layout.JUSTIFICATION_MODE_NONE);
-        int mode=overflow==0?(kind==2?1:5):overflow;
+        int mode=overflow==0?5:overflow;
         text.setEllipsize(mode==3?android.text.TextUtils.TruncateAt.START:mode==4?android.text.TextUtils.TruncateAt.MIDDLE:mode==5?android.text.TextUtils.TruncateAt.END:null);
         text.setHorizontallyScrolling(mode==2 || lines==1);
     }
@@ -455,6 +539,7 @@ private void publishActivation(android.content.Intent intent) {
         for(int i=0;i<16;i++)identity&=values[i]==(i%5==0?1f:0f);
         if(identity){if(node.projection!=null){node.projection=null;node.invalidate();}return;}
         node.projection=new android.graphics.Matrix();
+        node.setWillNotDraw(false); // Without a background, a view group skips draw(), which projects.
         node.projection.setValues(new float[]{values[0],values[4],values[12]*density,
             values[1],values[5],values[13]*density,values[3]/density,values[7]/density,values[15]});
         node.invalidate();
@@ -477,9 +562,10 @@ private void publishActivation(android.content.Intent intent) {
     public void direction(View view,boolean rtl){
         NodeView n=(NodeView)view;int direction=rtl?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR;
         n.setLayoutDirection(direction);n.setTextDirection(rtl?View.TEXT_DIRECTION_FIRST_STRONG_RTL:View.TEXT_DIRECTION_FIRST_STRONG_LTR);
+        if(n.text!=null){n.text.direction(rtl);n.invalidate();}
         if(n.content!=null){n.content.setLayoutDirection(direction);n.content.setTextDirection(rtl?View.TEXT_DIRECTION_FIRST_STRONG_RTL:View.TEXT_DIRECTION_FIRST_STRONG_LTR);}
     }
-    private static final java.util.Map<String,android.graphics.Typeface> customFonts=new java.util.HashMap<>();
+    private static final java.util.Map<String,android.graphics.Typeface> customFonts=new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Map<String,java.util.List<android.graphics.fonts.Font>> customFontFaces=new java.util.HashMap<>();
     // `bytes` is a direct buffer over memory the native core keeps for the process lifetime.
     public void registerFont(String family,java.nio.ByteBuffer bytes){
@@ -493,32 +579,17 @@ private void publishActivation(android.content.Intent intent) {
             android.graphics.Typeface typeface=new android.graphics.Typeface.CustomFallbackBuilder(builder.build()).build();
             customFontFaces.put(key,faces);
             customFonts.put(key,typeface);
+            texts.clear();
         }catch(java.io.IOException error){throw new IllegalArgumentException("Invalid font asset",error);}
     }
+    static android.graphics.Typeface typeface(String family,int weight,boolean italic){return android.graphics.Typeface.create(baseFont(family),weight,italic);}
     private static android.graphics.Typeface baseFont(String family){android.graphics.Typeface custom=customFonts.get(family.toLowerCase(java.util.Locale.ROOT));return custom!=null?custom:family.isEmpty()?android.graphics.Typeface.DEFAULT:android.graphics.Typeface.create(family,0);}
-    public void fontVariations(View view,String axes){NodeView n=(NodeView)view;n.fontAxes=axes;if(n.content instanceof TextView)((TextView)n.content).setFontVariationSettings(axes==null||axes.isEmpty()?null:axes);}
-    public void richText(View view,byte[] runs){NodeView n=(NodeView)view;if(n.content instanceof TextView)applyRuns((TextView)n.content,runs,n.fontAxes);}
-    private void applyRuns(TextView view,byte[] data,String axes){
-        if(axes==null)axes="";
-        if(data==null){view.setText(view.getText().toString());return;}
-        java.nio.ByteBuffer b=java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        int count=b.getInt();String text=view.getText().toString();
-        if(count==0){view.setText(text);return;}
-        android.text.SpannableString span=new android.text.SpannableString(text);int offset=0;
-        for(int i=0;i<count;i++){
-            int length=b.getInt();float size=b.getFloat()*density;int color=b.getInt(),weight=b.getInt();boolean italic=b.get()!=0;int decoration=b.get();byte[] familyBytes=new byte[b.getInt()];b.get(familyBytes);String family=new String(familyBytes,java.nio.charset.StandardCharsets.UTF_8);
-            android.graphics.Typeface base=baseFont(family);
-            span.setSpan(new RunSpan(size,color,android.graphics.Typeface.create(base,weight,italic),decoration,axes),offset,offset+length,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);offset+=length;
-        }
-        view.setText(span);
+    public void fontVariations(View view,String axes){
+        NodeView n=(NodeView)view;
+        if(n.text!=null){n.text.axes(axes);n.invalidate();}
+        if(n.content instanceof TextView)((TextView)n.content).setFontVariationSettings(axes==null||axes.isEmpty()?null:axes);
     }
-    private static final class RunSpan extends android.text.style.MetricAffectingSpan {
-        final float size;final int color,decoration;final android.graphics.Typeface face;final String axes;
-        RunSpan(float size,int color,android.graphics.Typeface face,int decoration,String axes){this.size=size;this.color=color;this.face=face;this.decoration=decoration;this.axes=axes;}
-        private void apply(android.text.TextPaint p){p.setTextSize(size);p.setTypeface(face);if(!axes.isEmpty())p.setFontVariationSettings(axes);p.setColor(color);p.setUnderlineText((decoration&1)!=0);p.setStrikeThruText((decoration&2)!=0);}
-        @Override public void updateMeasureState(android.text.TextPaint p){apply(p);}
-        @Override public void updateDrawState(android.text.TextPaint p){apply(p);}
-    }
+    public void richText(View view,byte[] runs){NodeView n=(NodeView)view;n.text.runs(runs);n.invalidate();}
     private static com.google.android.material.bottomnavigation.BottomNavigationView newBottomNavigation(android.content.Context context) {
         return new com.google.android.material.bottomnavigation.BottomNavigationView(new android.view.ContextThemeWrapper(context, com.google.android.material.R.style.Theme_MaterialComponents_DayNight_NoActionBar));
     }
@@ -544,9 +615,9 @@ private void publishActivation(android.content.Intent intent) {
     // Accessibility semantics (opcodes 50-53). The delegate maps roles, states and
     // actions onto AccessibilityNodeInfo; events 30-34 report screen-reader input.
     private static final int A11Y_CUSTOM_ACTION_BASE=0x7E0A0000;
-    private static final class A11y {
+    static final class A11y {
         int role,heading,checked,expanded,flags,live,standard;boolean merged;
-        String hint="",value="";String[] actions=new String[0];
+        String label="",hint="",value="";String[] actions=new String[0];
     }
     private static View a11yTarget(NodeView n){
         switch(n.kind){case 2:case 3:case 5:case 6:case 7:case 8:case 9:case 12:return n.content!=null?n.content:n;default:return n;}
@@ -569,6 +640,8 @@ private void publishActivation(android.content.Intent intent) {
     private static void a11yImportance(NodeView n){
         View target=a11yTarget(n);A11y s=n.a11y;
         int own=s==null?View.IMPORTANT_FOR_ACCESSIBILITY_AUTO:(s.flags&8)!=0?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:s.role==15?View.IMPORTANT_FOR_ACCESSIBILITY_NO:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO;
+        // A plain view counts as decoration unless it says otherwise. TextView does the same.
+        if(n.text!=null && own==View.IMPORTANT_FOR_ACCESSIBILITY_AUTO)own=View.IMPORTANT_FOR_ACCESSIBILITY_YES;
         int wrapper=n.mergedAway?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:View.IMPORTANT_FOR_ACCESSIBILITY_AUTO;
         if(target==n)n.setImportantForAccessibility(n.mergedAway?wrapper:own);
         else{n.setImportantForAccessibility(wrapper);target.setImportantForAccessibility(own);}
@@ -609,15 +682,20 @@ private void publishActivation(android.content.Intent intent) {
         }
     }
     public void semantics(View view,int role,int heading,int checked,int expanded,int flags,int live,String label,String hint,String value,int standard,String[] actions,View[] children,boolean merged){
-        NodeView n=(NodeView)view;View target=a11yTarget(n);
+        NodeView n=(NodeView)view;
         A11y s=new A11y();s.role=role;s.heading=heading;s.checked=checked;s.expanded=expanded;s.flags=flags;s.live=live;
-        s.hint=hint;s.value=value;s.standard=standard;s.actions=actions;s.merged=merged;n.a11y=s;
-        androidx.core.view.ViewCompat.setAccessibilityDelegate(target,new SemanticDelegate(n));
-        androidx.core.view.ViewCompat.setAccessibilityLiveRegion(target,live==2?View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE:live==1?View.ACCESSIBILITY_LIVE_REGION_POLITE:View.ACCESSIBILITY_LIVE_REGION_NONE);
-        androidx.core.view.ViewCompat.setScreenReaderFocusable(target,merged);
-        target.setContentDescription(label.isEmpty()?null:label);
-        a11yImportance(n);
+        s.label=label;s.hint=hint;s.value=value;s.standard=standard;s.actions=actions;s.merged=merged;n.a11y=s;
+        applySemantics(n);
         if(children!=null)for(View child:children){NodeView c=(NodeView)child;c.mergedAway=merged;a11yImportance(c);}
+    }
+    /** Describes a node to assistive technology on the view that stands for it. */
+    private static void applySemantics(NodeView n){
+        A11y s=n.a11y;View target=a11yTarget(n);
+        androidx.core.view.ViewCompat.setAccessibilityDelegate(target,new SemanticDelegate(n));
+        androidx.core.view.ViewCompat.setAccessibilityLiveRegion(target,s.live==2?View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE:s.live==1?View.ACCESSIBILITY_LIVE_REGION_POLITE:View.ACCESSIBILITY_LIVE_REGION_NONE);
+        androidx.core.view.ViewCompat.setScreenReaderFocusable(target,s.merged);
+        target.setContentDescription(s.label.isEmpty()?null:s.label);
+        a11yImportance(n);
     }
     public void accessibilityOrder(View[] children,boolean ordered){
         View previous=null;
@@ -638,149 +716,24 @@ private void publishActivation(android.content.Intent intent) {
     public void decoration(View view,float[] values,int[] colors,int[] styles){
         NodeView n=(NodeView)view;for(int i=0;i<4;i++){n.cornerRadii[i]=(float)Math.min(Float.MAX_VALUE,(double)values[i]*density);n.borderWidths[i]=(float)Math.min(Float.MAX_VALUE,(double)values[i+4]*density);}
         n.borderColors=colors;n.borderStyles=styles;
-        n.boxShape=null;
+        n.boxShape=null;n.boxBorder=null;
         n.hasBorder=false;
         for(int i=0;i<4;i++){
             if(n.borderWidths[i]>0 && (colors[i]>>>24)!=0)n.hasBorder=true;
         }
         applyBox(n);
     }
-    private static final class BoxShape {
-        final android.graphics.RectF bounds;
-        final float[] widths;final android.graphics.Path outer,ring,center;final android.graphics.Path[] wedges;
-        BoxShape(NodeView n,android.graphics.RectF box){
-            bounds=box;
-            float w=box.width(),h=box.height();
-            float[] radii=n.cornerRadii.clone();
-            double factor=1;int[][] edges={{0,1},{3,2},{0,3},{1,2}};
-            for(int i=0;i<4;i++){double sum=(double)radii[edges[i][0]]+radii[edges[i][1]];if(sum>0)factor=Math.min(factor,(i<2?w:h)/sum);}
-            for(int i=0;i<4;i++)radii[i]*=Math.max(0,factor);
-            outer=inset(box,radii,0,0,0,0);
-            // Fills and clips never need the four side paths or inner ring.
-            if(!n.hasBorder){
-                widths=null;ring=null;center=null;wedges=null;
-                return;
-            }
-            widths=n.borderWidths.clone();
-            for(int axis=0;axis<2;axis++){double sum=(double)widths[axis]+widths[axis+2];float limit=axis==0?w:h;if(sum>limit&&sum>0){double f=Math.max(0,limit)/sum;widths[axis]*=f;widths[axis+2]*=f;}}
-            float l=widths[0],t=widths[1],r=widths[2],b=widths[3],x=box.left,y=box.top;
-            ring=new android.graphics.Path(outer);ring.addPath(inset(box,radii,l,t,r,b));ring.setFillType(android.graphics.Path.FillType.EVEN_ODD);
-            center=inset(box,radii,l/2,t/2,r/2,b/2);
-            // Side ownership must extend through the rounded corners into the interior.
-            // Stopping at the inner border rectangle cuts the curved parts out of the ring.
-            double reach=Math.min(l+r>0?w/((double)l+r):Double.POSITIVE_INFINITY,t+b>0?h/((double)t+b):Double.POSITIVE_INFINITY);
-            if(!Double.isFinite(reach))reach=1;
-            float il=x+(float)(l*reach),it=y+(float)(t*reach),ir=x+w-(float)(r*reach),ib=y+h-(float)(b*reach);
-            wedges=new android.graphics.Path[]{polygon(x,y,il,it,il,ib,x,y+h),polygon(x,y,x+w,y,ir,it,il,it),polygon(x+w,y,x+w,y+h,ir,ib,ir,it),polygon(x,y+h,il,ib,ir,ib,x+w,y+h)};
-        }
-        static android.graphics.Path polygon(float... p){android.graphics.Path path=new android.graphics.Path();path.moveTo(p[0],p[1]);for(int i=2;i<p.length;i+=2)path.lineTo(p[i],p[i+1]);path.close();return path;}
-        static android.graphics.Path inset(android.graphics.RectF box,float[] r,float l,float t,float right,float b){
-            android.graphics.Path path=new android.graphics.Path();float w=box.width()-l-right,h=box.height()-t-b;if(w<=0||h<=0)return path;
-            float[] rr={Math.max(0,r[0]-l),Math.max(0,r[0]-t),Math.max(0,r[1]-right),Math.max(0,r[1]-t),Math.max(0,r[2]-right),Math.max(0,r[2]-b),Math.max(0,r[3]-l),Math.max(0,r[3]-b)};
-            double factor=1;int[][] sums={{0,2},{6,4},{1,7},{3,5}};
-            for(int i=0;i<4;i++){double sum=(double)rr[sums[i][0]]+rr[sums[i][1]];if(sum>0)factor=Math.min(factor,(i<2?w:h)/sum);}
-            for(int i=0;i<8;i++)rr[i]*=factor;
-            path.addRoundRect(new android.graphics.RectF(box.left+l,box.top+t,box.right-right,box.bottom-b),rr,android.graphics.Path.Direction.CW);return path;
-        }
-    }
-    private static void drawBorders(android.graphics.Canvas canvas,NodeView node,BoxShape shape){
-        android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        boolean uniformSolid=true;
-        for(int i=0;i<4;i++)uniformSolid &= node.borderStyles[i]==0 && node.borderColors[i]==node.borderColors[0];
-        if(uniformSolid){
-            paint.setColor(node.borderColors[0]);canvas.drawPath(shape.ring,paint);return;
-        }
-        for(int i=0;i<4;i++){float width=shape.widths[i];if(width<=0 || android.graphics.Color.alpha(node.borderColors[i])==0)continue;
-            int save=canvas.save();canvas.clipPath(shape.ring);canvas.clipPath(shape.wedges[i]);paint.setColor(node.borderColors[i]);
-            if(node.borderStyles[i]==0){paint.setStyle(android.graphics.Paint.Style.FILL);paint.setPathEffect(null);canvas.drawPaint(paint);}
-            else {paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(width);paint.setStrokeCap(node.borderStyles[i]==2?android.graphics.Paint.Cap.ROUND:android.graphics.Paint.Cap.BUTT);paint.setPathEffect(new android.graphics.DashPathEffect(new float[]{node.borderStyles[i]==1?3*width:0.001f*width,2*width},0));canvas.drawPath(shape.center,paint);}
-            canvas.restoreToCount(save);
-        }
-    }
     // Creating a node reaches this up to four times (configure, gradient, visual,
     // decoration). The drawable reads its NodeView when it draws, so one per view is
     // enough: a change only drops the cached shadow and redraws.
     private void applyBox(NodeView n){
-        if(n.box!=null){n.box.changed();n.invalidateOutline();return;}
-        n.box=new BoxDrawable(n);
-        n.setBackground(n.kind==3?new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33000000),n.box,null):n.box);
-        n.setLayerType(View.LAYER_TYPE_NONE,null);
-        n.setClipToOutline(false);n.invalidateOutline();
+        if(n.box==null && BoxDrawable.isNeeded(n)){
+            n.box=new BoxDrawable(n);
+            if(n.kind==3)n.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33000000),n.box,null));
+        }
+        if(n.box!=null)n.box.changed();
+        n.invalidate();
     }
-    private static final class BoxDrawable extends android.graphics.drawable.Drawable {
-        final NodeView node;
-        final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        android.graphics.Bitmap shadow;
-        android.graphics.RectF shadowBounds;
-        BoxDrawable(NodeView node){this.node=node;}
-        void changed(){shadow=null;shadowBounds=null;invalidateSelf();}
-        @Override protected void onBoundsChange(android.graphics.Rect bounds){shadow=null;shadowBounds=null;}
-        private void drawShadow(android.graphics.Canvas canvas,BoxShape shape){
-            android.graphics.RectF r=shape.bounds;
-            if(node.clip || (node.shadowColor>>>24)==0 || r.width()<=0 || r.height()<=0)return;
-            if(shadow==null){
-                // Rasterize only the shadow in a bounded software surface; keep native controls accelerated.
-                float pad=node.shadowBlur*3+Math.max(Math.abs(node.shadowX),Math.abs(node.shadowY))+2;
-                shadowBounds=new android.graphics.RectF(r.left-pad,r.top-pad,r.right+pad,r.bottom+pad);
-                float scale=Math.min(1f,2048f/Math.max(shadowBounds.width(),shadowBounds.height()));
-                int w=Math.max(1,Math.round(shadowBounds.width()*scale)),h=Math.max(1,Math.round(shadowBounds.height()*scale));
-                shadow=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
-                android.graphics.Canvas software=new android.graphics.Canvas(shadow);
-                software.scale(scale,scale);software.translate(-shadowBounds.left,-shadowBounds.top);
-                android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                p.setColor(android.graphics.Color.BLACK);
-                p.setShadowLayer(Math.max(0.001f,node.shadowBlur),node.shadowX,node.shadowY,node.shadowColor);
-                software.drawPath(shape.outer,p);
-                p.clearShadowLayer();p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
-                software.drawPath(shape.outer,p);
-            }
-            canvas.drawBitmap(shadow,null,shadowBounds,null);
-        }
-        @Override public void draw(android.graphics.Canvas canvas){
-            boolean fill=(node.boxColor>>>24)!=0 || paint.getColorFilter()!=null;
-            boolean castsShadow=!node.clip && (node.shadowColor>>>24)!=0;
-            if(!fill && !castsShadow && node.gradientKind==0 && node.backgroundBitmap==null)return;
-            BoxShape shape=shape();
-            android.graphics.RectF r=shape.bounds;
-            if(castsShadow)drawShadow(canvas,shape);
-            paint.setStyle(android.graphics.Paint.Style.FILL);
-            if(fill){
-                paint.setColor(node.boxColor);
-                canvas.drawPath(shape.outer,paint);
-            }
-            if(node.gradientKind!=0 && r.width()>0 && r.height()>0){
-                float sx=r.left+node.gradientSx*r.width(),sy=r.top+node.gradientSy*r.height();
-                android.graphics.Shader shader;
-                if(node.gradientKind==2)shader=new android.graphics.RadialGradient(sx,sy,Math.max(0.001f,node.gradientEx*Math.min(r.width(),r.height())),node.gradientColors,node.gradientOffsets,android.graphics.Shader.TileMode.CLAMP);
-                else if(node.gradientKind==3){
-                    shader=new android.graphics.SweepGradient(sx,sy,node.gradientColors,node.gradientOffsets);
-                    android.graphics.Matrix matrix=new android.graphics.Matrix();matrix.setRotate(-90,sx,sy);shader.setLocalMatrix(matrix);
-                }else shader=new android.graphics.LinearGradient(sx,sy,r.left+node.gradientEx*r.width(),r.top+node.gradientEy*r.height(),node.gradientColors,node.gradientOffsets,android.graphics.Shader.TileMode.CLAMP);
-                paint.setColor(android.graphics.Color.WHITE);paint.setShader(shader);canvas.drawPath(shape.outer,paint);paint.setShader(null);
-            }
-            if(node.backgroundBitmap!=null && r.width()>0 && r.height()>0){
-                float w=node.backgroundBitmap.getWidth(),h=node.backgroundBitmap.getHeight();
-                float contain=Math.min(r.width()/w,r.height()/h),scale=contain;
-                if(node.backgroundFit==1)scale=Math.max(r.width()/w,r.height()/h);
-                else if(node.backgroundFit==3)scale=1;else if(node.backgroundFit==4)scale=Math.min(1,contain);
-                float dw=node.backgroundFit==2?r.width():w*scale,dh=node.backgroundFit==2?r.height():h*scale;
-                android.graphics.RectF dst=new android.graphics.RectF(r.centerX()-dw/2,r.centerY()-dh/2,r.centerX()+dw/2,r.centerY()+dh/2);
-                android.graphics.Path clip=shape.outer;
-                int save=canvas.save();canvas.clipPath(clip);paint.setColor(android.graphics.Color.WHITE);paint.setFilterBitmap(true);
-                canvas.drawBitmap(node.backgroundBitmap,null,dst,paint);canvas.restoreToCount(save);
-            }
-
-        }
-        private BoxShape shape(){
-            android.graphics.Rect b=getBounds();
-            return node.shape(b.left,b.top,b.right,b.bottom);
-        }
-        @Override public void getOutline(android.graphics.Outline outline){if(getBounds().width()>0&&getBounds().height()>0)outline.setConvexPath(shape().outer);else outline.setEmpty();}
-        @Override public void setAlpha(int alpha){paint.setAlpha(alpha);}
-        @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);}
-        @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
-    }
-
     private static void configureInput(EditText field,int keyboard,int action,int capitalization,int autofill,int flags){
         int start=field.getSelectionStart(),end=field.getSelectionEnd();
         boolean password=(flags&1)!=0,multiline=(flags&2)!=0,correct=(flags&4)!=0 && !password;
@@ -833,56 +786,20 @@ private void publishActivation(android.content.Intent intent) {
             }
         }finally{n.updating=false;}
     }
-    private final android.util.LruCache<Long,android.graphics.Bitmap> decodedImages = new android.util.LruCache<Long,android.graphics.Bitmap>(32*1024*1024){
-        @Override protected int sizeOf(Long key,android.graphics.Bitmap bitmap){return bitmap.getAllocationByteCount();}
-    };
     private static int imageOrientation(byte[] data){
         try{return new android.media.ExifInterface(new java.io.ByteArrayInputStream(data)).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,1);}
         catch(java.io.IOException ignored){return 1;}
     }
-    /** The decoded bitmap for the core's interned payload id; with only the id given and no cache entry it returns null so the core resends the bytes. */
-    private android.graphics.Bitmap decodeImage(long id,byte[] data){
-        android.graphics.Bitmap bitmap=id==0?null:decodedImages.get(id);
-        if(bitmap==null && data!=null){
-            // Decompression-bomb guard: read the header first and refuse oversized images before any pixel allocation.
-            android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;
-            android.graphics.BitmapFactory.decodeByteArray(data,0,data.length,bounds);
-            if(bounds.outWidth>16384 || bounds.outHeight>16384 || (long)bounds.outWidth*(long)bounds.outHeight>64_000_000L)throw new IllegalArgumentException("Image dimensions exceed limit");
-            bitmap=android.graphics.BitmapFactory.decodeByteArray(data,0,data.length);
-            if(bitmap==null)throw new IllegalArgumentException("Invalid encoded image");
-            int orientation=imageOrientation(data);
-            android.graphics.Matrix transform=new android.graphics.Matrix();
-            switch(orientation){
-                case 2:transform.setScale(-1,1);break;
-                case 3:transform.setRotate(180);break;
-                case 4:transform.setScale(1,-1);break;
-                case 5:transform.setRotate(90);transform.postScale(-1,1);break;
-                case 6:transform.setRotate(90);break;
-                case 7:transform.setRotate(-90);transform.postScale(-1,1);break;
-                case 8:transform.setRotate(-90);break;
-            }
-            if(!transform.isIdentity()){
-                android.graphics.Bitmap upright=android.graphics.Bitmap.createBitmap(bitmap,0,0,bitmap.getWidth(),bitmap.getHeight(),transform,true);
-                if(upright!=bitmap)bitmap.recycle();
-                bitmap=upright;
-            }
-            if(id!=0)decodedImages.put(id,bitmap);
-        }
-        return bitmap;
-    }
-    public boolean backgroundImage(View view,long id,byte[] data,int fit){
+    private final DecodedImages images = new DecodedImages(this::displayImage);
+    private void displayImage(View view,android.graphics.Bitmap bitmap){
         NodeView node=(NodeView)view;
-        if(id==0 && (data==null || data.length==0))node.backgroundBitmap=null;
-        else{
-            android.graphics.Bitmap bitmap=decodeImage(id,data);
-            if(bitmap==null){
-                if(data==null)return false;
-                throw new IllegalArgumentException("Invalid background image");
-            }
-            node.backgroundBitmap=bitmap;
-        }
-        node.backgroundFit=fit;applyBox(node);
-        return true;
+        if(node.content instanceof ImageView)((ImageView)node.content).setImageBitmap(bitmap);
+        else{node.backgroundBitmap=bitmap;applyBox(node);}
+    }
+    public boolean backgroundImage(View view,long id,byte[] data,int fit,float width,float height){
+        NodeView node=(NodeView)view;
+        if(node.backgroundFit!=fit){node.backgroundFit=fit;applyBox(node);}
+        return image(view,id,data,width,height);
     }
     public void imageTint(View view,boolean enabled,int color){
         ImageView image=(ImageView)((NodeView)view).content;
@@ -892,17 +809,12 @@ private void publishActivation(android.content.Intent intent) {
         ImageView image=(ImageView)((NodeView)view).content;
         image.setScaleType(new ImageView.ScaleType[]{ImageView.ScaleType.FIT_CENTER,ImageView.ScaleType.CENTER_CROP,ImageView.ScaleType.FIT_XY,ImageView.ScaleType.CENTER,ImageView.ScaleType.CENTER_INSIDE}[fit]);
     }
-    public boolean image(View view,long id,byte[] data){
-        android.graphics.Bitmap image=decodeImage(id,data);
-        if(image==null){
-            if(data==null)return false;
-            throw new IllegalArgumentException("Invalid encoded image");
-        }
-        ((ImageView)((NodeView)view).content).setImageBitmap(image);
-        return true;
+    public boolean image(View view,long id,byte[] data,float width,float height){
+        return images.show(view,id,data,width*density,height*density);
     }
     public void frame(View view,float x,float y,float w,float h){
         NodeView n=(NodeView)view;n.x=x*density;n.y=y*density;n.w=w*density;n.h=h*density;
+        if(n.text!=null)n.text.place(n.contentWidth(Math.round(n.w)));
         n.requestLayout();if(n.getParent()!=null)((View)n.getParent()).requestLayout();
     }
     private void navigationBack(NodeView page) {
@@ -1595,9 +1507,10 @@ private void publishActivation(android.content.Intent intent) {
             case 4:web.loadUrl(argument);break;
         }
     }
-    /** Called before a deleted node's view is removed: WebViews must be destroyed explicitly. */
+    /** Called before a deleted node's view is removed. WebViews must be destroyed explicitly. */
     public void releaseNode(View view){
         NodeView n=(NodeView)view;
+        n.detachPlatformView();
         if(n.content instanceof android.webkit.WebView web){
             remove(n);n.removeView(web);
             if(n.bridge!=null){web.removeJavascriptInterface(n.bridge.rawName);n.bridge.revoke();n.bridge=null;}
@@ -1670,10 +1583,11 @@ private void publishActivation(android.content.Intent intent) {
         if(state==null)return;
         state.done=true;dialogs.remove(request);state.dialog.dismiss();
     }
-    public float[] measure(int kind,String text,float font,float width,byte[] data,String family,int weight,boolean italic,int alignment,int maxLines,int overflow,float letterSpacing,float lineHeight,int decoration,byte[] runs,String axes,int keyboard,int action,int capitalization,int autofill,int flags){
+    public float[] measure(int kind,String text,float font,float width,byte[] data,String family,int weight,boolean italic,int alignment,int maxLines,int overflow,float letterSpacing,float lineHeight,int decoration,byte[] runs,String axes,int keyboard,int action,int capitalization,int autofill,int flags,boolean rtl){
+        if(kind==2)return measureText(new TextSpec(text,font,new TextSpec.Style(family,weight,italic,alignment,maxLines,overflow,letterSpacing,lineHeight,decoration),axes,TextRuns.of(runs),rtl),width);
         View v=measureControls.get(kind);
         if(v==null) switch(kind){
-            case 2:v=measureText;break;case 3:v=measureButton;break;
+            case 3:v=measureButton;break;
             case 5:v=new EditText(this);break;case 6:v=new android.widget.Switch(this);break;
             case 7:v=new SeekBar(this);break;
             case 12:v=new android.widget.RadioButton(this);break;
@@ -1697,7 +1611,6 @@ private void publishActivation(android.content.Intent intent) {
         }
         if(v instanceof TextView){textStyle((TextView)v,text,font,0xff000000);applyTypography((TextView)v,kind,family,weight,italic,alignment,maxLines,overflow,letterSpacing,lineHeight,decoration);}
         if(v instanceof TextView)((TextView)v).setFontVariationSettings(axes==null||axes.isEmpty()?null:axes);
-        if(kind==2)applyRuns((TextView)v,runs,axes);
         if(kind==5)configureInput((EditText)v,keyboard,action,capitalization,autofill,flags);
         if(kind==5 || kind==7)v.setMinimumWidth(Math.round(120*density));
         int spec=width<0?View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED):View.MeasureSpec.makeMeasureSpec(Math.max(0,Math.round(width*density)),View.MeasureSpec.AT_MOST);
@@ -1705,8 +1618,20 @@ private void publishActivation(android.content.Intent intent) {
         v.measure(spec,View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
         return new float[]{v.getMeasuredWidth()/density,v.getMeasuredHeight()/density};
     }
+    private float[] measureText(TextSpec spec,float width){
+        int[] size=texts.measure(spec,width<0?TextLayouts.UNBOUNDED:Math.max(0,Math.round(width*density)));
+        return new float[]{size[0]/density,size[1]/density};
+    }
+    // How a virtual list holds its position when rows change. See docs/protocol.md, opcode 42.
+    public void scrollAnchor(View view,int jump,float shift,float tolerance,boolean end){
+        ((NativeCollection)((NodeView)view).content).requestPosition(jump,shift,tolerance,end);
+    }
     public void scrollPosition(View view,int revision,float offset,boolean observe){
         NodeView node=(NodeView)view;
+        if(node.content instanceof NativeCollection && ((NativeCollection)node.content).hasPositionRules()){
+            node.scrollRevision=revision;node.observeScroll=observe;node.requestedScroll=Math.round(offset*density);
+            node.requestLayout();return;
+        }
         boolean changed=node.scrollRevision!=revision;
         node.scrollRevision=revision;node.observeScroll=observe;
         if(changed){node.requestedScroll=Math.round(offset*density);node.pendingScroll=true;}
@@ -1794,93 +1719,6 @@ private void publishActivation(android.content.Intent intent) {
                 }
             }
         }
-    }
-
-    // RecyclerView owns cell lifetimes; managed row subtrees remain keyed by node ID.
-    private static final class NativeCollection extends RecyclerView {
-        final NodeView owner;
-        final LinearLayoutManager manager;
-        final Rows adapter;
-        View[] rows=new View[0];
-        int[] offsets=new int[]{0};
-        boolean applying=false,contain=true;
-        int pendingOffset=-1;
-        NativeCollection(NativeHost host,NodeView owner){
-            super(host);this.owner=owner;
-            manager=new LinearLayoutManager(host);
-            manager.setItemPrefetchEnabled(false);
-            setLayoutManager(manager);setItemAnimator(null);setItemViewCacheSize(0);
-            getRecycledViewPool().setMaxRecycledViews(0,32);
-            adapter=new Rows();adapter.setHasStableIds(true);setAdapter(adapter);
-            setClipChildren(true);setClipToPadding(true);
-            addOnScrollListener(new OnScrollListener(){@Override public void onScrolled(RecyclerView view,int dx,int dy){report();}});
-        }
-        void setContain(boolean value){
-            contain=value;
-            if(value){stopNestedScroll(androidx.core.view.ViewCompat.TYPE_TOUCH);stopNestedScroll(androidx.core.view.ViewCompat.TYPE_NON_TOUCH);}
-            setNestedScrollingEnabled(!value);
-        }
-        int offset(){
-            if(pendingOffset>=0)return pendingOffset;
-            int first=manager.findFirstVisibleItemPosition();
-            View view=first==NO_POSITION?null:manager.findViewByPosition(first);
-            return view==null?0:Math.max(0,offsets[Math.min(first,rows.length)]-manager.getDecoratedTop(view));
-        }
-        void update(View[] next,float[] logical){
-            float density=getResources().getDisplayMetrics().density;
-            int[] nextOffsets=new int[logical.length];
-            for(int i=0;i<logical.length;i++)nextOffsets[i]=Math.round(logical[i]*density);
-            boolean changed=!java.util.Arrays.equals(rows,next)||!java.util.Arrays.equals(offsets,nextOffsets);
-            if(!changed && !owner.pendingScroll)return;
-            int target=owner.pendingScroll?owner.requestedScroll:offset();
-            View[] oldRows=rows;int[] oldOffsets=offsets;
-            applying=true;
-            DiffUtil.DiffResult diff=DiffUtil.calculateDiff(new DiffUtil.Callback(){
-                public int getOldListSize(){return oldRows.length;}
-                public int getNewListSize(){return next.length;}
-                public boolean areItemsTheSame(int a,int b){return ((NodeView)oldRows[a]).nodeId==((NodeView)next[b]).nodeId;}
-                public boolean areContentsTheSame(int a,int b){return oldRows[a]==next[b] && oldOffsets[a+1]-oldOffsets[a]==nextOffsets[b+1]-nextOffsets[b];}
-            },false);
-            rows=next;offsets=nextOffsets;
-            diff.dispatchUpdatesTo(adapter);
-            target=Math.min(target,Math.max(0,offsets[offsets.length-1]-getHeight()));
-            int position=0;while(position+1<rows.length && offsets[position+1]<=target)position++;
-            if(rows.length>0)manager.scrollToPositionWithOffset(position,offsets[position]-target);
-            pendingOffset=target;owner.pendingScroll=false;
-            requestLayout();
-        }
-        @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
-            super.onLayout(changed,l,t,r,b);
-            applying=false;pendingOffset=-1;report();
-        }
-        void report(){
-            if(applying||!owner.observeScroll||owner.pendingScroll||getHeight()==0)return;
-            float density=getResources().getDisplayMetrics().density;
-            float position=offset()/density,viewport=getHeight()/density;
-            if(position==owner.lastOffset && viewport==owner.lastViewport && owner.lastScrollRevision==owner.scrollRevision)return;
-            owner.lastOffset=position;owner.lastViewport=viewport;owner.lastScrollRevision=owner.scrollRevision;
-            emit(owner.nodeId,10,position,owner.scrollRevision+":"+viewport);
-        }
-        @Override public boolean dispatchTouchEvent(MotionEvent event){
-            if(event.getActionMasked()==MotionEvent.ACTION_DOWN && contain && getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
-            try{return super.dispatchTouchEvent(event);}finally{
-                if((event.getActionMasked()==MotionEvent.ACTION_UP||event.getActionMasked()==MotionEvent.ACTION_CANCEL)&&getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);
-            }
-        }
-        final class Rows extends RecyclerView.Adapter<Cell> {
-            @Override public int getItemCount(){return rows.length;}
-            @Override public long getItemId(int position){return Integer.toUnsignedLong(((NodeView)rows[position]).nodeId);}
-            @Override public Cell onCreateViewHolder(ViewGroup parent,int type){return new Cell(new FrameLayout(getContext()));}
-            @Override public void onBindViewHolder(Cell cell,int position){
-                FrameLayout box=(FrameLayout)cell.itemView;
-                box.removeAllViews();
-                View row=rows[position];if(row.getParent()!=null)((ViewGroup)row.getParent()).removeView(row);
-                box.setLayoutParams(new RecyclerView.LayoutParams(LayoutParams.MATCH_PARENT,Math.max(0,offsets[position+1]-offsets[position])));
-                box.addView(row,new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.MATCH_PARENT));
-            }
-            @Override public void onViewRecycled(Cell cell){((FrameLayout)cell.itemView).removeAllViews();super.onViewRecycled(cell);}
-        }
-        static final class Cell extends RecyclerView.ViewHolder {Cell(FrameLayout box){super(box);}}
     }
 
     // Gesture recognizers (opcode 60), pull-to-refresh (61) and row swipe actions (62).
@@ -2207,7 +2045,7 @@ private void publishActivation(android.content.Intent intent) {
         }
     }
 
-    private static final class NodeView extends ViewGroup {
+    static final class NodeView extends ViewGroup {
         android.graphics.Matrix projection;
         android.graphics.Bitmap backgroundBitmap;int backgroundFit=1;
         int gradientKind;float[] gradientOffsets;int[] gradientColors;float gradientSx,gradientSy,gradientEx,gradientEy;
@@ -2253,8 +2091,9 @@ private void publishActivation(android.content.Intent intent) {
             if (host.backNavigation == this) { host.backNavigation = null; host.updateBack(0, false); }
             super.onDetachedFromWindow();
         }
-        String fontAxes="";
         A11y a11y;boolean mergedAway;
+        /** What a text node draws itself, null on every other node. */
+        TextContent text;
         String[] tabLabels; int[] tabIcons;
         // Picker: placeholder row offset, committed selection and Spinner mode.
         int pickerOffset, pickerSelected=-1, pickerStyle=-1;
@@ -2286,7 +2125,7 @@ private void publishActivation(android.content.Intent intent) {
                 case 14:{com.google.android.material.bottomnavigation.BottomNavigationView bar=newBottomNavigation(host);content=bar;
                     bar.setOnItemSelectedListener(item->{if(!updating && isEnabled())emit(id,3,item.getItemId()-1, "");return true;});break;}
                 case 13:content=new android.widget.Toolbar(host);break;
-                case 2:content=new TextView(host);break;
+                case 2:text=new TextContent(host.texts);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);break;
                 case 3:content=new Button(host){@Override public void setPressed(boolean pressed){boolean changed=isPressed()!=pressed;super.setPressed(pressed);if(changed)emit(id,7,pressed?1:0,"");}};content.setOnClickListener(v->emitClick(id));break;
                 case 4:{if(virtualized){content=new NativeCollection(host,this);break;}NativeScroll scroll=new NativeScroll(host);scroll.setNestedScrollingEnabled(true);scroll.setClipChildren(true);scroll.setClipToPadding(true);document=new NodeView(host,0,1);scroll.addView(document);content=scroll;break;}
                 case 5:{EditText field=new EditText(host);content=field;field.setSingleLine(true);
@@ -2335,25 +2174,52 @@ private void publishActivation(android.content.Intent intent) {
         // One geometry per view. Decoration changes clear it and bounds changes
         // replace it. Never retain paths from previous sizes or other views.
         private BoxShape boxShape;
+        private BoxBorder boxBorder;
         private boolean hasBorder;
-        private BoxShape shape(int left,int top,int right,int bottom){
-            if(boxShape!=null){
-                android.graphics.RectF b=boxShape.bounds;
-                if(b.left==left && b.top==top && b.right==right && b.bottom==bottom)return boxShape;
-            }
-            return boxShape=new BoxShape(this,new android.graphics.RectF(left,top,right,bottom));
+        BoxShape shape(int left,int top,int right,int bottom){
+            if(boxShape!=null && boxShape.fits(left,top,right,bottom))return boxShape;
+            boxBorder=null;
+            return boxShape=new BoxShape(cornerRadii,new android.graphics.RectF(left,top,right,bottom));
         }
         @Override protected void dispatchDraw(android.graphics.Canvas canvas){
-            if(!clip && !hasBorder){
-                super.dispatchDraw(canvas);
-                return;
-            }
+            if(kind!=3 && box!=null){box.setBounds(0,0,getWidth(),getHeight());box.draw(canvas);}
+            if(!clip && !hasBorder){drawContent(canvas);return;}
             BoxShape shape=shape(0,0,getWidth(),getHeight());
             int save=canvas.save();
-            if(clip)canvas.clipPath(shape.outer);
-            super.dispatchDraw(canvas);
+            if(clip)shape.clip(canvas);
+            drawContent(canvas);
             canvas.restoreToCount(save);
-            if(hasBorder)drawBorders(canvas,this,shape);
+            if(!hasBorder)return;
+            if(boxBorder==null)boxBorder=new BoxBorder(shape,borderWidths,borderColors,borderStyles);
+            boxBorder.draw(canvas);
+        }
+        private void drawContent(android.graphics.Canvas canvas){
+            super.dispatchDraw(canvas);
+            if(text==null)return;
+            int saved=canvas.save();
+            canvas.translate(Math.round(paddingLeft),Math.round(paddingTop));
+            text.draw(canvas,contentWidth(getWidth()),contentHeight(getHeight()));
+            canvas.restoreToCount(saved);
+        }
+        int contentWidth(int width){return Math.max(0,Math.round(width-(kind==4?0:paddingLeft+paddingRight)));}
+        private int contentHeight(int height){return Math.max(0,Math.round(height-(kind==4?0:paddingTop+paddingBottom)));}
+        /** A changed text is only drawn again. Its size, if that changes too, arrives as a new frame. */
+        void showText(String value,float fontSize,int color){
+            if(text.configure(value,fontSize,color))TextContent.announceChange(this);
+            invalidate();
+        }
+        @Override public CharSequence getAccessibilityClassName(){return text==null?super.getAccessibilityClassName():TextView.class.getName();}
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info){
+            super.onInitializeAccessibilityNodeInfo(info);
+            if(text!=null)info.setText(text.text());
+        }
+        @Override public void onPopulateAccessibilityEvent(android.view.accessibility.AccessibilityEvent event){
+            super.onPopulateAccessibilityEvent(event);
+            if(text!=null && !text.text().isEmpty())event.getText().add(text.text());
+        }
+        @Override public void onProvideStructure(android.view.ViewStructure structure){
+            super.onProvideStructure(structure);
+            if(text!=null)structure.setText(text.text());
         }
         public void mountPlatformView(int nodeId, String type) {
             if (kind != 16 || !(content instanceof FrameLayout slot) || type == null) return;
@@ -2370,7 +2236,7 @@ private void publishActivation(android.content.Intent intent) {
             platformChild = child;
             slot.addView(child, new FrameLayout.LayoutParams(-1, -1));
         }
-        public void detachPlatformView() {
+        void detachPlatformView() {
             if (platformChild != null && mountedFactory != null) mountedFactory.detach(platformChild, nodeId);
             if (content instanceof ViewGroup slot) slot.removeAllViews();
             platformChild = null;
@@ -2387,7 +2253,7 @@ private void publishActivation(android.content.Intent intent) {
             for(int i=0;i<getChildCount();i++){
                 View v=getChildAt(i);int cw,ch;
                 if(DECOR.equals(v.getTag()))continue;
-                if(v==content){cw=Math.max(0,Math.round(measuredW-(kind==4?0:paddingLeft+paddingRight)));ch=Math.max(0,Math.round(measuredH-(kind==4?0:paddingTop+paddingBottom)));}
+                if(v==content){cw=contentWidth(measuredW);ch=contentHeight(measuredH);}
                 else{NodeView n=(NodeView)v;cw=Math.max(0,Math.round(n.w));ch=Math.max(0,Math.round(n.h));}
                 v.measure(MeasureSpec.makeMeasureSpec(cw,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(ch,MeasureSpec.EXACTLY));
             }

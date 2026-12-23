@@ -6,7 +6,7 @@
 //! the column is held at that size and laid out again.
 
 use super::{layout_tree::LayoutTree, style::flex_direction, Model, Node};
-use std::collections::HashMap;
+use crate::ids::IdMap;
 use taffy::prelude::*;
 
 /// Rounding tolerance of sums of item sizes, in logical units.
@@ -26,7 +26,7 @@ pub(super) fn is_limited_column(node: &Node) -> bool {
 }
 
 /// Returns columns held by an earlier layout to their own styles.
-pub(super) fn release(model: &Model, tree: &mut LayoutTree, ids: &HashMap<u32, NodeId>) {
+pub(super) fn release(model: &Model, tree: &mut LayoutTree, ids: &IdMap<NodeId>) {
     for id in &model.limited_columns {
         let Some(column) = ids.get(id).copied() else {
             continue;
@@ -43,7 +43,7 @@ pub(super) fn release(model: &Model, tree: &mut LayoutTree, ids: &HashMap<u32, N
 }
 
 /// Holds the outermost columns whose items did not wrap. True asks for another layout.
-pub(super) fn hold(model: &Model, tree: &mut LayoutTree, ids: &HashMap<u32, NodeId>) -> bool {
+pub(super) fn hold(model: &Model, tree: &mut LayoutTree, ids: &IdMap<NodeId>) -> bool {
     let mut unwrapped = vec![];
     for id in &model.limited_columns {
         if *id != model.root
@@ -90,7 +90,7 @@ fn parent_is_column(model: &Model, id: u32) -> bool {
 }
 
 /// Whether all items share one line that is too high, or that was shrunk to fit.
-fn overflows(model: &Model, id: u32, tree: &LayoutTree, ids: &HashMap<u32, NodeId>) -> bool {
+fn overflows(model: &Model, id: u32, tree: &LayoutTree, ids: &IdMap<NodeId>) -> bool {
     let node = &model.nodes[&id];
     let gap = node.advanced_layout.row_gap.unwrap_or(node.layout.gap);
     let (mut items, mut total, mut shrinks) = (0, -gap, false);

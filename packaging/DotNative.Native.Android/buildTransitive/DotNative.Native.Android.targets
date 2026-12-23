@@ -1,8 +1,8 @@
 <Project>
-  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
-    <DotNativeCoreArchive>$(MSBuildThisFileDirectory)../runtimes/linux-bionic-arm64/native/libcore.a</DotNativeCoreArchive>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' or '$(RuntimeIdentifier)' == 'linux-bionic-arm'">
+    <DotNativeCoreArchive>$(MSBuildThisFileDirectory)../runtimes/$(RuntimeIdentifier)/native/libcore.a</DotNativeCoreArchive>
   </PropertyGroup>
-  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' or '$(RuntimeIdentifier)' == 'linux-bionic-arm'">
     <NativeFileReference Include="$(DotNativeCoreArchive)" />
     <NativeLibrary Include="$(DotNativeCoreArchive)" />
     <DirectPInvoke Include="core" />

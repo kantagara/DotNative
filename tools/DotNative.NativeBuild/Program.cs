@@ -27,7 +27,7 @@ var entries = Entries("plugin-entries.txt");
 foreach (var entry in entries)
     if (!Regex.IsMatch(entry, "^[A-Za-z_][A-Za-z0-9_]*$"))
         throw new InvalidDataException("Invalid plugin entry.");
-if (rid == "linux-bionic-arm64")
+if (rid is "linux-bionic-arm64" or "linux-bionic-arm")
 {
     var generated = Path.Combine(output, "plugin-java");
     if (Directory.Exists(generated))

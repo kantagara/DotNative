@@ -174,6 +174,17 @@ creates no layout children, consumes no input and does not change intrinsic size
 Invalid encoded assets are rejected before the batch commits, including for
 fixed-size containers. Images use the existing 8 MiB encoded-asset limit.
 
+On Android an image is decoded once, no larger than its view needs, and kept in
+graphics memory only. A view that grows past its image gets the full resolution,
+so an animated size decodes at most twice. `ImageFit.None` always uses the full
+resolution. Use the same `ImageSource` object wherever a picture repeats: views
+share the decoded image. Images outside the screen are released when Android asks
+the app to free memory. Images over 16 KB are decoded on other threads, so
+scrolling does not wait for them: the view keeps its frame and is empty until the
+image is there, usually a few frames. An image that passed the check before the
+commit but cannot be decoded leaves the view empty, as on iOS. Code that draws a view into a software `Canvas` cannot
+show these images; use `PixelCopy` for screenshots in tests.
+
 ZIndex orders siblings from low to high. Equal values preserve child order;
 negative values are supported. It changes native stacking and hit-testing order,
 not flex/grid layout. Keyboard and accessibility traversal follow the native
@@ -514,9 +525,13 @@ configuration as visible controls. Visual-only changes bypass layout.
 `Button` and `RadioButton` implement `ITextFlow`, so the public C# API exposes
 line limits, wrapping/truncation, letter and line spacing, underline and
 strikethrough consistently with `Text`. UIKit/AppKit use attributed native
-titles, GTK uses the native Pango label, Android configures the native TextView,
+titles, GTK uses the native Pango label, Android configures the native Button and RadioButton,
 and Win32 uses the same DirectWrite layout for measurement and painting while
 retaining native control input and accessibility.
+
+On Android a `Text` is not a `TextView`. Its node draws the `StaticLayout` that measured the text, with the
+settings of a system text view, so a text is laid out once and looks the same. Screen readers read it from
+the node. Code or tests that search the view tree for a `TextView` find only buttons and text fields.
 
 The Win32 preview supports margins/padding/constraints/positioning, opacity,
 borders, translation, fonts, italic, underline/strikethrough and basic alignment.

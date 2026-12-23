@@ -1,6 +1,6 @@
 # DotNative
 
-**Developer preview · [0.1.0-rc.5 on NuGet](https://www.nuget.org/packages/DotNative/0.1.0-rc.5)**
+**Developer preview · [0.1.0-rc.6 on NuGet](https://www.nuget.org/packages/DotNative/0.1.0-rc.6)**
 
 APIs and platform coverage can change.
 

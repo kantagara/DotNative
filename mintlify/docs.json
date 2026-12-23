@@ -97,6 +97,7 @@
         "group": "Ship and test",
         "pages": [
           "mobile-release",
+          "android-app-thread",
           "crash-symbolication",
           "runtime-interaction-tests",
           "local-ci"

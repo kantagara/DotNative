@@ -328,6 +328,7 @@ Console.WriteLine("PASS Apple device schema compatibility and release signing/pr
 CliToolingTests.Run();
 NativeRequirementsTests.Run();
 AppleBundleIdentityTests.Run();
+AndroidRunnerTests.Run();
 BindingsBuildDirectoryTests.Run();
 MobileCoreTests.Run();
 CoreCommandTests.Run();

@@ -69,6 +69,18 @@ pub struct DesktopNavigation {
     pub title: std::sync::Arc<str>,
     pub items: Vec<(std::sync::Arc<str>, std::sync::Arc<str>)>,
 }
+/// Opcode 42 record of a virtual list: how it holds its position when rows change.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollAnchor {
+    /// The requested offset of opcode 35 applies when this value changes.
+    pub jump: u32,
+    /// Distance the managed anchor row moved since `jump`; a fallback for `list_anchor`.
+    pub shift: f32,
+    /// Follow the end while within this distance of it. Negative: never.
+    pub tolerance: f32,
+    /// The jump goes to the end; opcode 35 holds an estimate of it.
+    pub end: bool,
+}
 /// Opcode 55 presentation record of a `Kind::ModalHost` node.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct ModalOptions {

@@ -19,6 +19,7 @@ internal static partial class AppEntry
     {
         _skiaHost ??= new MobileSkiaHost(_skia!, host);
         _skia!.DispatchPendingEvents(host);
+        host.RenderPending();
         _skiaHost.Tick();
     }
 

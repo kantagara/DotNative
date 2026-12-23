@@ -1,63 +1,19 @@
+//! The native view of a virtual list. `layout` places the cells, `diff` compares
+//! two sets of rows and `update` applies a commit and keeps the reading position.
 //! All calls below require the main thread, proven by `MainThreadMarker`.
+mod diff;
+mod layout;
+mod update;
+
 use super::*;
+use crate::list_anchor::Follow;
+use diff::{index_path, index_paths, row_diff};
+use layout::{CollectionLayout, Geometry, SharedGeometry};
 use objc2::ClassType;
 use objc2_foundation::{NSArray, NSIndexPath, NSObjectProtocol};
-use objc2_ui_kit::{
-    UICollectionView, UICollectionViewCell, UICollectionViewLayout,
-    UICollectionViewLayoutAttributes,
-};
-use std::{cell::RefCell, collections::HashSet, rc::Rc};
+use objc2_ui_kit::{UICollectionView, UICollectionViewCell};
+use std::{cell::RefCell, rc::Rc};
 
-#[derive(Default)]
-struct Geometry {
-    frames: Vec<CGRect>,
-    size: CGSize,
-}
-pub(super) struct LayoutIvars {
-    geometry: Rc<RefCell<Geometry>>,
-}
-define_class!(
-    #[unsafe(super(UICollectionViewLayout))]
-    #[thread_kind=MainThreadOnly]
-    #[name="DotNativeCollectionLayout"]
-    #[ivars=LayoutIvars]
-    struct CollectionLayout;
-    impl CollectionLayout {
-        #[unsafe(method(collectionViewContentSize))]
-        fn content_size(&self) -> CGSize { self.ivars().geometry.borrow().size }
-        #[unsafe(method_id(layoutAttributesForElementsInRect:))]
-        fn attributes(&self, rect: CGRect) -> Retained<NSArray<UICollectionViewLayoutAttributes>> {
-            let data = self.ivars().geometry.borrow();
-            let attributes: Vec<_> = data.frames.iter().enumerate()
-                .filter(|(_, f)| f.origin.y + f.size.height >= rect.origin.y && f.origin.y <= rect.origin.y + rect.size.height)
-                .map(|(i, f)| attribute(i, *f, self.mtm())).collect();
-            NSArray::from_retained_slice(&attributes)
-        }
-        #[unsafe(method_id(layoutAttributesForItemAtIndexPath:))]
-        fn item(&self, path: &NSIndexPath) -> Option<Retained<UICollectionViewLayoutAttributes>> {
-            // SAFETY: `path` is the live NSIndexPath UIKit passed to this layout callback; `item`
-            //         takes no arguments and returns NSInteger.
-            let index: NSInteger = unsafe { msg_send![path, item] };
-            self.ivars().geometry.borrow().frames.get(index as usize).map(|f| attribute(index as usize, *f, self.mtm()))
-        }
-        #[unsafe(method(shouldInvalidateLayoutForBoundsChange:))]
-        fn bounds_changed(&self, bounds: CGRect) -> bool { bounds.size.width != self.ivars().geometry.borrow().size.width }
-    }
-);
-fn attribute(
-    index: usize,
-    frame: CGRect,
-    mtm: MainThreadMarker,
-) -> Retained<UICollectionViewLayoutAttributes> {
-    // SAFETY: `NSIndexPath::class()` is the NSIndexPath class; `indexPathForItem:inSection:` takes
-    //         two NSIntegers and returns a retained, non-null index path.
-    let path: Retained<NSIndexPath> = unsafe {
-        msg_send![NSIndexPath::class(), indexPathForItem: index as NSInteger, inSection: 0isize]
-    };
-    let value = UICollectionViewLayoutAttributes::layoutAttributesForCellWithIndexPath(&path, mtm);
-    value.setFrame(frame);
-    value
-}
 struct Row {
     id: u32,
     view: Retained<UIView>,
@@ -65,12 +21,17 @@ struct Row {
 pub(super) struct CollectionIvars {
     id: u32,
     rows: RefCell<Vec<Row>>,
-    geometry: Rc<RefCell<Geometry>>,
+    geometry: SharedGeometry,
     updating: Cell<bool>,
     revision: Cell<u32>,
     observed: Cell<bool>,
-    last: Cell<Option<(u32, f32, f32)>>,
+    last: Cell<Option<(u32, f32, f32, bool)>>,
     cell_count: Cell<u32>,
+    anchor: Cell<Option<crate::protocol::ScrollAnchor>>,
+    follow: Cell<Follow>,
+    viewport: Cell<CGFloat>,
+    /// Something other than a requested jump has moved the list since that jump.
+    moved: Cell<bool>,
 }
 define_class!(
     #[unsafe(super(UICollectionView))]
@@ -121,7 +82,13 @@ define_class!(
             for view in cell.contentView().subviews() { view.removeFromSuperview(); }
         }
         #[unsafe(method(scrollViewDidScroll:))]
-        fn scrolled(&self, _scroll: &UIScrollView) { self.report(); }
+        fn scrolled(&self, _scroll: &UIScrollView) {
+            if !self.ivars().updating.get() {
+                self.ivars().moved.set(true);
+                self.track(Follow::scrolled);
+            }
+            self.report();
+        }
     }
 );
 fn attach(cell: &UICollectionViewCell, view: &UIView) {
@@ -142,51 +109,10 @@ fn attach(cell: &UICollectionViewCell, view: &UIView) {
     }
 }
 
-/// Deleted indices (in the old list) and inserted indices (in the new list), or `None` when the
-/// change is not a pure removal/insertion (duplicates, reordered survivors) or too large to be
-/// worth a batch update.
-fn row_diff(old: &[u32], new: &[u32]) -> Option<(Vec<usize>, Vec<usize>)> {
-    let new_set: HashSet<u32> = new.iter().copied().collect();
-    let old_set: HashSet<u32> = old.iter().copied().collect();
-    if new_set.len() != new.len() || old_set.len() != old.len() {
-        return None;
-    }
-    let deleted: Vec<usize> = (0..old.len())
-        .filter(|&i| !new_set.contains(&old[i]))
-        .collect();
-    let inserted: Vec<usize> = (0..new.len())
-        .filter(|&i| !old_set.contains(&new[i]))
-        .collect();
-    if deleted.len() + inserted.len() > 64 {
-        return None;
-    }
-    let kept_old = old.iter().filter(|id| new_set.contains(id));
-    let kept_new = new.iter().filter(|id| old_set.contains(id));
-    kept_old.eq(kept_new).then_some((deleted, inserted))
-}
-fn index_paths(items: &[usize]) -> Retained<NSArray<NSIndexPath>> {
-    let paths: Vec<_> = items
-        .iter()
-        .map(|&i| {
-            // SAFETY: `NSIndexPath::class()` is the NSIndexPath class; `indexPathForItem:inSection:`
-            //         takes two NSIntegers and returns a retained, non-null index path.
-            let path: Retained<NSIndexPath> = unsafe {
-                msg_send![NSIndexPath::class(), indexPathForItem: i as NSInteger, inSection: 0isize]
-            };
-            path
-        })
-        .collect();
-    NSArray::from_retained_slice(&paths)
-}
 impl NativeCollection {
     pub(super) fn new(id: u32, mtm: MainThreadMarker) -> Retained<Self> {
-        let geometry = Rc::new(RefCell::new(Geometry::default()));
-        let layout = CollectionLayout::alloc(mtm).set_ivars(LayoutIvars {
-            geometry: geometry.clone(),
-        });
-        // SAFETY: `layout` comes from `alloc` with its ivars set on the main thread, so `init` is
-        //         the valid next step and returns the initialised layout.
-        let layout: Retained<CollectionLayout> = unsafe { msg_send![super(layout), init] };
+        let geometry = SharedGeometry::default();
+        let layout = CollectionLayout::new(geometry.clone(), mtm);
         let allocated = Self::alloc(mtm).set_ivars(CollectionIvars {
             id,
             rows: RefCell::new(Vec::new()),
@@ -196,6 +122,10 @@ impl NativeCollection {
             observed: Cell::new(false),
             last: Cell::new(None),
             cell_count: Cell::new(0),
+            anchor: Cell::new(None),
+            follow: Cell::new(Follow::default()),
+            viewport: Cell::new(0.),
+            moved: Cell::new(false),
         });
         // SAFETY: `allocated` comes from `alloc` with ivars initialised;
         //         `initWithFrame:collectionViewLayout:` is UICollectionView's designated
@@ -218,135 +148,18 @@ impl NativeCollection {
         view.setScrollsToTop(false);
         view
     }
-    pub(super) fn begin_update(&self) {
-        self.ivars().updating.set(true);
-    }
-    pub(super) fn configure(
-        &self,
-        engine: &Engine,
-        views: &HashMap<u32, Retained<UIView>>,
-        node: &Node,
-        new: bool,
-    ) {
+    fn track(&self, moved: fn(&mut Follow, f64, f64, f32, bool)) {
         let state = self.ivars();
-        let document_id = node.children[0];
-        let document = engine
-            .node(document_id)
-            .expect("validated virtual document");
-        let old_offset = self.contentOffset();
-        let old_ids: Vec<u32> = state.rows.borrow().iter().map(|r| r.id).collect();
-        let changed = old_ids != document.children;
-        let rows: Vec<Row> = document
-            .children
-            .iter()
-            .map(|id| Row {
-                id: *id,
-                view: views[id].clone(),
-            })
-            .collect();
-        let frame = engine.frame(document_id).expect("committed document");
-        let frames: Vec<_> = document
-            .children
-            .iter()
-            .map(|id| {
-                let f = engine.frame(*id).expect("committed row");
-                CGRect::new(
-                    CGPoint::new(f.x as CGFloat, f.y as CGFloat),
-                    CGSize::new(f.width as CGFloat, f.height as CGFloat),
-                )
-            })
-            .collect();
-        let size = CGSize::new(
-            self.bounds().size.width,
-            (frame.height as CGFloat).max(self.bounds().size.height),
+        let total = state.geometry.borrow().size.height;
+        let mut follow = state.follow.get();
+        moved(
+            &mut follow,
+            self.contentOffset().y,
+            (total - self.bounds().size.height).max(0.),
+            state.anchor.get().map_or(1., |a| a.tolerance),
+            self.isDragging() || self.isDecelerating(),
         );
-        let (geometry_changed, resized) = {
-            let data = state.geometry.borrow();
-            let by_id: HashMap<u32, CGSize> = old_ids
-                .iter()
-                .copied()
-                .zip(data.frames.iter().map(|f| f.size))
-                .collect();
-            // A row that survives the update but changes size keeps its cell.
-            let resized = document
-                .children
-                .iter()
-                .zip(&frames)
-                .any(|(id, f)| by_id.get(id).is_some_and(|s| *s != f.size));
-            (data.frames != frames || data.size != size, resized)
-        };
-        let new_geometry = Geometry { frames, size };
-        let diff = if changed && !old_ids.is_empty() && self.window().is_some() {
-            row_diff(&old_ids, &document.children)
-        } else {
-            None
-        };
-        if let Some((deleted, inserted)) = diff {
-            // Identity-preserving update: surviving rows keep their cell and row view; only the
-            // rows that left or entered the realized window are removed or added. The model
-            // changes inside the updates block so UIKit's before/after counts agree.
-            let pending = Cell::new(Some((rows, new_geometry)));
-            let updates = block2::RcBlock::new(|| {
-                if let Some((rows, geometry)) = pending.take() {
-                    *state.rows.borrow_mut() = rows;
-                    *state.geometry.borrow_mut() = geometry;
-                }
-                if !deleted.is_empty() {
-                    self.deleteItemsAtIndexPaths(&index_paths(&deleted));
-                }
-                if !inserted.is_empty() {
-                    self.insertItemsAtIndexPaths(&index_paths(&inserted));
-                }
-            });
-            let apply = block2::RcBlock::new(|| {
-                self.performBatchUpdates_completion(Some(&updates), None);
-            });
-            UIView::performWithoutAnimation(&apply, self.mtm());
-        } else {
-            *state.rows.borrow_mut() = rows;
-            *state.geometry.borrow_mut() = new_geometry;
-            if changed {
-                self.reloadData();
-            } else if geometry_changed {
-                self.collectionViewLayout().invalidateLayout();
-            }
-        }
-        // Offsets alone move nothing here: layout is only needed when rows or geometry changed.
-        let relayout = changed || geometry_changed;
-        if relayout {
-            self.layoutIfNeeded();
-        }
-        let offset = if new || state.revision.get() != node.scroll_position.0 {
-            node.scroll_position.1 as CGFloat
-        } else {
-            old_offset.y
-        };
-        state.revision.set(node.scroll_position.0);
-        state.observed.set(node.scroll_position.2);
-        let target = CGPoint::new(
-            0.,
-            offset.clamp(0., (size.height - self.bounds().size.height).max(0.)),
-        );
-        if self.contentOffset() != target {
-            self.setContentOffset(target);
-            self.layoutIfNeeded();
-        }
-        // A row may change size without receiving a new cell or data-source callback.
-        if resized {
-            for path in self.indexPathsForVisibleItems() {
-                // SAFETY: `path` is a live NSIndexPath returned by `indexPathsForVisibleItems`;
-                //         `item` takes no arguments and returns NSInteger.
-                let index: NSInteger = unsafe { msg_send![&*path, item] };
-                if let (Some(cell), Some(row)) = (
-                    self.cellForItemAtIndexPath(&path),
-                    state.rows.borrow().get(index as usize),
-                ) {
-                    attach(&cell, &row.view);
-                }
-            }
-        }
-        state.updating.set(false);
-        self.report();
+        state.follow.set(follow);
     }
     fn report(&self) {
         let state = self.ivars();
@@ -356,9 +169,17 @@ impl NativeCollection {
         let viewport = self.bounds().size.height.max(0.) as f32;
         let total = state.geometry.borrow().size.height as f32;
         let offset = (self.contentOffset().y as f32).clamp(0., (total - viewport).max(0.));
-        let value = (state.revision.get(), offset, viewport);
+        let following = state.follow.get().following;
+        let value = (state.revision.get(), offset, viewport, following);
         if state.last.replace(Some(value)) != Some(value) {
-            crate::events::emit(state.id, 10, offset, format!("{}:{}", value.0, viewport));
+            let text = match state.anchor.get() {
+                Some(a) => format!(
+                    "{}:{viewport}:{}:{}:{}",
+                    value.0, a.jump, a.shift, following as u8
+                ),
+                None => format!("{}:{viewport}", value.0),
+            };
+            crate::events::emit(state.id, 10, offset, text);
         }
     }
 }

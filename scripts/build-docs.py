@@ -15,7 +15,7 @@ groups = {
     "Design": "theming styling-capabilities accessibility-semantics localization",
     "Platforms": "platforms desktop-preview desktop-menus platform-bindings skia-renderer",
     "Plugins": "plugin-authoring plugin-channels plugin-permissions native-plugin-packages",
-    "Ship and test": "mobile-release crash-symbolication runtime-interaction-tests local-ci",
+    "Ship and test": "mobile-release android-app-thread crash-symbolication runtime-interaction-tests local-ci",
     "Under the hood": "architecture incremental-rendering protocol",
 }
 manual = {"index", "quickstart", "packages", "migration", "components", "shared-core", "gallery", "platforms"}
