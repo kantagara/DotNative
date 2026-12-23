@@ -11,6 +11,15 @@ The theme follows the OS until a visitor toggles it.
 The template version and release link follow the release commit through
 `scripts/check-versions.py --set`. Deploy again after a release.
 
+## Guides
+
+`web/guides` holds the text of the eight guide pages. `web/build_guides.py`
+adds the shared header, metadata, links and the footer of the homepage and writes
+the pages, `sitemap.xml` and `robots.txt` to `public/`. Run it after a change to
+a guide or to the homepage footer. `web/deploy.sh` stops when a page is out of date.
+The guides use `public/guides.css`; the homepage uses `public/site.css`.
+The measurements they cite are in `public/benchmarks/`.
+
 ## Azure Static Web Apps
 
 Use an isolated Free app. From an authenticated Azure CLI session, check

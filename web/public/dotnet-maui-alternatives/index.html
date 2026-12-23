@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>.NET MAUI alternatives for C# developers | DotNative</title>
+        <meta name="description" content="Compare DotNative, .NET MAUI, Avalonia, Uno and Flutter by UI model, Linux support and code reuse. Inspect the source behind the mobile benchmarks." />
+        <link rel="canonical" href="https://dotnative.dev/dotnet-maui-alternatives/" />
+        <meta property="og:title" content=".NET MAUI alternatives for C# developers | DotNative" />
+        <meta property="og:description" content="Compare DotNative, .NET MAUI, Avalonia, Uno and Flutter by UI model, Linux support and code reuse. Inspect the source behind the mobile benchmarks." />
+        <meta property="og:url" content="https://dotnative.dev/dotnet-maui-alternatives/" />
+        <meta property="og:type" content="article" />
+        <meta property="og:site_name" content="DotNative" />
+        <meta property="og:image" content="https://dotnative.dev/tempo/mac.png" />
+        <meta property="og:image:alt" content="Tempo sample app built with DotNative" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <script type="application/ld+json">{"@context": "https://schema.org", "url": "https://dotnative.dev/dotnet-maui-alternatives/", "description": "Compare DotNative, .NET MAUI, Avalonia, Uno and Flutter by UI model, Linux support and code reuse. Inspect the source behind the mobile benchmarks.", "@type": "TechArticle", "headline": "Choosing a .NET MAUI alternative", "image": "https://dotnative.dev/tempo/mac.png", "isPartOf": {"@type": "WebSite", "name": "DotNative", "url": "https://dotnative.dev/"}}</script>
+        <meta name="ga4" content="G-F73DZS50RJ" />
+        <link rel="icon" href="/mark.svg" />
+        <script src="/theme.js"></script>
+        <link rel="stylesheet" href="/guides.css?v=guides2" />
+        <script defer src="/analytics.js?v=launch4"></script>
+    </head>
+    <body>
+        <header class="wrap bar guide-header">
+            <a class="brand" href="/"><img width="30" src="/mark.svg" alt="" />DotNative</a>
+            <a href="https://docs.dotnative.dev/quickstart">Docs</a>
+            <button id="theme" aria-label="Toggle color theme">◐</button>
+        </header>
+        <main class="wrap guide">
+            <article>
+                <div class="eyebrow"><a href="/">DotNative</a> / Guides</div>
+                <h1>Choosing a .NET MAUI alternative</h1>
+<p>If your .NET MAUI team needs a Linux desktop build, start by choosing how the controls should look. DotNative uses GTK4 on Linux. Avalonia draws its own controls. Uno offers a WinUI-style API with a Skia renderer. If Linux is optional and your app already relies on MAUI handlers, keeping MAUI may save more time than switching.</p>
+
+<h2>Which framework fits your existing app?</h2>
+<h3>You need native widgets on desktop and mobile</h3>
+<p>Try <a href="/">DotNative</a> if you write the UI in C# and want AppKit on macOS, GTK4 on Linux and WinUI on Windows. On phones the same component tree maps to UIKit and Android Views. The layout engine is Rust, distributed with the framework. You can share data models and services with an existing .NET app. Budget time to rewrite the UI and check plugin coverage.</p>
+<p><a href="https://learn.microsoft.com/en-us/dotnet/maui/what-is-maui">.NET MAUI</a> also maps controls to native views. It supports C# and XAML, uses Mac Catalyst for macOS and targets Windows, Android and iOS. Check the <a href="https://learn.microsoft.com/en-us/dotnet/maui/supported-platforms">official targets</a> before committing to a Linux requirement.</p>
+<h3>You want the same control styling across platforms</h3>
+<p><a href="https://docs.avaloniaui.net/docs/welcome">Avalonia</a> draws controls with its own rendering engine. That gives a design team more control over pixel-level consistency. If you have WinUI experience or need WebAssembly, evaluate <a href="https://platform.uno/docs/articles/features/using-skia-rendering.html">Uno Platform</a> as well. Uno 7 defaults to Skia, with WinUI as the default on Windows App SDK.</p>
+<h3>You can change languages</h3>
+<p><a href="https://docs.flutter.dev/resources/architectural-overview">Flutter</a> pairs Dart with a widget-based UI and its own rendering pipeline. Include it in your evaluation if your team can adopt Dart. For a C# codebase with shared domain logic, estimate the cost of moving or bridging that logic first.</p>
+
+<h2>Compare the same screen before you switch</h2>
+<p>We ported seven screens of a sports app to DotNative, MAUI and Avalonia with matching data and assets. The <a href="/benchmarks/startup.json">startup and memory data</a> shows the trade-offs. The measurements come from a simulator and emulator. Uno is absent from this run. Check the <a href="/benchmarks/startup.json">raw results</a> before interpreting a difference as a property of a framework.</p>
+<p>For your own trial, pick a screen with a scrolling list, an editable form and one dependency such as a file picker. Keep the data and assets fixed. Measure Release builds on the same device, then check text selection, keyboard navigation, screen-reader output and the cost of adding your native SDK. Those checks often change the decision more than a startup number.</p>
+<p>DotNative is a release candidate. The Android NativeAOT path is experimental. Read the <a href="https://docs.dotnative.dev/platform-support">support matrix</a> before planning a migration.</p>
+
+                <a class="btn primary" href="/#install">Get started with DotNative →</a>
+            </article>
+            <aside class="guide-links" aria-label="Related guides">
+                <h2>More guides</h2>
+<a href="/how-to-choose-a-cross-platform-framework/">Which framework should you choose for cross-platform development? <span aria-hidden="true">→</span></a>
+<a href="/csharp-native-mobile-apps/">Build native iOS and Android apps in C# <span aria-hidden="true">→</span></a>
+<a href="/csharp-cross-platform-desktop/">One C# desktop app for Windows, macOS and Linux <span aria-hidden="true">→</span></a>
+<div role="navigation" class="framework-links" aria-label="Compare frameworks">
+<a href="/dotnative-vs-flutter/">DotNative vs Flutter <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-dotnet-maui/">DotNative vs .NET MAUI <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-avalonia/">DotNative vs Avalonia <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-uno-platform/">DotNative vs Uno Platform <span aria-hidden="true">→</span></a>
+</div>
+            </aside>
+        </main>
+        <footer class="wrap">
+            <a class="brand" href="/"
+                ><img width="27" src="/mark.svg" alt="" />DotNative</a
+            ><span class="contact">Contact · nikola[at]garabandic.com</span>
+            <a href="https://www.nuget.org/packages/DotNative">NuGet ↗</a
+            ><a href="https://github.com/kantagara/DotNative">GitHub ↗</a
+            ><a href="https://github.com/kantagara/DotNative/blob/main/LICENSE"
+                >License ↗</a
+            >
+            <button id="analytics-settings" hidden>Cookie settings</button>
+        </footer>
+        <aside id="analytics" aria-label="Analytics cookies" hidden>
+            <p>We count page loads without cookies. Allow Google Analytics
+                cookies to measure visits, link clicks and install command copies?
+                Change your choice in the footer.</p>
+            <div>
+                <button id="analytics-decline">Decline</button>
+                <button id="analytics-allow">Allow analytics</button>
+            </div>
+        </aside>
+        <div role="status" id="status"></div>
+    </body>
+</html>

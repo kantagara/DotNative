@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>DotNative vs Uno Platform | WinUI, Skia and WebAssembly</title>
+        <meta name="description" content="Trace a WinUI screen from Windows to Linux and the browser. See how Uno Platform 7 and DotNative handle controls, XAML reuse and deployment." />
+        <link rel="canonical" href="https://dotnative.dev/dotnative-vs-uno-platform/" />
+        <meta property="og:title" content="DotNative vs Uno Platform | WinUI, Skia and WebAssembly" />
+        <meta property="og:description" content="Trace a WinUI screen from Windows to Linux and the browser. See how Uno Platform 7 and DotNative handle controls, XAML reuse and deployment." />
+        <meta property="og:url" content="https://dotnative.dev/dotnative-vs-uno-platform/" />
+        <meta property="og:type" content="article" />
+        <meta property="og:site_name" content="DotNative" />
+        <meta property="og:image" content="https://dotnative.dev/tempo/windows.png" />
+        <meta property="og:image:alt" content="Tempo sample app built with DotNative" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <script type="application/ld+json">{"@context": "https://schema.org", "url": "https://dotnative.dev/dotnative-vs-uno-platform/", "description": "Trace a WinUI screen from Windows to Linux and the browser. See how Uno Platform 7 and DotNative handle controls, XAML reuse and deployment.", "@type": "TechArticle", "headline": "DotNative vs Uno Platform", "image": "https://dotnative.dev/tempo/windows.png", "isPartOf": {"@type": "WebSite", "name": "DotNative", "url": "https://dotnative.dev/"}}</script>
+        <meta name="ga4" content="G-F73DZS50RJ" />
+        <link rel="icon" href="/mark.svg" />
+        <script src="/theme.js"></script>
+        <link rel="stylesheet" href="/guides.css?v=guides2" />
+        <script defer src="/analytics.js?v=launch4"></script>
+    </head>
+    <body>
+        <header class="wrap bar guide-header">
+            <a class="brand" href="/"><img width="30" src="/mark.svg" alt="" />DotNative</a>
+            <a href="https://docs.dotnative.dev/quickstart">Docs</a>
+            <button id="theme" aria-label="Toggle color theme">◐</button>
+        </header>
+        <main class="wrap guide">
+            <article>
+                <div class="eyebrow"><a href="/">DotNative</a> / Guides</div>
+                <h1>DotNative vs Uno Platform</h1>
+<p>If you have a WinUI app and need a browser version, start with Uno Platform. It brings the WinUI programming model to WebAssembly. If you want the Windows release to use WinUI, the Mac release to use AppKit and Linux to use GTK4, try a DotNative component on all three desktops.</p>
+<h2>Follow one screen from Windows to Linux</h2>
+<p>Take a Windows dashboard with a date filter, a list and a detail pane. In Uno, check whether the controls, bindings and resources in your XAML are available on each target. With Uno 7, the Windows App SDK target defaults to WinUI. On Linux the <a href="https://platform.uno/docs/articles/features/using-skia-rendering.html">Skia renderer</a> draws the controls.</p>
+<figure><img src="/tempo/windows.png" width="946" height="665" alt="Tempo desktop dashboard in a Windows window"><figcaption>DotNative on Windows. Compare the <a href="/csharp-cross-platform-desktop/">same screen on Linux and macOS</a>.</figcaption></figure>
+<p>DotNative takes a different route. You can reuse platform-independent C# filtering and selection logic. Rebuild the view in a Component and bind the selected date to state. The platform adapter creates the native views. Existing WinUI XAML and resource dictionaries require a rewrite.</p>
+<h2>Does the app have to run in a browser?</h2>
+<p>Uno supports WebAssembly. Check your hardest dependency there first. For a dashboard that exports reports, test whether users can save the report and reopen it after a reload. Desktop code that assumes a writable path needs special attention in the browser.</p>
+<p>The DotNative RC5 <a href="/#install">installation guide</a> covers five desktop and mobile targets. Treat browser work as experimental when planning a release. If browser delivery is mandatory today, Uno has the clearer path.</p>
+<h2>How should you measure a port?</h2>
+<p>Our <a href="/benchmarks/startup.json">published startup comparison</a> has no completed Uno result. For a useful comparison, load the same dashboard fixture in two Windows release builds. Time the first usable filter, verify keyboard selection after a refresh and record how much XAML and platform code you had to change.</p>
+
+                <a class="btn primary" href="/#install">Get started with DotNative →</a>
+            </article>
+            <aside class="guide-links" aria-label="Related guides">
+                <h2>More guides</h2>
+<a href="/how-to-choose-a-cross-platform-framework/">Which framework should you choose for cross-platform development? <span aria-hidden="true">→</span></a>
+<a href="/dotnet-maui-alternatives/">Choosing a .NET MAUI alternative <span aria-hidden="true">→</span></a>
+<a href="/csharp-native-mobile-apps/">Build native iOS and Android apps in C# <span aria-hidden="true">→</span></a>
+<a href="/csharp-cross-platform-desktop/">One C# desktop app for Windows, macOS and Linux <span aria-hidden="true">→</span></a>
+<div role="navigation" class="framework-links" aria-label="Compare frameworks">
+<a href="/dotnative-vs-flutter/">DotNative vs Flutter <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-dotnet-maui/">DotNative vs .NET MAUI <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-avalonia/">DotNative vs Avalonia <span aria-hidden="true">→</span></a>
+</div>
+            </aside>
+        </main>
+        <footer class="wrap">
+            <a class="brand" href="/"
+                ><img width="27" src="/mark.svg" alt="" />DotNative</a
+            ><span class="contact">Contact · nikola[at]garabandic.com</span>
+            <a href="https://www.nuget.org/packages/DotNative">NuGet ↗</a
+            ><a href="https://github.com/kantagara/DotNative">GitHub ↗</a
+            ><a href="https://github.com/kantagara/DotNative/blob/main/LICENSE"
+                >License ↗</a
+            >
+            <button id="analytics-settings" hidden>Cookie settings</button>
+        </footer>
+        <aside id="analytics" aria-label="Analytics cookies" hidden>
+            <p>We count page loads without cookies. Allow Google Analytics
+                cookies to measure visits, link clicks and install command copies?
+                Change your choice in the footer.</p>
+            <div>
+                <button id="analytics-decline">Decline</button>
+                <button id="analytics-allow">Allow analytics</button>
+            </div>
+        </aside>
+        <div role="status" id="status"></div>
+    </body>
+</html>

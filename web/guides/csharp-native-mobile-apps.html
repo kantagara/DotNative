@@ -1,0 +1,32 @@
+<p>Start with a single C# component, then run it on iOS and Android. DotNative uses UIKit and Android Views by default. A button calls your C# callback, and the framework updates the affected controls when state changes.</p>
+<figure class="phones">
+    <img src="/tempo/ios.png" width="1206" height="2622" alt="Tempo on iOS with weekly distance and recent runs">
+    <img src="/tempo/android.png" width="1080" height="2400" alt="The same C# activity dashboard on Android">
+    <figcaption>Tempo on iOS and Android. <a href="https://github.com/kantagara/DotNative/blob/main/Samples/Tempo/App.cs">Read the shared C# source</a>.</figcaption>
+</figure>
+<h2>1. Create a project</h2>
+<p>For this walkthrough, use the .NET 10 SDK on an Apple Silicon Mac. Install the template and create a project called Runs.</p>
+<pre><code>dotnet new install DotNative.Templates@0.1.0-rc.7
+dotnet new dotnative -n Runs
+cd Runs</code></pre>
+<h2>2. Connect a button to state</h2>
+<p>Keep the generated Main method. Replace the counter field and Build method in App.cs with these members.</p>
+<pre><code>private readonly State&lt;int&gt; distance = new(0);
+
+public override Element Build() =&gt;
+    new VStack(
+        new Text($"Distance: {distance.Value} km").FontSize(28),
+        new Button("Log 5 km", () =&gt; distance.Value += 5),
+        new Button("Reset", () =&gt; distance.Value = 0)
+    ).Spacing(12).Padding(24);</code></pre>
+<p>Keep the state on the component so the value survives a rebuild. Tap Log 5 km twice and the label should read 10 km. This example keeps distance in memory. To retain runs across launches, save them in an application service.</p>
+<h2>3. Run the same code on both phones</h2>
+<h3>iOS Simulator</h3>
+<p>Install Xcode, open an iOS Simulator and run the following command inside Runs.</p>
+<pre><code>dotnet run</code></pre>
+<h3>Android emulator</h3>
+<p>Install Android SDK 36, NDK 29.0.14206865 and JDK 17. Start an ARM64 emulator. This release uses experimental Android NativeAOT, so the command opts into that target explicitly.</p>
+<pre><code>dotnet run -r linux-bionic-arm64 -p:DisableUnsupportedError=true</code></pre>
+<p>When testing a larger app, check keyboard insets and scrolling on both platforms. For device-specific functionality, see the <a href="https://docs.dotnative.dev/native-plugin-packages">plugin catalog</a> and the <a href="https://docs.dotnative.dev/plugin-authoring">guide to wrapping a native SDK</a>.</p>
+<h2>How does it run on a slow phone?</h2>
+<p>We measured a chat with 10,000 messages on a Redmi A3, an entry-level phone with 32-bit Android. <a href="/#performance">See how many frames it missed</a>. For such a phone, build with <code>-r linux-bionic-arm</code>.</p>

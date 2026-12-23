@@ -1,0 +1,23 @@
+<p>Flutter is a good fit for a team building a custom design system in Dart across mobile, desktop and web. Try DotNative if you already have a C# domain model and want UIKit and Android Views to handle everyday controls. DotNative is still a release candidate, so check your hardest platform integration first.</p>
+<h2>What happens when you tap a button?</h2>
+<p>Imagine a running log. Each tap adds five kilometres to the weekly total. In a Flutter State object, the callback asks Flutter to rebuild the widget with the updated distance.</p>
+<pre><code>int km = 0;
+
+@override
+Widget build(BuildContext context) {
+  return ElevatedButton(
+    onPressed: () =&gt; setState(() =&gt; km += 5),
+    child: Text('Logged $km km'),
+  );
+}</code></pre>
+<p>In a DotNative component, changing the state value updates the label on the platform button. The C# layer computes the changes and the Rust core handles layout.</p>
+<pre><code>private readonly State&lt;int&gt; km = new(0);
+
+public override Element Build() =&gt;
+    new Button($"Logged {km.Value} km",
+        () =&gt; km.Value += 5);</code></pre>
+<p>The two callbacks look similar. The difference shows up when you change the device theme or text size. Flutter draws its Material button using its <a href="https://docs.flutter.dev/resources/architectural-overview">widget and rendering pipeline</a>. DotNative uses the operating system’s button by default. Check how both versions handle a longer translation and a larger system font.</p>
+<h2>How do you call a platform SDK?</h2>
+<p>Suppose the log reads workouts from a vendor SDK. In Flutter, look for an existing package, then consider <a href="https://docs.flutter.dev/platform-integration/platform-channels">platform channels or Pigeon</a>. Pigeon can generate typed bindings from a Dart definition. In DotNative, define the calls in a C# interface and <a href="/#project">generate the platform interfaces</a>. Both approaches still need someone to implement the SDK calls when a package is missing.</p>
+<p>Prototype one workout import, including denied permissions and cancellation. Count the code you have to maintain on each platform. We have no matched Flutter timing data. For a performance decision, measure the same import in release builds on the same phone.</p>
+<p><a href="/csharp-native-mobile-apps/">Run the complete C# running log example</a> on iOS and Android.</p>

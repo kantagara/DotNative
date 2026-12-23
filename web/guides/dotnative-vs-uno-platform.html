@@ -1,0 +1,10 @@
+<p>If you have a WinUI app and need a browser version, start with Uno Platform. It brings the WinUI programming model to WebAssembly. If you want the Windows release to use WinUI, the Mac release to use AppKit and Linux to use GTK4, try a DotNative component on all three desktops.</p>
+<h2>Follow one screen from Windows to Linux</h2>
+<p>Take a Windows dashboard with a date filter, a list and a detail pane. In Uno, check whether the controls, bindings and resources in your XAML are available on each target. With Uno 7, the Windows App SDK target defaults to WinUI. On Linux the <a href="https://platform.uno/docs/articles/features/using-skia-rendering.html">Skia renderer</a> draws the controls.</p>
+<figure><img src="/tempo/windows.png" width="946" height="665" alt="Tempo desktop dashboard in a Windows window"><figcaption>DotNative on Windows. Compare the <a href="/csharp-cross-platform-desktop/">same screen on Linux and macOS</a>.</figcaption></figure>
+<p>DotNative takes a different route. You can reuse platform-independent C# filtering and selection logic. Rebuild the view in a Component and bind the selected date to state. The platform adapter creates the native views. Existing WinUI XAML and resource dictionaries require a rewrite.</p>
+<h2>Does the app have to run in a browser?</h2>
+<p>Uno supports WebAssembly. Check your hardest dependency there first. For a dashboard that exports reports, test whether users can save the report and reopen it after a reload. Desktop code that assumes a writable path needs special attention in the browser.</p>
+<p>The DotNative RC5 <a href="/#install">installation guide</a> covers five desktop and mobile targets. Treat browser work as experimental when planning a release. If browser delivery is mandatory today, Uno has the clearer path.</p>
+<h2>How should you measure a port?</h2>
+<p>Our <a href="/benchmarks/startup.json">published startup comparison</a> has no completed Uno result. For a useful comparison, load the same dashboard fixture in two Windows release builds. Time the first usable filter, verify keyboard selection after a refresh and record how much XAML and platform code you had to change.</p>

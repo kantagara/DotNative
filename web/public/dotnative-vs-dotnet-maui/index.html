@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>DotNative vs .NET MAUI | Handlers, Linux and startup time</title>
+        <meta name="description" content="Compare AppKit and Mac Catalyst, plan a move from MAUI handlers to C# components and inspect startup measurements for the same seven screens." />
+        <link rel="canonical" href="https://dotnative.dev/dotnative-vs-dotnet-maui/" />
+        <meta property="og:title" content="DotNative vs .NET MAUI | Handlers, Linux and startup time" />
+        <meta property="og:description" content="Compare AppKit and Mac Catalyst, plan a move from MAUI handlers to C# components and inspect startup measurements for the same seven screens." />
+        <meta property="og:url" content="https://dotnative.dev/dotnative-vs-dotnet-maui/" />
+        <meta property="og:type" content="article" />
+        <meta property="og:site_name" content="DotNative" />
+        <meta property="og:image" content="https://dotnative.dev/tempo/mac.png" />
+        <meta property="og:image:alt" content="Tempo sample app built with DotNative" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <script type="application/ld+json">{"@context": "https://schema.org", "url": "https://dotnative.dev/dotnative-vs-dotnet-maui/", "description": "Compare AppKit and Mac Catalyst, plan a move from MAUI handlers to C# components and inspect startup measurements for the same seven screens.", "@type": "TechArticle", "headline": "DotNative vs .NET MAUI", "image": "https://dotnative.dev/tempo/mac.png", "isPartOf": {"@type": "WebSite", "name": "DotNative", "url": "https://dotnative.dev/"}}</script>
+        <meta name="ga4" content="G-F73DZS50RJ" />
+        <link rel="icon" href="/mark.svg" />
+        <script src="/theme.js"></script>
+        <link rel="stylesheet" href="/guides.css?v=guides2" />
+        <script defer src="/analytics.js?v=launch4"></script>
+    </head>
+    <body>
+        <header class="wrap bar guide-header">
+            <a class="brand" href="/"><img width="30" src="/mark.svg" alt="" />DotNative</a>
+            <a href="https://docs.dotnative.dev/quickstart">Docs</a>
+            <button id="theme" aria-label="Toggle color theme">◐</button>
+        </header>
+        <main class="wrap guide">
+            <article>
+                <div class="eyebrow"><a href="/">DotNative</a> / Guides</div>
+                <h1>DotNative vs .NET MAUI</h1>
+<p>Both frameworks use native controls. If your MAUI app already ships on every platform you need, keep its handlers and pages. The strongest reasons to try DotNative are a Linux desktop requirement, a preference for AppKit on macOS or a desire to write the whole view tree in C# components.</p>
+<h2>Where do the desktop targets differ?</h2>
+<p><a href="https://learn.microsoft.com/en-us/dotnet/maui/supported-platforms">Microsoft lists Mac Catalyst and Windows</a> as MAUI desktop targets. Linux is absent from that list. DotNative uses AppKit on macOS, WinUI on Windows and GTK4 on Linux. You can <a href="/csharp-cross-platform-desktop/">run the same desktop sample</a> on all three.</p>
+<figure><img src="/tempo/mac.png" width="830" height="552" alt="Weekly distance and recent runs in Tempo on macOS"><figcaption>Tempo running in an AppKit window with DotNative.</figcaption></figure>
+<h2>What survives a MAUI migration?</h2>
+<p>Start with an account settings page. Move validation rules, HTTP requests and data models into a library that builds without MAUI references. Keep the existing tests. A view model that calls Shell navigation or displays an alert needs a boundary around those calls.</p>
+<p>Next, rebuild the view. A MAUI Entry with a custom <a href="https://learn.microsoft.com/en-us/dotnet/maui/user-interface/handlers">handler mapping</a> needs a separate check. Test focus, keyboard type and password autofill on each device. A DotNative plugin can expose a vendor SDK to C#, but it does not automatically port that handler or the XAML page.</p>
+<h2>How much faster did the sample launch?</h2>
+<p>In our seven-screen sports app test, median launch to the first-frame marker was <strong>835.8 ms for DotNative and 1,003.4 ms for MAUI</strong>. That’s a 167.6 ms gap over five measured launches per app on the iOS Simulator. The test used matching data and assets, omitted production plugins and used different build settings.</p>
+<p>See the <a href="/benchmarks/startup.json">historical measurements</a> and <a href="/benchmarks/list-memory.json">separate Android memory test</a>. Before choosing a release candidate for production, repeat the launch test with your authentication and analytics SDKs on a physical device.</p>
+
+                <a class="btn primary" href="/#install">Get started with DotNative →</a>
+            </article>
+            <aside class="guide-links" aria-label="Related guides">
+                <h2>More guides</h2>
+<a href="/how-to-choose-a-cross-platform-framework/">Which framework should you choose for cross-platform development? <span aria-hidden="true">→</span></a>
+<a href="/dotnet-maui-alternatives/">Choosing a .NET MAUI alternative <span aria-hidden="true">→</span></a>
+<a href="/csharp-native-mobile-apps/">Build native iOS and Android apps in C# <span aria-hidden="true">→</span></a>
+<a href="/csharp-cross-platform-desktop/">One C# desktop app for Windows, macOS and Linux <span aria-hidden="true">→</span></a>
+<div role="navigation" class="framework-links" aria-label="Compare frameworks">
+<a href="/dotnative-vs-flutter/">DotNative vs Flutter <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-avalonia/">DotNative vs Avalonia <span aria-hidden="true">→</span></a>
+<a href="/dotnative-vs-uno-platform/">DotNative vs Uno Platform <span aria-hidden="true">→</span></a>
+</div>
+            </aside>
+        </main>
+        <footer class="wrap">
+            <a class="brand" href="/"
+                ><img width="27" src="/mark.svg" alt="" />DotNative</a
+            ><span class="contact">Contact · nikola[at]garabandic.com</span>
+            <a href="https://www.nuget.org/packages/DotNative">NuGet ↗</a
+            ><a href="https://github.com/kantagara/DotNative">GitHub ↗</a
+            ><a href="https://github.com/kantagara/DotNative/blob/main/LICENSE"
+                >License ↗</a
+            >
+            <button id="analytics-settings" hidden>Cookie settings</button>
+        </footer>
+        <aside id="analytics" aria-label="Analytics cookies" hidden>
+            <p>We count page loads without cookies. Allow Google Analytics
+                cookies to measure visits, link clicks and install command copies?
+                Change your choice in the footer.</p>
+            <div>
+                <button id="analytics-decline">Decline</button>
+                <button id="analytics-allow">Allow analytics</button>
+            </div>
+        </aside>
+        <div role="status" id="status"></div>
+    </body>
+</html>

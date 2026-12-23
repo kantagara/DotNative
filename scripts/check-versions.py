@@ -54,6 +54,11 @@ COPIES = [
     ('tools/DotNative.Cli/PluginScaffold.cs',
      r'XAttribute\("Include", "DotNative"\),\s+new XAttribute\("Version", "([^"]+)"\)'),
     ('web/public/index.html', r'<meta name="release" content="([^"]+)"'),
+] + [
+    (path, r'DotNative\.Templates@([^<\s]+)')
+    for guide in ('csharp-cross-platform-desktop', 'csharp-native-mobile-apps')
+    for path in (f'web/guides/{guide}.html', f'web/public/{guide}/index.html')
+] + [
     ('README.md', r'DotNative\.Templates@(\S+)'),
     ('README.md', r'\[(\S+) on NuGet\]'),
     ('README.md', r'nuget\.org/packages/DotNative/([^)]+)\)'),

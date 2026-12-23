@@ -1,0 +1,15 @@
+<p>If your .NET MAUI team needs a Linux desktop build, start by choosing how the controls should look. DotNative uses GTK4 on Linux. Avalonia draws its own controls. Uno offers a WinUI-style API with a Skia renderer. If Linux is optional and your app already relies on MAUI handlers, keeping MAUI may save more time than switching.</p>
+
+<h2>Which framework fits your existing app?</h2>
+<h3>You need native widgets on desktop and mobile</h3>
+<p>Try <a href="/">DotNative</a> if you write the UI in C# and want AppKit on macOS, GTK4 on Linux and WinUI on Windows. On phones the same component tree maps to UIKit and Android Views. The layout engine is Rust, distributed with the framework. You can share data models and services with an existing .NET app. Budget time to rewrite the UI and check plugin coverage.</p>
+<p><a href="https://learn.microsoft.com/en-us/dotnet/maui/what-is-maui">.NET MAUI</a> also maps controls to native views. It supports C# and XAML, uses Mac Catalyst for macOS and targets Windows, Android and iOS. Check the <a href="https://learn.microsoft.com/en-us/dotnet/maui/supported-platforms">official targets</a> before committing to a Linux requirement.</p>
+<h3>You want the same control styling across platforms</h3>
+<p><a href="https://docs.avaloniaui.net/docs/welcome">Avalonia</a> draws controls with its own rendering engine. That gives a design team more control over pixel-level consistency. If you have WinUI experience or need WebAssembly, evaluate <a href="https://platform.uno/docs/articles/features/using-skia-rendering.html">Uno Platform</a> as well. Uno 7 defaults to Skia, with WinUI as the default on Windows App SDK.</p>
+<h3>You can change languages</h3>
+<p><a href="https://docs.flutter.dev/resources/architectural-overview">Flutter</a> pairs Dart with a widget-based UI and its own rendering pipeline. Include it in your evaluation if your team can adopt Dart. For a C# codebase with shared domain logic, estimate the cost of moving or bridging that logic first.</p>
+
+<h2>Compare the same screen before you switch</h2>
+<p>We ported seven screens of a sports app to DotNative, MAUI and Avalonia with matching data and assets. The <a href="/benchmarks/startup.json">startup and memory data</a> shows the trade-offs. The measurements come from a simulator and emulator. Uno is absent from this run. Check the <a href="/benchmarks/startup.json">raw results</a> before interpreting a difference as a property of a framework.</p>
+<p>For your own trial, pick a screen with a scrolling list, an editable form and one dependency such as a file picker. Keep the data and assets fixed. Measure Release builds on the same device, then check text selection, keyboard navigation, screen-reader output and the cost of adding your native SDK. Those checks often change the decision more than a startup number.</p>
+<p>DotNative is a release candidate. The Android NativeAOT path is experimental. Read the <a href="https://docs.dotnative.dev/platform-support">support matrix</a> before planning a migration.</p>
