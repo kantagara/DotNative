@@ -162,6 +162,10 @@ Custom hosts should handle errors from `ApplicationSession.Dispose()` or `Dispos
 
 ## Threading
 
+An Android application with [its own thread](android-app-thread.md) runs C# there.
+Native handlers still run on the main looper, and a synchronous `[NativeCallback]` from the main looper runs on the
+application's thread. The calling thread waits and meanwhile serves calls in the other direction.
+
 | Method | Default | `[Background]` |
 | --- | --- | --- |
 | C# to native, async | native handler on the platform UI thread (iOS and macOS main thread, Android main looper, GTK or WinUI UI thread); `[MainThread]` states it explicitly | the glue hops to a background executor (Swift detached task, an SDK worker thread in Kotlin, a detached worker thread in C++) and marshals the reply back to the UI thread |

@@ -66,6 +66,11 @@ Generated junk stays in `bin/`, `obj/`, Cargo `target/`, Gradle folders.
 
 ## 2. Process and thread model
 
+On Android the application can have [a thread of its own](android-app-thread.md). C#, the engine and text measuring
+then run on that thread (`AppThread`, `platform/android/layout.rs`). Each commit hands an immutable
+`Scene` with its delta to the main thread, which owns the views (`platform/android/presentation.rs`).
+Where this page says UI thread for C# or a flush, it means the application's thread.
+
 There is **one engine session per process**, bound to the OS UI thread that
 first calls into Rust. A flush from a second thread is rejected (`flush_commands`: fatal).
 Re-entrant flush (native code calling back into C# which flushes again) is
@@ -74,6 +79,9 @@ also rejected.
 Typical release process:
 
 1. The platform runner (`main.m`, `NativeHost.java`, WinUI/GTK host) starts.
+   The Android runner is the whole `com/dotnative/runtime` folder. `NativeHost.java` is its activity
+   and entry point; lists, images and box drawing are separate classes next to it. An app that keeps
+   its own copy of the runner must update all files of that folder together.
 2. It creates the native surface and calls Rust `initialize` (iOS/macOS also
    install a view registry and a measurer).
 3. It loads the NativeAOT app and calls `dotnative_app_start(width, height)`.
@@ -88,6 +96,11 @@ Each display tick (`CADisplayLink`, Android `Choreographer`, macOS timer):
 - `dotnative_app_tick` drains posted C# work.
 - Polls plugin replies.
 - Polls native UI events and dispatches them into `RenderHost`.
+- Advances animations.
+- Renders once if any of these steps changed state (`RenderHost.RenderPending`), so a change is part of
+  the frame it happened in. Work that arrives after the tick is rendered by the next one.
+
+A custom host that drives its own frames should also end each of them with `RenderHost.RenderPending()`.
 
 Native input handlers enqueue events in a Rust thread-local queue. They must
 not call C# during a layout commit. C# reads that queue on the tick, then
@@ -125,6 +138,7 @@ The public C ABI is small on purpose:
 | `flush_commands(buffer, len)` | v1 void variant for old runners; aborts on error |
 | `dotnative_poll_event` / `dotnative_poll_click` | Drain input |
 | `dotnative_register_channel` / `dotnative_send_plugin` / `dotnative_poll_plugin` | Plugins |
+| `dotnative_release_memory()` | Collect platform garbage and return freed pages (phones) |
 | `dotnative_app_*` | Owned by the **managed** NativeAOT image, not this crate |
 
 `dotnative_flush` is `unsafe extern "C"` and returns `0` (committed),

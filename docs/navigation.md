@@ -186,6 +186,24 @@ This is cooperative, in-process work. There is no reserved OS execution
 time, durable job scheduling or wakeup after termination. Suspension can
 delay timers and UI continuations. Save important state before backgrounding.
 
+### Memory the framework returns by itself
+
+On Android and iOS the framework gives unused memory back to the system, so an
+application does not need to call `GC.Collect`:
+
+- Two seconds after the last UI update of a burst, such as a message feed that
+  allocated at least 4 MB, garbage is collected on a background thread and freed
+  allocator pages are returned. Most of it runs alongside the UI. The last step
+  compacts the .NET heap and pauses managed code briefly (12 to 31 ms on a Pixel 7
+  with 10,000 messages). It is skipped when updates have started again.
+- Decoded images that no view shows any more are dropped. The encoded bytes stay with
+  the application, so an image that scrolls back in is decoded again.
+- The same happens after a `Critical` pressure notification, once every
+  `MemoryPressure` handler has run and dropped its caches.
+
+This lowers what the application holds while idle. It does not lower the peak during
+the burst. Desktop platforms are unchanged.
+
 ## Modals and sheets
 
 ```csharp

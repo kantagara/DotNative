@@ -16,6 +16,27 @@ or Qt migration has been implemented.
 | iOS | UIKit, native navigation and UITabBar | ARM64 simulator demo, bottom-bar show/hide and build checks | Physical-device distribution/signing is not covered by simulator evidence; no App Store release proof |
 | Android | Android Views, Material BottomNavigationView | ARM64 emulator demo; targeted bottom-bar runtime test including system-inset placement | Platform .NET binding NativeAOT path experimental; SDK asset versions pinned; no broad device/OEM coverage |
 
+## 32-bit Android phones
+
+Some entry-level phones, for example the Redmi A3, run a 32-bit Android on a 64-bit processor. When
+`adb shell getprop ro.product.cpu.abilist` does not list `arm64-v8a`, build for `linux-bionic-arm`:
+
+```bash
+dotnet run -r linux-bionic-arm -p:DisableUnsupportedError=true
+```
+
+The command builds an `armeabi-v7a` application, installs it and starts it. `linux-bionic-arm64` stays the default
+for every other phone. An APK holds one architecture, so publish one APK for each.
+
+- Tested on a Redmi A3 (Android 16, 4 GB).
+- `dotnative run android` with hot reload and applications that target `net10.0-android` need a 64-bit Android, because
+  the .NET Android SDK has no NativeAOT runtime for 32-bit ARM.
+- A plugin with Kotlin or Java sources must accept every `linux-bionic-` runtime identifier in its targets file. A plugin
+  that names `linux-bionic-arm64` only is left out of a 32-bit application.
+- A Rust core or another native library of your own must be built for `armv7-linux-androideabi` as well.
+- Projects created before this release need `Platform/Android/run.sh`, `Platform/Android/app/build.gradle` and the
+  `linux-bionic-arm` property group of the `.csproj` file from the current template.
+
 ## First-party plugin support
 
 The framework targets five platforms, but a public API or generated plugin

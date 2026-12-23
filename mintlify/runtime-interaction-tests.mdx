@@ -27,6 +27,8 @@ assertions. This is separate from the managed test-group and Rust unit-test coun
 | Hover enter/exit on Button, RadioButton, TextField, Switch, Slider | Passed, system mouse motion and native alpha | Not exercised |
 | Native view identity across updates | Passed, same Java object | Not asserted |
 
+`run-mobile-interactions.py android --app-thread` runs the same tests with the application on its own thread.
+
 Android uses `UiAutomation.injectInputEvent`, not `performClick`, `setPressed`, or
 manual invocation of a hover callback. UIKit receives XCTest-generated gestures.
 The iOS screenshot assertions sample an unobscured red background at base,
@@ -186,6 +188,11 @@ preview ports, so stop any existing preview for the selected platform first.
 python3 tests/native/run-mobile-interactions.py android --device emulator-5556 --output /tmp/dotnative-android-run
 python3 tests/native/run-mobile-interactions.py ios --device YOUR_SIMULATOR_UDID --output /tmp/dotnative-ios-run
 ```
+
+The iOS tests relaunch the preview app. The script creates one `DOTNATIVE_PREVIEW_TOKEN` for the C# host
+and the test process, so the relaunched app can authenticate. `dotnative run` uses that variable when it
+is already set and creates a new secret otherwise. Add `--virtual-list` to run the list fixture with
+10,000 rows instead.
 
 Use a fresh output directory for each run (Xcode will not overwrite an xcresult
 bundle). The script stages the fixture, starts the preview, waits for readiness,
