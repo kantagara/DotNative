@@ -59,3 +59,4 @@ Samples/FaliNamIgrac/fni.public.json
 
 # Per-deployment IndexNow proof, served from the site root only.
 /web/public/indexnow-*.txt
+/web/public/cove/Cove.zip

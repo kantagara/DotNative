@@ -6,42 +6,36 @@ Build the dark **#pixel-art** channel from the [Redmi A3 recording](https://dotn
 
 ## Run the finished screen
 
-Use .NET 10 and a Mac with the [platform prerequisites](https://docs.dotnative.dev/quickstart). The recording used RC7. If you have RC6, you can build the layout on Apple Silicon or ARM64 Android by removing one line below. The 32-bit Redmi requires RC7.
+[Download the Cove project (ZIP)](https://dotnative.dev/cove/Cove.zip). It includes the C# source, artwork, project file and platform runners. Extract it in a fresh folder. You only need .NET 10 and the [toolchain for your target](https://docs.dotnative.dev/quickstart). No Git checkout or template installation is required.
 
-In a fresh directory, get the sample and generate a sibling project. If you already installed the matching template from a candidate feed, skip the install command.
+Cove targets `0.1.0-rc.7`. Restore requires the matching packages on NuGet or a configured local RC7 feed.
+
+On an Apple Silicon Mac, run these commands from the folder containing the download.
 
 ```bash
-git clone --depth 1 --filter=blob:none --sparse https://github.com/kantagara/DotNative.git
-git -C DotNative sparse-checkout set Samples/Cove
-dotnet new install DotNative.Templates@0.1.0-rc.6
-dotnet new dotnative -n Cove --bundleId dev.dotnative.cove
-cp -R DotNative/Samples/Cove/App.cs DotNative/Samples/Cove/Art Cove/
+unzip Cove.zip
 cd Cove
+dotnet run -r osx-arm64
 ```
 
-Add this group inside `<Project>` in `Cove.csproj`. The template already includes `App.cs`.
+For Android, connect a device and run one of these commands from the extracted `Cove` folder.
+
+| Android userspace | Command |
+| --- | --- |
+| ARM64 | `dotnet run -r linux-bionic-arm64 -p:DisableUnsupportedError=true` |
+| ARM32, including the tested Redmi A3 | `dotnet run -r linux-bionic-arm -p:DisableUnsupportedError=true` |
+
+The Android project uses portrait orientation, a dark system theme and the optional [app thread](android-app-thread.md) from the recording. To compare the default mode, remove the `com.dotnative.appThread` metadata entry from `Platform/Android/app/src/main/AndroidManifest.xml`.
+
+## How the project loads the artwork
+
+Open `Cove.csproj`. This item packages all seven PNGs in the application assembly. If you are adapting the screen for your own app, copy `Art/` alongside `App.cs` and keep the same logical names.
 
 ```xml
 <ItemGroup>
   <EmbeddedResource Include="Art/*.png" LogicalName="Cove.Art.%(Filename)%(Extension)" />
 </ItemGroup>
 ```
-
-**RC6 only** — delete `EndTolerance = 40,` from the copied `App.cs`. Keep `KeepEndVisible`. RC7 adds the adjustable distance and native scroll anchoring.
-
-| Target | Run from the generated Cove folder |
-| --- | --- |
-| Apple Silicon Mac | `dotnet run -r osx-arm64` |
-| Android ARM64 | `dotnet run -r linux-bionic-arm64 -p:DisableUnsupportedError=true` |
-| Android ARM32 with RC7 | `dotnet run -r linux-bionic-arm -p:DisableUnsupportedError=true` |
-
-To match the recording, edit `Platform/Android/app/src/main/AndroidManifest.xml` before running. Set the existing application's theme to `@android:style/Theme.Material.NoActionBar`, set `android:screenOrientation="portrait"` on its activity and add the following child inside the application element on RC7.
-
-```xml
-<meta-data android:name="com.dotnative.appThread" android:value="true" />
-```
-
-Only the Redmi A3 configuration was used for the recording. The [Android app thread](android-app-thread.md) is optional. Leave it off to try the default mode.
 
 ## Assemble the screen
 
