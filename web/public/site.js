@@ -211,3 +211,20 @@ function showHost(folder) {
 for (const button of document.querySelectorAll("[data-folder]"))
     button.onclick = () => showHost(button.dataset.folder);
 showHost("Android");
+
+// Keep the conversation still until the visitor requests playback.
+const film = byId("cove-film");
+const play = byId("cove-play");
+function updatePlayback() {
+    play.textContent = film.paused ? (film.ended ? "Replay demo" : "Play demo") : "Pause demo";
+    play.classList.toggle("playing", !film.paused);
+}
+play.onclick = () => {
+    if (film.paused) film.play().catch(() => { film.controls = true; });
+    else film.pause();
+};
+film.addEventListener("play", updatePlayback);
+film.addEventListener("pause", updatePlayback);
+film.addEventListener("ended", updatePlayback);
+film.controls = false;
+play.hidden = false;

@@ -12,6 +12,16 @@ async function run() {
             });
             await page.route("https://**", route => route.abort());
             await page.goto("http://127.0.0.1:4187");
+            if (width === 390 || width === 1440) {
+                const video = page.locator("#cove-film");
+                assert.ok(await video.evaluate(v => v.paused));
+                await page.getByRole("button", { name: "Play demo" }).click();
+                await page.waitForFunction(() => document.querySelector("video").currentTime > 0.1, null, { timeout: 4000 });
+                await page.getByRole("button", { name: "Pause demo" }).click();
+                assert.ok(await video.evaluate(v => v.paused));
+                await page.locator('[data-shot="android"]').click();
+                assert.equal(await page.locator(".shot.small img").getAttribute("src"), "tempo/android.png");
+            }
             await page.locator(".test-link").click();
             assert.equal(new URL(page.url()).hash, "#performance");
             const scores = page.locator(".scores strong");

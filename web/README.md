@@ -97,3 +97,13 @@ or a benchmark running in the browser.
 With the preview running and Playwright plus Chromium installed, run
 `node tests/web/landing.cjs` from the repository root to check both scenarios
 at phone, tablet and desktop widths. Set `CHROME` to use a local Chromium binary.
+
+## Cove recording
+
+Play the 16-second clip at the top of the page to see the native Android UI
+on a physical Redmi A3. The silent recording shows a scripted local chat
+with original pixel art. It preserves playback speed and crops Android's
+system bars. The chat performance section reports a separate measured run.
+The video loads on request. Tempo's platform screenshots remain available
+below the measurements. The landing test checks playback, pause and screenshot
+switching on desktop and mobile layouts.
