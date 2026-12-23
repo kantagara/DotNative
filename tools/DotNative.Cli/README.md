@@ -24,7 +24,7 @@ Build and install from a local feed:
 
 ```sh
 dotnet pack tools/DotNative.Cli -c Release -o artifacts/cli-feed
-dotnet tool install --global DotNative.Cli --version 0.1.0-rc.6 \
+dotnet tool install --global DotNative.Cli --version 0.1.0-rc.7 \
   --add-source artifacts/cli-feed
 dotnative --help
 dotnative doctor

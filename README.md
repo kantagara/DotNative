@@ -1,6 +1,6 @@
 # DotNative
 
-**Developer preview · [0.1.0-rc.6 on NuGet](https://www.nuget.org/packages/DotNative/0.1.0-rc.6)**
+**Developer preview · [0.1.0-rc.7 on NuGet](https://www.nuget.org/packages/DotNative/0.1.0-rc.7)**
 
 APIs and platform coverage can change.
 
@@ -39,7 +39,7 @@ a graphical session with GTK 4.8 or newer. On a fresh Linux account, ensure
 the data directory exists first with `mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}"`.
 
 ```sh
-dotnet new install DotNative.Templates@0.1.0-rc.6
+dotnet new install DotNative.Templates@0.1.0-rc.7
 dotnet new dotnative -n MyApp
 cd MyApp
 dotnet run
@@ -55,7 +55,7 @@ On an Apple Silicon Mac, install the .NET 10 SDK. For iOS and macOS, install
 Xcode. The template uses prebuilt native libraries from NuGet.
 
 ```sh
-dotnet new install DotNative.Templates@0.1.0-rc.6
+dotnet new install DotNative.Templates@0.1.0-rc.7
 dotnet new dotnative -n MyApp
 cd MyApp
 dotnet run                       # booted iOS Simulator
