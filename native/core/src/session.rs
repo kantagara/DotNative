@@ -1,8 +1,12 @@
 //! The one engine per process: its owner thread, the commit marker and the
 //! shared flush path every platform adapter runs through.
 
-use crate::{diagnostics, protocol::Command, Engine, Error, Measure, PresentDelta, Result};
-use std::{cell::RefCell, sync::OnceLock, thread::LocalKey, thread::ThreadId};
+#[cfg(any(test, not(target_os = "android")))]
+use crate::PresentDelta;
+use crate::{diagnostics, protocol::Command, Engine, Error, Measure, Result};
+#[cfg(any(test, not(target_os = "android")))]
+use std::thread::LocalKey;
+use std::{cell::RefCell, sync::OnceLock, thread::ThreadId};
 
 static OWNER: OnceLock<ThreadId> = OnceLock::new();
 thread_local! { pub(crate) static ENGINE: RefCell<Option<Engine>> = const { RefCell::new(None) }; }
@@ -105,21 +109,39 @@ pub(crate) fn is_committed() -> bool {
     COMMITTED.with(|c| c.get())
 }
 
-/// What a platform adapter adds around the shared flush: native work before
-/// and after the engine commits a batch.
+/// The native work of a platform adapter that presents on the engine's thread.
+#[cfg(any(test, not(target_os = "android")))]
 pub(crate) trait Presenter {
-    /// Runs before commit with the already parsed batch; errors reject the batch.
-    fn before_commit(&mut self, _engine: &Engine, _commands: &[Command<'_>]) -> Result<()> {
-        Ok(())
-    }
     /// Runs after a successful commit and layout report. `delta` is what changed
     /// since the previous successful present. An error makes the next delta full.
     fn present(&mut self, engine: &mut Engine, delta: &PresentDelta) -> Result<()>;
 }
 
-/// The shared part of every adapter's flush: borrow the presenter and the
-/// engine (re-entrant calls fail instead of panicking), parse, let the
-/// presenter veto, commit, report layouts, then present.
+/// Lends the engine; a re-entrant call fails instead of panicking.
+pub(crate) fn with_engine<T>(run: impl FnOnce(&mut Engine) -> Result<T>) -> Result<T> {
+    ENGINE.with(|engine| {
+        let mut engine = engine
+            .try_borrow_mut()
+            .map_err(|_| Error::Tree("reentrant engine"))?;
+        run(engine.as_mut().ok_or(Error::Tree("missing engine"))?)
+    })
+}
+
+/// Parses a batch, lets `check` veto it, commits it and reports the new layouts.
+pub(crate) fn commit(
+    engine: &mut Engine,
+    bytes: &[u8],
+    check: impl FnOnce(&Engine, &[Command<'_>]) -> Result<()>,
+) -> Result<()> {
+    let commands = Engine::parse(bytes)?;
+    check(engine, &commands)?;
+    engine.commit_parsed(&commands)?;
+    engine.report_layouts()
+}
+
+/// The flush of such an adapter: borrow the presenter and the engine (re-entrant calls fail
+/// instead of panicking), commit, then present.
+#[cfg(any(test, not(target_os = "android")))]
 pub(crate) fn flush_with<P: Presenter>(
     slot: &'static LocalKey<RefCell<Option<P>>>,
     bytes: &[u8],
@@ -131,15 +153,8 @@ pub(crate) fn flush_with<P: Presenter>(
         let presenter = presenter
             .as_mut()
             .ok_or(Error::Tree("presenter not initialized"))?;
-        ENGINE.with(|engine| {
-            let mut engine = engine
-                .try_borrow_mut()
-                .map_err(|_| Error::Tree("reentrant engine"))?;
-            let engine = engine.as_mut().ok_or(Error::Tree("missing engine"))?;
-            let commands = Engine::parse(bytes)?;
-            presenter.before_commit(engine, &commands)?;
-            engine.commit_parsed(&commands)?;
-            engine.report_layouts()?;
+        with_engine(|engine| {
+            commit(engine, bytes, |_, _| Ok(()))?;
             let delta = engine.take_present_delta();
             presenter.present(engine, &delta).inspect_err(|_| {
                 engine.invalidate_presentation();
@@ -192,23 +207,13 @@ mod tests {
 
     #[derive(Default)]
     struct Fake {
-        before: usize,
         presented: usize,
-        veto: bool,
         reenter: Option<Result<()>>,
         reenter_bytes: Vec<u8>,
         fail: bool,
         deltas: Vec<PresentDelta>,
     }
     impl Presenter for Fake {
-        fn before_commit(&mut self, _: &Engine, commands: &[Command<'_>]) -> Result<()> {
-            assert!(!commands.is_empty());
-            self.before += 1;
-            if self.veto {
-                return Err(Error::Tree("vetoed"));
-            }
-            Ok(())
-        }
         fn present(&mut self, _: &mut Engine, delta: &PresentDelta) -> Result<()> {
             self.presented += 1;
             self.deltas.push(delta.clone());
@@ -240,10 +245,10 @@ mod tests {
     fn present_runs_once_per_successful_flush() {
         setup();
         flush_with(&FAKE, &valid(200.)).unwrap();
-        assert_eq!((fake(|f| f.before), fake(|f| f.presented)), (1, 1));
+        assert_eq!(fake(|f| f.presented), 1);
         assert_eq!(width(), 200.);
         flush_with(&FAKE, &resize(120.)).unwrap();
-        assert_eq!((fake(|f| f.before), fake(|f| f.presented)), (2, 2));
+        assert_eq!(fake(|f| f.presented), 2);
         assert_eq!(width(), 120.);
     }
 
@@ -259,7 +264,7 @@ mod tests {
         flush_with(&FAKE, &add_child()).unwrap();
         let delta = fake(|f| f.deltas[2].clone());
         assert!(!delta.full);
-        assert_eq!(delta.created, [2].into());
+        assert_eq!(delta.created, [2].into_iter().collect());
     }
 
     #[test]
@@ -283,18 +288,23 @@ mod tests {
         let mut garbage = resize(50.);
         garbage[0] = b'X'; // bad magic
         assert!(matches!(flush_with(&FAKE, &garbage), Err(Error::Wire(_))));
-        assert_eq!((fake(|f| f.before), fake(|f| f.presented)), (1, 1));
+        assert_eq!(fake(|f| f.presented), 1);
         assert_eq!(width(), 200.);
     }
 
     #[test]
-    fn before_commit_error_rejects_the_batch() {
+    fn a_failed_check_rejects_the_batch() {
         setup();
         flush_with(&FAKE, &valid(200.)).unwrap();
-        fake(|f| f.veto = true);
-        let error = flush_with(&FAKE, &resize(50.)).unwrap_err();
-        assert!(matches!(error, Error::Tree("vetoed")));
-        assert_eq!((fake(|f| f.before), fake(|f| f.presented)), (2, 1));
+        reset_committed();
+        let error = with_engine(|engine| {
+            commit(engine, &resize(50.), |_, commands| {
+                assert!(!commands.is_empty());
+                Err(Error::Tree("vetoed"))
+            })
+        });
+        assert!(matches!(error, Err(Error::Tree("vetoed"))));
+        assert!(!is_committed());
         assert_eq!(width(), 200.);
     }
 

@@ -50,9 +50,12 @@ dotnative_android_ndk() {
   export DOTNATIVE_NDK_TOOLCHAIN="$toolchain"
   export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$toolchain/bin/aarch64-linux-android$api-clang"
   export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$toolchain/bin/x86_64-linux-android$api-clang"
+  export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$toolchain/bin/armv7a-linux-androideabi$api-clang"
   # For crates that compile C through the cc crate.
   export CC_aarch64_linux_android="$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER"
   export CC_x86_64_linux_android="$CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER"
+  export CC_armv7_linux_androideabi="$CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER"
+  export AR_armv7_linux_androideabi="$toolchain/bin/llvm-ar"
   export AR_aarch64_linux_android="$toolchain/bin/llvm-ar"
   export AR_x86_64_linux_android="$toolchain/bin/llvm-ar"
 }

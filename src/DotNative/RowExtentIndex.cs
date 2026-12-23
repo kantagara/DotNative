@@ -5,31 +5,64 @@ namespace DotNative;
 internal sealed class RowExtentIndex
 {
     private const double MaximumExtent = 16_000_000;
-    private readonly float[] _heights;
-    private readonly double[] _tree;
-    public int Length => _heights.Length + 1;
+
+    // Both arrays keep spare capacity, so appending a row does not copy the collection.
+    private float[] _heights;
+    private double[] _tree;
+    private int _count;
+    public int Length => _count + 1;
     public float this[Index index] => Prefix(index.GetOffset(Length));
     public float this[int index] => Prefix(index);
 
     public RowExtentIndex(float[] heights)
     {
-        _heights = (float[])heights.Clone();
-        _tree = new double[heights.Length + 1];
-        double total = 0;
-        for (int i = 1; i < _tree.Length; i++)
+        _heights = [];
+        _tree = new double[1];
+        Splice(0, 0, heights);
+    }
+
+    public float Height(int index) =>
+        (uint)index < (uint)_count
+            ? _heights[index]
+            : throw new ArgumentOutOfRangeException(nameof(index));
+
+    /// <summary>Replaces a range of rows. Invalid heights leave the index unchanged.</summary>
+    public void Splice(int index, int removed, ReadOnlySpan<float> added)
+    {
+        if (index < 0 || removed < 0 || index > _count - removed)
+            throw new ArgumentOutOfRangeException(nameof(index));
+        double total = Sum(_count);
+        for (int i = index; i < index + removed; i++)
+            total -= _heights[i];
+        foreach (float height in added)
         {
-            Validate(heights[i - 1]);
-            total += heights[i - 1];
-            _tree[i] += heights[i - 1];
-            int parent = i + (i & -i);
-            if (parent < _tree.Length)
-                _tree[parent] += _tree[i];
+            Validate(height);
+            total += height;
         }
         if (total > MaximumExtent)
             throw new ArgumentOutOfRangeException(
-                nameof(heights),
+                nameof(added),
                 "List exceeds the supported scroll extent."
             );
+        int count = _count - removed + added.Length,
+            tail = _count - index - removed;
+        if (count > _heights.Length)
+        {
+            int capacity = Math.Max(count, _count + _count / 4);
+            Array.Resize(ref _heights, capacity);
+            Array.Resize(ref _tree, capacity + 1);
+        }
+        Array.Copy(_heights, index + removed, _heights, index + added.Length, tail);
+        added.CopyTo(_heights.AsSpan(index));
+        _count = count;
+        // Entries before the change cover only rows before it.
+        for (int i = index + 1; i <= count; i++)
+        {
+            double sum = _heights[i - 1];
+            for (int child = i - 1; child > i - (i & -i); child -= child & -child)
+                sum += _tree[child];
+            _tree[i] = sum;
+        }
     }
 
     private static void Validate(float height)
@@ -51,24 +84,24 @@ internal sealed class RowExtentIndex
 
     private float Prefix(int count)
     {
-        if ((uint)count > (uint)_heights.Length)
+        if ((uint)count > (uint)_count)
             throw new ArgumentOutOfRangeException(nameof(count));
         return (float)Sum(count);
     }
 
     public void Update(int index, float height)
     {
-        if ((uint)index >= (uint)_heights.Length)
+        if ((uint)index >= (uint)_count)
             throw new ArgumentOutOfRangeException(nameof(index));
         Validate(height);
         double delta = (double)height - _heights[index];
-        if (Sum(_heights.Length) + delta > MaximumExtent)
+        if (Sum(_count) + delta > MaximumExtent)
             throw new ArgumentOutOfRangeException(
                 nameof(height),
                 "List exceeds the supported scroll extent."
             );
         _heights[index] = height;
-        for (int i = index + 1; i < _tree.Length; i += i & -i)
+        for (int i = index + 1; i <= _count; i += i & -i)
             _tree[i] += delta;
     }
 
@@ -78,17 +111,17 @@ internal sealed class RowExtentIndex
         double sum = 0;
         // Binary lifting finds the last prefix at or before offset in O(log n).
         int bit = 1;
-        while (bit <= _heights.Length / 2)
+        while (bit <= _count / 2)
             bit <<= 1;
         for (; bit > 0; bit >>= 1)
         {
             int next = index + bit;
-            if (next < _tree.Length && (float)(sum + _tree[next]) <= offset)
+            if (next <= _count && (float)(sum + _tree[next]) <= offset)
             {
                 index = next;
                 sum += _tree[next];
             }
         }
-        return Math.Clamp(index, 0, Math.Max(0, _heights.Length - 1));
+        return Math.Clamp(index, 0, Math.Max(0, _count - 1));
     }
 }

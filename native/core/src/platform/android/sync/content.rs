@@ -1,10 +1,7 @@
-//! Phase 4 (continued): fonts, rich text, decoration and images.
+//! Phase 4 (continued): fonts, rich text and decoration.
 use crate::platform::android::{color, font_axes, text_run_data, Bridge, Registry, M};
-use crate::{Engine, Kind, Node, Result};
-use jni::{
-    objects::{JObject, JValue},
-    JNIEnv,
-};
+use crate::{Kind, Node, Result};
+use jni::{objects::JValue, JNIEnv};
 
 impl Registry {
     pub(super) fn configure_content(
@@ -114,113 +111,6 @@ impl Registry {
                     JValue::Object(&styles),
                 ],
             )?;
-        }
-        if n.kind == Kind::Image
-            && self
-                .applied
-                .get(&id)
-                .is_none_or(|old| !std::ptr::eq(&**old, n) && (old.image != n.image))
-        {
-            self.set_image(env, b, id, M::Image, &n.image, None)?;
-        }
-        Ok(())
-    }
-    /// Sends an image to Java by interned id. Java answers whether its decoded
-    /// bitmap cache still holds that id; only on a miss are the bytes copied
-    /// across JNI, so a scrolled-in row that shows a known thumbnail costs one
-    /// cheap call. A miss can never show a wrong image: the bytes are sent
-    /// before the call is considered done.
-    pub(super) fn set_image(
-        &self,
-        env: &mut JNIEnv,
-        b: &Bridge,
-        id: u32,
-        method: M,
-        image: &std::sync::Arc<[u8]>,
-        fit: Option<i32>,
-    ) -> Result<()> {
-        let key = crate::engine::blobs::id(image);
-        let view = self.views[&id].as_obj();
-        let none = JObject::null();
-        let mut bytes = None;
-        for attempt in 0..2 {
-            let data = match &bytes {
-                Some(array) => array,
-                None => &none,
-            };
-            let mut args = vec![
-                JValue::Object(view),
-                JValue::Long(key as i64),
-                JValue::Object(data),
-            ];
-            if let Some(fit) = fit {
-                args.push(JValue::Int(fit));
-            }
-            if b.host(env, method, id, &args)?.z()? {
-                return Ok(());
-            }
-            if attempt == 0 {
-                bytes = Some(JObject::from(env.byte_array_from_slice(image)?));
-            }
-        }
-        Err(crate::Error::Tree(
-            "Android image cache rejected image data",
-        ))
-    }
-    /// Image fit is applied after every node has been configured.
-    pub(super) fn sync_image_fit(
-        &self,
-        env: &mut JNIEnv,
-        b: &Bridge,
-        e: &Engine,
-        ids: &[u32],
-    ) -> Result<()> {
-        for &id in ids {
-            let Some(node) = e.node(id) else { continue };
-            if node.kind == Kind::Image
-                && self.applied.get(&id).is_none_or(|old| {
-                    !std::ptr::eq(&**old, node) && (old.image_fit != node.image_fit)
-                })
-            {
-                b.host(
-                    env,
-                    M::ImageFit,
-                    id,
-                    &[
-                        JValue::Object(self.views[&id].as_obj()),
-                        JValue::Int(node.image_fit as i32),
-                    ],
-                )?;
-            }
-        }
-        Ok(())
-    }
-    pub(super) fn sync_image_tint(
-        &self,
-        env: &mut JNIEnv,
-        b: &Bridge,
-        e: &Engine,
-        ids: &[u32],
-    ) -> Result<()> {
-        for &id in ids {
-            let Some(node) = e.node(id) else { continue };
-            if node.kind == Kind::Image
-                && self.applied.get(&id).is_none_or(|old| {
-                    !std::ptr::eq(&**old, node) && (old.image_tint != node.image_tint)
-                })
-            {
-                let color = node.image_tint.unwrap_or([0; 4]);
-                b.host(
-                    env,
-                    M::ImageTint,
-                    id,
-                    &[
-                        JValue::Object(self.views[&id].as_obj()),
-                        JValue::Bool(node.image_tint.is_some() as u8),
-                        JValue::Int(i32::from_be_bytes([color[3], color[0], color[1], color[2]])),
-                    ],
-                )?;
-            }
         }
         Ok(())
     }

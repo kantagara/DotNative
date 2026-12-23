@@ -6,33 +6,31 @@ use super::{
     layout::LayoutContext, layout_tree::LayoutTree, model::at, style::layout_style, wrap, Engine,
     Generation, Model, Node,
 };
+use crate::ids::{IdMap, IdSet};
 use crate::{protocol::Kind, Error, Result};
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::sync::Arc;
 use taffy::{prelude::*, LayoutInput};
 
 /// A laid-out candidate, ready to become the active generation.
 pub(super) struct Built {
     pub(super) tree: LayoutTree,
-    pub(super) ids: HashMap<u32, NodeId>,
+    pub(super) ids: IdMap<NodeId>,
     pub(super) context: LayoutContext,
     /// Nodes changed between the active generation and the candidate model.
-    pub(super) since_active: HashSet<u32>,
+    pub(super) since_active: IdSet,
 }
 
 /// Page sizing taken from the layout context, keyed by node.
 struct Pages {
-    bottom_insets: HashMap<u32, f32>,
-    content: HashMap<u32, bool>,
+    bottom_insets: IdMap<f32>,
+    content: IdMap<bool>,
 }
 
 impl Engine {
     /// Lays out `model` on top of the spare generation (or a copy of the
     /// active one). A failure drops the spare; the active tree is untouched
     /// and seeds the next attempt.
-    pub(super) fn build_layout(&mut self, model: &Model, changed: &HashSet<u32>) -> Result<Built> {
+    pub(super) fn build_layout(&mut self, model: &Model, changed: &IdSet) -> Result<Built> {
         // Nodes whose committed state differs from the active layout's model.
         let mut since_active = changed.clone();
         since_active.extend(self.dirty_since_layout.iter().copied());
@@ -49,7 +47,7 @@ impl Engine {
             tree: self.tree.clone(),
             ids: self.ids.clone(),
             context: self.context.clone(),
-            delta: HashSet::new(),
+            delta: IdSet::default(),
         });
         since_baseline.extend(since_active.iter().copied());
         #[cfg(debug_assertions)]
@@ -227,7 +225,7 @@ impl Engine {
 
     /// Deleted nodes release their entries; rejected candidates may leave
     /// entries for nodes that never committed, so the map is also bounded.
-    pub(super) fn prune_measured(&mut self, model: &Model, since_active: &HashSet<u32>) {
+    pub(super) fn prune_measured(&mut self, model: &Model, since_active: &IdSet) {
         for id in since_active {
             if !model.nodes.contains_key(id) {
                 self.measured.forget(*id);
@@ -266,7 +264,7 @@ fn apply_absolute_ratio(node: &Node, input: &LayoutInput, size: &mut Size<f32>) 
 }
 
 #[cfg(debug_assertions)]
-fn assert_changes_tracked(model: &Model, baseline: &Model, since_baseline: &HashSet<u32>) {
+fn assert_changes_tracked(model: &Model, baseline: &Model, since_baseline: &IdSet) {
     for (id, node) in &model.nodes {
         debug_assert!(
             since_baseline.contains(id)
@@ -286,9 +284,9 @@ fn assert_changes_tracked(model: &Model, baseline: &Model, since_baseline: &Hash
 fn unlink_removed(
     model: &Model,
     baseline: &Model,
-    since_baseline: &HashSet<u32>,
+    since_baseline: &IdSet,
     tree: &mut LayoutTree,
-    ids: &mut HashMap<u32, NodeId>,
+    ids: &mut IdMap<NodeId>,
 ) -> Result<()> {
     for id in since_baseline {
         let Some(old) = baseline.nodes.get(id) else {
@@ -318,11 +316,11 @@ fn restyle(
     context: &LayoutContext,
     targets: &[u32],
     tree: &mut LayoutTree,
-    ids: &mut HashMap<u32, NodeId>,
+    ids: &mut IdMap<NodeId>,
 ) {
     let mut pages = Pages {
-        bottom_insets: HashMap::new(),
-        content: HashMap::new(),
+        bottom_insets: IdMap::default(),
+        content: IdMap::default(),
     };
     for (id, inset, subtract) in &context.pages {
         pages.bottom_insets.insert(*id, *inset);
@@ -442,9 +440,9 @@ fn node_style(model: &Model, id: u32, context: &LayoutContext, pages: &Pages) ->
 fn link_children(
     model: &Model,
     baseline: &Model,
-    since_baseline: &HashSet<u32>,
+    since_baseline: &IdSet,
     tree: &mut LayoutTree,
-    ids: &HashMap<u32, NodeId>,
+    ids: &IdMap<NodeId>,
 ) {
     for id in since_baseline {
         let Some(node) = model.nodes.get(id) else {

@@ -138,12 +138,7 @@ public sealed partial class RenderHost : IDisposable
             return;
         try
         {
-            _dispatcher.Post(() =>
-            {
-                if (Interlocked.Exchange(ref _queued, 0) == 0 || _disposed || _faulted)
-                    return;
-                Render(force: false);
-            });
+            _dispatcher.Post(RenderPending);
         }
         catch
         {
@@ -153,6 +148,17 @@ public sealed partial class RenderHost : IDisposable
     }
 
     public void RenderNow() => Render(force: true);
+
+    /// <summary>
+    /// Renders if a change asked for it and it has not run yet. Call at the end of each native frame, so that
+    /// what changed during the frame is shown by it and not by the next one.
+    /// </summary>
+    public void RenderPending()
+    {
+        if (Interlocked.Exchange(ref _queued, 0) == 0 || _disposed || _faulted)
+            return;
+        Render(force: false);
+    }
 
     private void Render(bool force)
     {
@@ -172,7 +178,7 @@ public sealed partial class RenderHost : IDisposable
         {
             // Resolve dirty branches before writing commands; reuse clean descriptions.
             // Failed Build leaves the committed tree/subscriptions intact.
-            BuildScope.Reads = [];
+            BuildScope.Reads = new();
             ElementResolver.Entry next;
             var lifetime = new BuildContext.Lifetime();
             try
@@ -191,7 +197,6 @@ public sealed partial class RenderHost : IDisposable
             {
                 lifetime.Active = false;
                 BuildScope.Reads = null;
-                BuildScope.ContextReads = null;
             }
             _buffer.Reset();
             _touched.Clear();
@@ -465,12 +470,17 @@ public sealed partial class RenderHost : IDisposable
         }
     }
 
-    private static IEnumerable<Snapshot> Enumerate(Snapshot snapshot)
+    // Parents come before their children, and siblings keep their order.
+    private static IEnumerable<Snapshot> Enumerate(Snapshot root)
     {
-        yield return snapshot;
-        foreach (var child in snapshot.Children)
-        foreach (var item in Enumerate(child))
-            yield return item;
+        var waiting = new Stack<Snapshot>();
+        waiting.Push(root);
+        while (waiting.TryPop(out var snapshot))
+        {
+            yield return snapshot;
+            for (int i = snapshot.Children.Length - 1; i >= 0; i--)
+                waiting.Push(snapshot.Children[i]);
+        }
     }
 
     internal Action<ApplicationActivation>? ActivationReceived { get; set; }
@@ -618,7 +628,7 @@ public sealed partial class RenderHost : IDisposable
                 break;
             case (MeasuredItem item, NativeEventKind.LayoutMeasured):
                 if (
-                    ScrollController.Decode(number, text, out var measureRevision, out var measured)
+                    ScrollReport.Decode(number, text, out var measureRevision, out var measured)
                     && measureRevision == item.Revision
                     && measured.ViewportExtent > 0
                 )
@@ -635,13 +645,29 @@ public sealed partial class RenderHost : IDisposable
                 break;
             case (ScrollView scroll, NativeEventKind.ScrollChanged):
                 if (
-                    ScrollController.Decode(number, text, out var revision, out var metrics)
-                    && revision == scroll.ResolvedControl.FocusRevision
+                    ScrollReport.Decode(
+                        number,
+                        text,
+                        out var revision,
+                        out var metrics,
+                        out var anchor
+                    )
                 )
                 {
+                    if (anchor is { } list)
+                    {
+                        // Rows may have changed since. The controller translates the position.
+                        if (scroll.Controller?.Report(revision, metrics, list) == true)
+                            scroll.OnScrolled?.Invoke(metrics);
+                    }
                     // A callback can reset the controller before the new tree is
                     // committed. Reject queued reports from its previous position.
-                    if (scroll.Controller is null || scroll.Controller.Report(revision, metrics))
+                    else if (
+                        revision == scroll.ResolvedControl.FocusRevision
+                        && (
+                            scroll.Controller is null || scroll.Controller.Report(revision, metrics)
+                        )
+                    )
                         scroll.OnScrolled?.Invoke(metrics);
                 }
                 break;
@@ -693,7 +719,8 @@ public sealed partial class RenderHost : IDisposable
             return new(
                 Value: request.Offset,
                 FocusRevision: request.Revision,
-                FocusRequested: scroll.Controller is not null || scroll.OnScrolled is not null
+                FocusRequested: scroll.Controller is not null || scroll.OnScrolled is not null,
+                Anchor: scroll.Virtualized ? request.Anchor : null
             );
         }
         if (node is NativeNavigationNode navigation)
@@ -918,6 +945,11 @@ public sealed partial class RenderHost : IDisposable
         var observation = (node as MeasuredItem)?.Revision ?? 0;
         if (observation != ((old as MeasuredItem)?.Revision ?? 0))
             _buffer.ObserveLayout(id, observation);
+        if (
+            node.ResolvedControl.Anchor is { } anchor
+            && (isNew || oldControl?.Anchor != node.ResolvedControl.Anchor)
+        )
+            _buffer.SetScrollAnchor(id, anchor);
         if (node is ScrollView && (isNew || oldControl != node.ResolvedControl))
             _buffer.SetScrollPosition(
                 id,

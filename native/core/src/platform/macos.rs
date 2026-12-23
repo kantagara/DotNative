@@ -80,7 +80,7 @@ struct Registry {
     /// window.
     parked: HashMap<u32, Entry>,
     pool: crate::platform::row_recycling::RowPool,
-    applied: imbl::HashMap<u32, std::sync::Arc<Node>>,
+    applied: crate::ids::SharedIdMap<std::sync::Arc<Node>>,
     frames: HashMap<u32, crate::engine::Frame>,
     root: u32,
     index: sync::Index,
@@ -130,7 +130,7 @@ pub unsafe extern "C" fn dotnative_macos_initialize(host: *mut NSView) -> i32 {
             entries: HashMap::new(),
             parked: HashMap::new(),
             pool: Default::default(),
-            applied: imbl::HashMap::new(),
+            applied: crate::ids::SharedIdMap::default(),
             frames: HashMap::new(),
             root: 0,
             index: Default::default(),

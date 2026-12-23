@@ -45,7 +45,9 @@ pub(crate) fn detach() {
 
 #[no_mangle]
 pub extern "C" fn dotnative_register_channel(id: u32, callback: Option<Handler>) -> i32 {
-    if crate::bind_thread().is_err() || id == 0 {
+    // Android registers on the main thread, which need not be the one that owns the session.
+    let wrong_thread = !cfg!(target_os = "android") && crate::bind_thread().is_err();
+    if wrong_thread || id == 0 {
         return -1;
     }
     let Some(callback) = callback else {

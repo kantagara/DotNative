@@ -7,7 +7,10 @@
 //! arrives. No parked tree survives its list or a full present, and item data
 //! never survives: a revived view is configured from scratch for its new node.
 //! Logical IDs are never reused.
-use crate::{Engine, Kind, Node, PresentDelta};
+mod alignment;
+
+use crate::engine::NodeTree;
+use crate::{Kind, Node, PresentDelta};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -19,6 +22,19 @@ pub(crate) const MAX_PARKED_ROWS: usize = 8;
 
 /// (kind, child count) of every node of a row tree in preorder.
 type Shape = Vec<(u8, usize)>;
+
+/// A row tree that left the document in this commit, or one that entered it.
+struct Row {
+    shape: Shape,
+    /// Preorder, root first.
+    ids: Vec<u32>,
+}
+
+/// Where the views for an incoming row can come from.
+enum Source {
+    Departed(usize),
+    Parked(usize),
+}
 
 struct Tree {
     shape: Shape,
@@ -54,8 +70,8 @@ impl Recycling {
     #[cfg(target_os = "macos")]
     pub(crate) fn reuse_static_children(
         &mut self,
-        previous: &imbl::HashMap<u32, Arc<Node>>,
-        engine: &Engine,
+        previous: &crate::ids::SharedIdMap<Arc<Node>>,
+        engine: &impl NodeTree,
         delta: &PresentDelta,
     ) {
         if delta.full || delta.created.is_empty() || delta.removed.is_empty() {
@@ -132,8 +148,8 @@ impl Recycling {
     /// node against its new one (accessibility).
     pub(crate) fn previous(
         &self,
-        applied: &imbl::HashMap<u32, Arc<Node>>,
-    ) -> imbl::HashMap<u32, Arc<Node>> {
+        applied: &crate::ids::SharedIdMap<Arc<Node>>,
+    ) -> crate::ids::SharedIdMap<Arc<Node>> {
         let mut previous = applied.clone();
         for (id, node) in &self.revived {
             previous.insert(*id, node.clone());
@@ -149,9 +165,21 @@ pub(crate) struct RowPool {
     lists: HashMap<u32, Vec<Tree>>,
     /// Every parked id.
     ids: HashSet<u32>,
+    /// Whether a row may take over part of a tree of another shape.
+    adapts: bool,
 }
 
 impl RowPool {
+    /// A pool for hosts that order the children of a recycled view themselves: a row without
+    /// a tree of its shape takes the most similar one and only the difference is created.
+    #[cfg(any(test, target_os = "android", target_os = "ios"))]
+    pub(crate) fn adapting() -> Self {
+        Self {
+            adapts: true,
+            ..Self::default()
+        }
+    }
+
     /// Whether the view of `id` is parked. Adapters keep such a view (and its
     /// event bindings) when its node is removed.
     pub(crate) fn holds(&self, id: u32) -> bool {
@@ -170,8 +198,8 @@ impl RowPool {
     /// pairs rows within the commit only and empties the pool.
     pub(crate) fn plan(
         &mut self,
-        previous: &imbl::HashMap<u32, Arc<Node>>,
-        engine: &Engine,
+        previous: &crate::ids::SharedIdMap<Arc<Node>>,
+        engine: &impl NodeTree,
         delta: &PresentDelta,
     ) -> Recycling {
         let mut out = Recycling::default();
@@ -201,8 +229,8 @@ impl RowPool {
 
     fn plan_list(
         &mut self,
-        previous: &imbl::HashMap<u32, Arc<Node>>,
-        engine: &Engine,
+        previous: &crate::ids::SharedIdMap<Arc<Node>>,
+        engine: &impl NodeTree,
         list_id: u32,
         park: bool,
         out: &mut Recycling,
@@ -213,67 +241,120 @@ impl RowPool {
         let Some(document) = list.children.first().and_then(|id| engine.node(*id)) else {
             return;
         };
-        // Complete removed row trees of the previous document, in document order.
-        let mut departed: Vec<Option<(Shape, Vec<u32>)>> = Vec::new();
-        if let Some(old_document) = previous
-            .get(&list_id)
-            .and_then(|list| list.children.first())
-            .and_then(|id| previous.get(id))
-        {
-            for row in &old_document.children {
-                let (mut ids, mut shape) = (Vec::new(), Vec::new());
-                if tree(
-                    *row,
-                    &|id| previous.get(&id).map(AsRef::as_ref),
-                    &|id| engine.node(id).is_none(),
-                    &mut ids,
-                    &mut shape,
-                ) {
-                    departed.push(Some((shape, ids)));
-                }
+        let mut departed = departed_rows(previous, engine, list_id);
+        let mut unmatched = incoming_rows(previous, engine, &document.children);
+        unmatched.retain(|row| !self.take_equal(list_id, row, &mut departed, out));
+        if self.adapts {
+            for row in &unmatched {
+                self.take_similar(list_id, row, &mut departed, out);
             }
         }
-        for row in &document.children {
-            let (mut ids, mut shape) = (Vec::new(), Vec::new());
-            if !tree(
-                *row,
-                &|id| engine.node(id),
-                &|id| !previous.contains_key(&id),
-                &mut ids,
-                &mut shape,
-            ) {
-                continue;
-            }
-            // A row leaving in this commit first: its views stay mounted.
-            if let Some(slot) = departed
-                .iter_mut()
-                .rev()
-                .find(|slot| slot.as_ref().is_some_and(|(s, _)| *s == shape))
-            {
-                if let Some((_, old)) = slot.take() {
-                    out.transfers.extend(old.into_iter().zip(ids));
-                }
-                continue;
-            }
-            let Some(parked) = self.lists.get_mut(&list_id) else {
-                continue;
-            };
+        if park {
+            let leftover = departed.into_iter().flatten().collect();
+            self.park(list_id, leftover, previous, out);
+        }
+    }
+
+    /// Hands a complete tree of the same shape to `row`.
+    fn take_equal(
+        &mut self,
+        list_id: u32,
+        row: &Row,
+        departed: &mut [Option<Row>],
+        out: &mut Recycling,
+    ) -> bool {
+        let equal = |old: &Option<Row>| old.as_ref().is_some_and(|old| old.shape == row.shape);
+        // A row leaving in this commit first: its views stay mounted.
+        let source = if let Some(index) = departed.iter().rposition(equal) {
+            Source::Departed(index)
+        } else {
             // The most recently parked tree of this shape.
-            if let Some(index) = parked.iter().rposition(|tree| tree.shape == shape) {
-                let tree = parked.remove(index);
-                for ((old, node), new) in tree.ids.into_iter().zip(tree.nodes).zip(ids) {
-                    self.ids.remove(&old);
-                    out.revived.push((old, node));
-                    out.transfers.push((old, new));
-                }
+            let parked = self.lists.get(&list_id).map_or(&[][..], Vec::as_slice);
+            match parked.iter().rposition(|tree| tree.shape == row.shape) {
+                Some(index) => Source::Parked(index),
+                None => return false,
+            }
+        };
+        let all: Vec<_> = (0..row.ids.len()).map(|i| (i, i)).collect();
+        self.transfer(list_id, source, &all, row, departed, out);
+        true
+    }
+
+    /// Hands the tree that shares most views to `row`, if it covers at least half of them.
+    fn take_similar(
+        &mut self,
+        list_id: u32,
+        row: &Row,
+        departed: &mut [Option<Row>],
+        out: &mut Recycling,
+    ) {
+        let parked = self.lists.get(&list_id).map_or(&[][..], Vec::as_slice);
+        let parked = parked
+            .iter()
+            .enumerate()
+            .map(|(index, tree)| (Source::Parked(index), &tree.shape));
+        let leaving = departed
+            .iter()
+            .enumerate()
+            .filter_map(|(index, old)| Some((Source::Departed(index), &old.as_ref()?.shape)));
+        let best = parked
+            .chain(leaving)
+            .map(|(source, shape)| (source, alignment::align(shape, &row.shape)))
+            .max_by_key(|(_, pairs)| pairs.len());
+        if let Some((source, pairs)) = best {
+            if pairs.len() * 2 >= row.ids.len() {
+                self.transfer(list_id, source, &pairs, row, departed, out);
             }
         }
-        if !park {
-            return;
+    }
+
+    /// Moves the views at `pairs` (old, new) from `source` to `row`. The other views of a
+    /// departed tree are deleted with their nodes; those of a parked one are evicted.
+    fn transfer(
+        &mut self,
+        list_id: u32,
+        source: Source,
+        pairs: &[(usize, usize)],
+        row: &Row,
+        departed: &mut [Option<Row>],
+        out: &mut Recycling,
+    ) {
+        match source {
+            Source::Departed(index) => {
+                if let Some(old) = departed[index].take() {
+                    out.transfers
+                        .extend(pairs.iter().map(|&(from, to)| (old.ids[from], row.ids[to])));
+                }
+            }
+            Source::Parked(index) => {
+                let Some(trees) = self.lists.get_mut(&list_id) else {
+                    return;
+                };
+                let tree = trees.remove(index);
+                for id in &tree.ids {
+                    self.ids.remove(id);
+                }
+                for &(from, to) in pairs {
+                    out.revived.push((tree.ids[from], tree.nodes[from].clone()));
+                    out.transfers.push((tree.ids[from], row.ids[to]));
+                }
+                let taken: HashSet<usize> = pairs.iter().map(|&(from, _)| from).collect();
+                let rest = tree.ids.iter().enumerate();
+                out.evicted
+                    .extend(rest.filter(|(i, _)| !taken.contains(i)).map(|(_, id)| *id));
+            }
         }
-        // Park what nobody took; beyond the cap the oldest parked trees go
-        // first, then the earliest rows of this commit are not parked at all.
-        let mut leftover: Vec<(Shape, Vec<u32>)> = departed.into_iter().flatten().collect();
+    }
+
+    /// Parks what nobody took; beyond the cap the oldest parked trees go
+    /// first, then the earliest rows of this commit are not parked at all.
+    fn park(
+        &mut self,
+        list_id: u32,
+        mut leftover: Vec<Row>,
+        previous: &crate::ids::SharedIdMap<Arc<Node>>,
+        out: &mut Recycling,
+    ) {
         if leftover.len() > MAX_PARKED_ROWS {
             leftover.drain(..leftover.len() - MAX_PARKED_ROWS);
         }
@@ -285,7 +366,7 @@ impl RowPool {
         for tree in parked.drain(..excess) {
             self.evict(tree, out);
         }
-        for (shape, ids) in leftover {
+        for Row { shape, ids } in leftover {
             let nodes: Vec<Arc<Node>> = ids
                 .iter()
                 .filter_map(|id| previous.get(id).cloned())
@@ -298,6 +379,51 @@ impl RowPool {
         }
         self.lists.insert(list_id, parked);
     }
+}
+
+/// Complete removed row trees of the list's previous document, in document order.
+fn departed_rows(
+    previous: &crate::ids::SharedIdMap<Arc<Node>>,
+    engine: &impl NodeTree,
+    list_id: u32,
+) -> Vec<Option<Row>> {
+    let document = previous
+        .get(&list_id)
+        .and_then(|list| list.children.first())
+        .and_then(|id| previous.get(id));
+    let rows = document.map_or(&[][..], |document| &document.children[..]);
+    rows.iter()
+        .filter_map(|row| {
+            read_row(*row, &|id| previous.get(&id).map(AsRef::as_ref), &|id| {
+                engine.node(id).is_none()
+            })
+        })
+        .map(Some)
+        .collect()
+}
+
+/// Row trees that are new as a whole, in document order.
+fn incoming_rows(
+    previous: &crate::ids::SharedIdMap<Arc<Node>>,
+    engine: &impl NodeTree,
+    rows: &[u32],
+) -> Vec<Row> {
+    rows.iter()
+        .filter_map(|row| {
+            read_row(*row, &|id| engine.node(id), &|id| {
+                !previous.contains_key(&id)
+            })
+        })
+        .collect()
+}
+
+fn read_row<'a>(
+    root: u32,
+    get: &impl Fn(u32) -> Option<&'a Node>,
+    absent: &impl Fn(u32) -> bool,
+) -> Option<Row> {
+    let (mut ids, mut shape) = (Vec::new(), Vec::new());
+    tree(root, get, absent, &mut ids, &mut shape).then_some(Row { shape, ids })
 }
 
 #[cfg(target_os = "macos")]
@@ -343,7 +469,7 @@ fn tree<'a>(
 /// Virtual lists whose own node or document node was created or changed (all
 /// virtual lists on a full present). Rows are children of the document, so a
 /// list outside this set neither gained nor lost a row.
-pub(crate) fn touched_lists(engine: &Engine, delta: &PresentDelta) -> Vec<u32> {
+pub(crate) fn touched_lists(engine: &impl NodeTree, delta: &PresentDelta) -> Vec<u32> {
     if delta.full {
         return engine
             .nodes()
@@ -372,7 +498,10 @@ pub(crate) fn touched_lists(engine: &Engine, delta: &PresentDelta) -> Vec<u32> {
 
 /// Same-commit transfers only, over every virtual list.
 #[cfg(test)]
-pub(crate) fn plan(previous: &imbl::HashMap<u32, Arc<Node>>, engine: &Engine) -> Vec<(u32, u32)> {
+pub(crate) fn plan(
+    previous: &crate::ids::SharedIdMap<Arc<Node>>,
+    engine: &impl NodeTree,
+) -> Vec<(u32, u32)> {
     RowPool::default()
         .plan(previous, engine, &PresentDelta::full())
         .transfers
@@ -383,9 +512,10 @@ pub(crate) fn plan(previous: &imbl::HashMap<u32, Arc<Node>>, engine: &Engine) ->
 mod tests {
     use super::*;
     use crate::testing::BatchBuilder;
+    use crate::Engine;
 
     /// A virtual list (1) with document 2 and no rows.
-    fn list() -> (Engine, imbl::HashMap<u32, Arc<Node>>) {
+    fn list() -> (Engine, crate::ids::SharedIdMap<Arc<Node>>) {
         let mut e = crate::tests::engine();
         e.auto_present = false;
         let mut b = BatchBuilder::default();
@@ -405,7 +535,7 @@ mod tests {
     /// (`r + 1`) and an image (`r + 2`); `plain` rows have the text only.
     fn rows(
         e: &mut Engine,
-        applied: &mut imbl::HashMap<u32, Arc<Node>>,
+        applied: &mut crate::ids::SharedIdMap<Arc<Node>>,
         pool: &mut RowPool,
         rows: &[u32],
         plain: &[u32],
@@ -544,6 +674,42 @@ mod tests {
         evicted.sort_unstable();
         assert_eq!(evicted, [30, 31, 32]);
         assert_eq!(pool.len(), 0);
+    }
+
+    #[test]
+    fn an_adapting_pool_reuses_the_common_part_of_another_shape() {
+        let (mut e, mut applied) = list();
+        let mut pool = RowPool::adapting();
+        rows(&mut e, &mut applied, &mut pool, &[10, 20], &[]);
+        rows(&mut e, &mut applied, &mut pool, &[20], &[]);
+        // The parked row has an image that the plain one does not need.
+        let plan = rows(&mut e, &mut applied, &mut pool, &[20, 30], &[30]);
+        assert_eq!(plan.transfers, [(10, 30), (11, 31)]);
+        assert_eq!(plan.evicted, [12]);
+        assert_eq!(pool.len(), 0);
+        // A row that leaves in the same commit gives its views directly. Its image goes with
+        // its node, so nothing is evicted or parked.
+        let plan = rows(&mut e, &mut applied, &mut pool, &[30, 40], &[40]);
+        assert_eq!(plan.transfers, [(20, 40), (21, 41)]);
+        assert!(plan.evicted.is_empty() && plan.parked_roots.is_empty());
+        // The other way round only the image is created.
+        let plan = rows(&mut e, &mut applied, &mut pool, &[40, 50], &[]);
+        assert_eq!(plan.transfers, [(30, 50), (31, 51)]);
+        assert_eq!(pool.len(), 0);
+    }
+
+    #[test]
+    fn an_adapting_pool_prefers_an_equal_shape() {
+        let (mut e, mut applied) = list();
+        let mut pool = RowPool::adapting();
+        rows(&mut e, &mut applied, &mut pool, &[10, 20, 30], &[20]);
+        rows(&mut e, &mut applied, &mut pool, &[30], &[]);
+        let plan = rows(&mut e, &mut applied, &mut pool, &[30, 40, 50], &[40]);
+        assert_eq!(
+            plan.transfers,
+            [(20, 40), (21, 41), (10, 50), (11, 51), (12, 52)]
+        );
+        assert!(plan.evicted.is_empty() && pool.len() == 0);
     }
 
     #[test]

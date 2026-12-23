@@ -2,9 +2,10 @@
 //! (android.webkit.WebView) and AlertDialog presentation for Android.
 //! See docs/native-controls.md for the contract.
 use super::{on_main_thread, Bridge, Registry, M};
+use crate::engine::{NodeTree, Scene};
 use crate::{
     native_controls::{self as nc, Action, DateSpec, Widget},
-    Engine, Kind, Node, PresentDelta, Result,
+    Kind, Node, PresentDelta, Result,
 };
 use jni::{
     objects::{JClass, JObject, JObjectArray, JString, JValue},
@@ -91,7 +92,7 @@ impl Registry {
     pub(super) fn sync_native_controls(
         &mut self,
         env: &mut JNIEnv,
-        e: &Engine,
+        e: &Scene,
         delta: &PresentDelta,
         ids: &[u32],
     ) -> Result<()> {

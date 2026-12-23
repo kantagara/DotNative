@@ -1,6 +1,7 @@
 //! Phase 7: lists, navigation and modals, which need children and frames in place.
+use crate::engine::{NodeTree, Scene};
 use crate::platform::android::{Bridge, Registry, M};
-use crate::{Engine, Error, Kind, PresentDelta, Result};
+use crate::{Error, Kind, PresentDelta, Result};
 use jni::{
     objects::{JObject, JValue},
     JNIEnv,
@@ -13,7 +14,7 @@ impl Registry {
     /// its rows, so each touched node nominates itself, its parent and its
     /// grandparent when they are virtual lists. Rows enter through `created`,
     /// leave through their document (`changed`), and shift through `moved`.
-    pub(super) fn lists_to_sync(e: &Engine, delta: &PresentDelta) -> Vec<u32> {
+    pub(super) fn lists_to_sync(e: &Scene, delta: &PresentDelta) -> Vec<u32> {
         if delta.full {
             return e
                 .nodes()
@@ -36,7 +37,7 @@ impl Registry {
     /// Navigation hosts to present: the host itself or one of its pages was
     /// created, changed or moved. `NativeHost.navigation` also resets the
     /// visibility of every page, so a page change must revisit its host.
-    pub(super) fn navigations_to_sync(e: &Engine, delta: &PresentDelta) -> Vec<u32> {
+    pub(super) fn navigations_to_sync(e: &Scene, delta: &PresentDelta) -> Vec<u32> {
         if delta.full {
             return e
                 .nodes()
@@ -60,7 +61,7 @@ impl Registry {
         &self,
         env: &mut JNIEnv,
         b: &Bridge,
-        e: &Engine,
+        e: &Scene,
         lists: &[u32],
     ) -> Result<()> {
         for &id in lists {
@@ -101,7 +102,7 @@ impl Registry {
         &self,
         env: &mut JNIEnv,
         b: &Bridge,
-        e: &Engine,
+        e: &Scene,
         hosts: &[u32],
     ) -> Result<()> {
         for &id in hosts {
@@ -137,7 +138,7 @@ impl Registry {
         &self,
         env: &mut JNIEnv,
         b: &Bridge,
-        e: &Engine,
+        e: &Scene,
         hosts: &[u32],
     ) -> Result<()> {
         for &id in hosts {
@@ -163,7 +164,7 @@ impl Registry {
         &self,
         env: &mut JNIEnv,
         b: &Bridge,
-        e: &Engine,
+        e: &Scene,
         ids: &[u32],
     ) -> Result<()> {
         for &id in ids {

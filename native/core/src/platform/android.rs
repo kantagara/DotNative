@@ -1,5 +1,7 @@
 //! Android JNI adapter. GlobalRefs own native Views; no local JNI reference
-//! escapes a call frame. All entry points are invoked by the Activity main thread.
+//! escapes a call frame. Views belong to the Activity main thread. The app and its layout run
+//! there too, or on a thread of their own (`com.dotnative.appThread`):
+//! `layout` commits batches on the app's thread, `presentation` shows them on the main thread.
 //!
 //! Hardening notes:
 //! - Every JNI failure clears the pending Java exception and reports its class,
@@ -14,21 +16,25 @@ mod budget;
 mod controls;
 mod exports;
 mod jni_bridge;
+mod layout;
 mod measure;
+mod presentation;
 mod sync;
 mod values;
-use crate::{
-    protocol::Command,
-    session::{self, Presenter},
-    Engine, Error, Result,
-};
+use crate::ids::IdMap;
+use crate::{Error, Result};
 use jni::{
-    objects::{GlobalRef, JObject},
+    objects::{GlobalRef, JObject, WeakRef},
     JNIEnv, JavaVM,
 };
 use jni_bridge::{context, err, log, take_exception, Bridge, LOG_ERROR, LOG_WARN, M};
-use measure::NativeMeasurer;
-use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::OnceLock, thread::ThreadId};
+pub(crate) use layout::flush;
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{Mutex, OnceLock},
+    thread::ThreadId,
+};
 use values::{color, face_weight, font_axes, native_kind, text_run_data};
 
 /// Upper bound of live native node views (one GlobalRef each). ART's global
@@ -40,18 +46,18 @@ static VM: OnceLock<JavaVM> = OnceLock::new();
 static MAIN_THREAD: OnceLock<ThreadId> = OnceLock::new();
 struct Registry {
     bridge: Rc<Bridge>,
-    views: HashMap<u32, GlobalRef>,
-    mounted: HashMap<u32, String>,
+    views: IdMap<GlobalRef>,
+    mounted: IdMap<String>,
     /// Row pool shared with the planner: which departed row views stay parked.
     pool: super::row_recycling::RowPool,
     /// Views of rows the pool parked in an earlier (or this) commit, by the id
     /// they last presented. Detached from the window (the root of each tree
     /// from its parent; descendants stay attached inside it), never visited by
     /// a live-node loop, still holding their `GlobalRef`.
-    parked: HashMap<u32, Parked>,
-    applied: imbl::HashMap<u32, std::sync::Arc<crate::Node>>,
+    parked: IdMap<Parked>,
+    applied: crate::ids::SharedIdMap<std::sync::Arc<crate::Node>>,
     window_background: [u8; 4],
-    frames: HashMap<u32, crate::engine::Frame>,
+    frames: IdMap<crate::engine::Frame>,
     /// Live nodes that carry accessibility semantics or actions; rebuilt on a
     /// full present and otherwise maintained from the delta.
     semantic: std::collections::HashSet<u32>,
@@ -62,30 +68,45 @@ struct Parked {
     view: GlobalRef,
     mounted: Option<String>,
 }
+
+/// The Activity of the running session, for calls from other threads.
+static HOST: Mutex<Option<WeakRef>> = Mutex::new(None);
+
+/// Frees what the host keeps for views that are gone. Waits for the main thread, so call it
+/// from another one; does nothing without a session.
+pub(crate) fn release_unused_memory() {
+    let host = HOST.lock().ok().and_then(|host| host.clone());
+    let (Some(vm), Some(host)) = (VM.get(), host) else {
+        return;
+    };
+    let Ok(mut env) = vm.attach_current_thread() else {
+        return;
+    };
+    let Ok(Some(host)) = host.upgrade_local(&env) else {
+        return;
+    };
+    let released = env.call_method(&host, "releaseUnusedMemory", "()V", &[]);
+    if let Err(error) = released {
+        let _ = env.exception_clear();
+        log(
+            LOG_WARN,
+            &format!("unused memory was not released: {error}"),
+        );
+    }
+}
+
 thread_local! {static REGISTRY:RefCell<Option<Registry>>=const{RefCell::new(None)};}
 
-/// Builds the session on the Activity main thread: JNI handles, the engine with
-/// its measurer, and the view registry. Called by `NativeHost.start`.
+/// Prepares a session on the Activity main thread: JNI handles and the view registry. The app's
+/// thread adds the engine (`layout::initialize`). Called by `NativeHost.attach`.
 fn initialize(env: &mut JNIEnv, host: &JObject) -> Result<()> {
-    context("start", 0);
-    let current = env
-        .call_static_method(
-            "android/os/Looper",
-            "myLooper",
-            "()Landroid/os/Looper;",
-            &[],
-        )?
-        .l()?;
-    let main = env
-        .call_static_method(
-            "android/os/Looper",
-            "getMainLooper",
-            "()Landroid/os/Looper;",
-            &[],
-        )?
-        .l()?;
-    if !env.is_same_object(current, main)? {
+    context("attach", 0);
+    if !is_main_looper(env)? {
         return Err(Error::Tree("Android requires main looper"));
+    }
+    // Activity recreation is allowed only after stop has released the old session.
+    if REGISTRY.with(|r| r.borrow().is_some()) {
+        return Err(Error::AlreadyInitialized);
     }
     if VM.get().is_none() {
         let _ = VM.set(env.get_java_vm()?);
@@ -100,82 +121,46 @@ fn initialize(env: &mut JNIEnv, host: &JObject) -> Result<()> {
         );
     }
     let bridge = Rc::new(Bridge::new(env, host)?);
-    // Activity recreation is allowed only after stop has released the old session.
-    crate::initialize(Box::new(NativeMeasurer {
-        bridge: bridge.clone(),
-        image_sizes: HashMap::new(),
-    }))?;
-    REGISTRY.with(|r| {
-        *r.borrow_mut() = Some(Registry {
-            bridge,
-            views: HashMap::new(),
-            mounted: HashMap::new(),
-            pool: Default::default(),
-            parked: HashMap::new(),
-            applied: imbl::HashMap::new(),
-            window_background: [0; 4],
-            frames: HashMap::new(),
-            semantic: Default::default(),
-            root: 0,
-        })
-    });
+    if let Ok(mut current) = HOST.lock() {
+        *current = env.new_weak_ref(host)?;
+    }
+    REGISTRY.with(|r| *r.borrow_mut() = Some(Registry::new(bridge)));
     Ok(())
 }
 
-impl Presenter for Registry {
-    fn before_commit(&mut self, engine: &Engine, commands: &[Command<'_>]) -> Result<()> {
-        budget::check_view_budget(engine, self.parked.len(), commands)
-    }
-    fn present(&mut self, e: &mut Engine, delta: &crate::PresentDelta) -> Result<()> {
-        self.update_semantic(e, delta);
-        // Rows that left in this or an earlier commit may be reused by rows that
-        // enter now. Computed once: the accessibility plan and the sync phases
-        // share it.
-        let recycling = self.pool.plan(&self.applied, e, delta);
-        let previous = recycling.previous(&self.applied);
-        let plan = accessibility::plan(self, e, delta, &recycling.transfers, &previous);
-        self.sync(e, delta, &recycling)?;
-        accessibility::apply(self, e, plan)?;
-        let actions = e.take_actions();
-        if actions.is_empty() {
-            return Ok(());
-        }
-        let vm = VM.get().ok_or(Error::Tree("Android VM unavailable"))?;
-        let mut env = vm.get_env()?;
-        self.run_actions(&mut env, actions)
-    }
+fn is_main_looper(env: &mut JNIEnv) -> Result<bool> {
+    let mut looper = |getter| -> Result<JObject> {
+        Ok(env
+            .call_static_method("android/os/Looper", getter, "()Landroid/os/Looper;", &[])?
+            .l()?)
+    };
+    let (current, main) = (looper("myLooper")?, looper("getMainLooper")?);
+    Ok(env.is_same_object(current, main)?)
 }
+
 impl Registry {
-    /// Keeps `semantic` in line with the committed tree (see `accessibility::plan`).
-    fn update_semantic(&mut self, e: &Engine, delta: &crate::PresentDelta) {
-        use crate::accessibility::has_semantics;
-        if delta.full {
-            self.semantic = e
-                .nodes()
-                .filter(|(_, n)| has_semantics(n))
-                .map(|(id, _)| id)
-                .collect();
-            return;
-        }
-        for id in &delta.removed {
-            self.semantic.remove(id);
-        }
-        for id in delta.created.iter().chain(delta.changed.iter()) {
-            match e.node(*id) {
-                Some(n) if has_semantics(n) => {
-                    self.semantic.insert(*id);
-                }
-                _ => {
-                    self.semantic.remove(id);
-                }
-            }
+    fn new(bridge: Rc<Bridge>) -> Self {
+        Self {
+            bridge,
+            views: IdMap::default(),
+            mounted: IdMap::default(),
+            pool: crate::platform::row_recycling::RowPool::adapting(),
+            parked: IdMap::default(),
+            applied: crate::ids::SharedIdMap::default(),
+            window_background: [0; 4],
+            frames: IdMap::default(),
+            semantic: Default::default(),
+            root: 0,
         }
     }
 }
-pub(crate) fn flush(bytes: &[u8]) -> Result<()> {
-    session::flush_with(&REGISTRY, bytes)
+
+fn on_main() -> bool {
+    MAIN_THREAD
+        .get()
+        .is_some_and(|main| *main == std::thread::current().id())
 }
-/// Native events feed the owner thread's queue, which only the main thread polls.
+/// Native events come from views, which belong to the main thread.
 /// NativeHost marshals off-main callbacks; anything else is a runner bug, so it is
 /// logged loudly instead of vanishing into another thread's queue.
 fn on_main_thread(entry: &str) -> bool {

@@ -1,6 +1,7 @@
 use super::Node;
+use crate::ids::IdSet;
 use crate::{protocol::Kind, Error, Result};
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 /// What one `Model::apply` changed. Consumers use it to keep the common case
 /// (a few changed nodes) proportional to the change instead of the tree size.
@@ -8,7 +9,7 @@ use std::{collections::HashSet, sync::Arc};
 pub(crate) struct Changes {
     /// Every node created, mutated or removed by the batch. Nodes outside this
     /// set still share their `Arc` with the previous model.
-    pub(crate) ids: HashSet<u32>,
+    pub(crate) ids: IdSet,
     /// Validate and resolve the whole tree (root changed or ambiguous parents).
     pub(super) full: bool,
     /// A node was listed by two parents at some point; the parent index is rebuilt.
@@ -16,23 +17,23 @@ pub(crate) struct Changes {
     pub(super) new_edges: Vec<(u32, u32)>,
     pub(super) detached: Vec<u32>,
     pub(super) created: Vec<u32>,
-    pub(super) paint: HashSet<u32>,
+    pub(super) paint: IdSet,
     pub(super) z_changed: Vec<u32>,
     pub(super) flow: Vec<u32>,
 }
 
 #[derive(Clone, Default)]
 pub(super) struct Model {
-    pub(super) nodes: imbl::HashMap<u32, Arc<Node>>,
+    pub(super) nodes: crate::ids::SharedIdMap<Arc<Node>>,
     pub(super) root: u32,
     pub(super) last_id: u32,
     pub(super) viewport: [f32; 2],
     pub(super) font_revision: u64,
     /// Last assigned `Node::revision`.
     pub(super) revision: u64,
-    pub(super) font_assets: imbl::HashMap<u32, crate::font_assets::FontAsset>,
+    pub(super) font_assets: crate::ids::SharedIdMap<crate::font_assets::FontAsset>,
     /// Child -> parent index. Exact whenever the model is committed.
-    pub(super) parents: imbl::HashMap<u32, u32>,
+    pub(super) parents: crate::ids::SharedIdMap<u32>,
     /// Navigation, pages, bottom bars and desktop shells (validated every batch).
     pub(super) special: imbl::OrdSet<u32>,
     /// Nodes with a layout observer revision.

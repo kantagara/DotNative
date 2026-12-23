@@ -1,13 +1,14 @@
 //! Phase 3: capacity guard and creation of the `NodeView` of every new node.
+use crate::engine::{NodeTree, Scene};
 use crate::platform::android::{
     log, native_kind, Bridge, Registry, LOG_ERROR, M, MAX_ANDROID_VIEWS,
 };
-use crate::{Engine, Error, Kind, Node, PresentDelta, Result};
+use crate::{Error, Kind, Node, PresentDelta, Result};
 use jni::{objects::JValue, JNIEnv};
 use std::collections::{hash_map::Entry, HashSet};
 
 impl Registry {
-    pub(super) fn check_capacity(&self, e: &Engine, delta: &PresentDelta) -> Result<()> {
+    pub(super) fn check_capacity(&self, e: &Scene, delta: &PresentDelta) -> Result<()> {
         // Hard guard for anything the pre-commit estimate missed: never create the
         // GlobalRef that would push the process towards ART's table overflow abort.
         // Only created nodes can lack a view (views of unchanged nodes survive).

@@ -2,9 +2,10 @@
 //! AccessibilityDelegateCompat that maps roles, states and actions onto
 //! AccessibilityNodeInfo; live regions use the native polite/assertive modes.
 use super::{Registry, M, VM};
+use crate::engine::{NodeTree, Scene};
 use crate::{
     accessibility::{self as a11y, Request},
-    Engine, Error, PresentDelta, Result,
+    Error, PresentDelta, Result,
 };
 use jni::{
     objects::{JObject, JValue},
@@ -13,10 +14,10 @@ use jni::{
 
 pub(super) fn plan(
     registry: &Registry,
-    engine: &Engine,
+    engine: &Scene,
     delta: &PresentDelta,
     recycled: &[(u32, u32)],
-    previous: &imbl::HashMap<u32, std::sync::Arc<crate::Node>>,
+    previous: &crate::ids::SharedIdMap<std::sync::Arc<crate::Node>>,
 ) -> a11y::Plan {
     // Android announces live-region changes natively.
     if delta.full {
@@ -59,8 +60,12 @@ fn views<'local>(
     Ok(array.into())
 }
 
-pub(super) fn apply(registry: &Registry, engine: &Engine, plan: a11y::Plan) -> Result<()> {
-    let requests = a11y::take_requests();
+pub(super) fn apply(
+    registry: &Registry,
+    engine: &Scene,
+    plan: a11y::Plan,
+    requests: Vec<Request>,
+) -> Result<()> {
     if plan == a11y::Plan::default() && requests.is_empty() {
         return Ok(());
     }

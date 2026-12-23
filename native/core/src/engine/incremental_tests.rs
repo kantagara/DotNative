@@ -67,7 +67,7 @@ fn uncached_oracle(measure: Box<dyn Measure>, bytes: &[u8]) -> Engine {
 
 /// Everything a presenter could observe, captured to diff against a later state.
 struct Snapshot {
-    nodes: imbl::HashMap<u32, Arc<Node>>,
+    nodes: crate::ids::SharedIdMap<Arc<Node>>,
     frames: std::collections::HashMap<u32, Frame>,
     debug: std::collections::HashMap<u32, String>,
 }
@@ -86,9 +86,9 @@ impl Snapshot {
 
 /// Compares a non-full delta with a full diff of two snapshots.
 fn verify_delta(before: &Snapshot, after: &Snapshot, delta: &PresentDelta) {
-    use std::collections::HashSet;
+    use crate::ids::IdSet;
     assert!(!delta.full);
-    let ids = |f: &dyn Fn(u32) -> bool, from: &imbl::HashMap<u32, Arc<Node>>| -> HashSet<u32> {
+    let ids = |f: &dyn Fn(u32) -> bool, from: &crate::ids::SharedIdMap<Arc<Node>>| -> IdSet {
         from.keys().copied().filter(|id| f(*id)).collect()
     };
     let created = ids(&|id| !before.nodes.contains_key(&id), &after.nodes);
@@ -602,7 +602,7 @@ fn assert_same_state(a: &Engine, b: &Engine) {
     }
 }
 
-fn set(ids: &[u32]) -> std::collections::HashSet<u32> {
+fn set(ids: &[u32]) -> crate::ids::IdSet {
     ids.iter().copied().collect()
 }
 
@@ -990,7 +990,7 @@ fn virtual_list_window_shifts_match_a_from_scratch_layout() {
     windows.extend((4..=12).rev().map(|first| first..first + 8));
     windows.push(120..128);
     windows.extend((112..120).rev().map(|first| first..first + 8));
-    let mut seen: std::collections::HashSet<u32> = (0..8).collect();
+    let mut seen: crate::ids::IdSet = (0..8).collect();
     for window in windows {
         log.borrow_mut().clear();
         let entering: Vec<u32> = window.clone().filter(|item| !seen.contains(item)).collect();

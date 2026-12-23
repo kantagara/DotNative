@@ -1,13 +1,16 @@
 //! Phase 6: window chrome, root view and frames.
 use crate::platform::android::{color, Bridge, Registry, M};
-use crate::{engine::Frame, Engine, Result};
+use crate::{
+    engine::{Frame, NodeTree, Scene},
+    Result,
+};
 use jni::{
     objects::{JObject, JValue},
     JNIEnv,
 };
 
 impl Registry {
-    pub(super) fn sync_root(&mut self, env: &mut JNIEnv, b: &Bridge, e: &Engine) -> Result<()> {
+    pub(super) fn sync_root(&mut self, env: &mut JNIEnv, b: &Bridge, e: &Scene) -> Result<()> {
         if e.node(e.root()).is_some() {
             let background = e.window_background();
             if self.root != e.root() || self.window_background != background {

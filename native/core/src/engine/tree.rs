@@ -2,8 +2,9 @@ use super::{
     model::{at, Model},
     MAX_DEPTH,
 };
+use crate::ids::IdSet;
 use crate::{protocol::Kind, Error, Result};
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 /// Tree maintenance for one `Model`: parent index, reachability, writing
 /// direction and paint order.
@@ -11,14 +12,14 @@ impl Model {
     /// Keeps the child -> parent index exact for one `Children` command.
     pub(super) fn relink(&mut self, parent: u32, old: &[u32], new: &[u32]) {
         self.changes.paint.insert(parent);
-        let mut listed = HashSet::with_capacity(new.len());
+        let mut listed = IdSet::with_capacity_and_hasher(new.len(), Default::default());
         for child in new {
             if !listed.insert(*child) {
                 self.changes.ambiguous = true;
                 self.changes.full = true;
             }
         }
-        let previous: HashSet<u32> = old.iter().copied().collect();
+        let previous: IdSet = old.iter().copied().collect();
         for child in old {
             if !listed.contains(child) && self.parents.get(child) == Some(&parent) {
                 self.parents.remove(child);
@@ -41,12 +42,12 @@ impl Model {
     }
 
     /// Whether `id` is currently reachable from the root.
-    pub(super) fn attached(&self, id: u32, live: &mut Option<HashSet<u32>>) -> Result<bool> {
+    pub(super) fn attached(&self, id: u32, live: &mut Option<IdSet>) -> Result<bool> {
         if self.changes.ambiguous {
             if live.is_none() {
                 *live = Some(self.reachable()?);
             }
-            return Ok(live.get_or_insert_with(HashSet::new).contains(&id));
+            return Ok(live.get_or_insert_with(IdSet::default).contains(&id));
         }
         let mut current = id;
         for _ in 0..=MAX_DEPTH + 1 {
@@ -61,7 +62,7 @@ impl Model {
         Err(at(id, Error::Tree("depth limit exceeded")))
     }
 
-    pub(super) fn finish_deletes(&mut self, deleted: &HashSet<u32>) {
+    pub(super) fn finish_deletes(&mut self, deleted: &IdSet) {
         if deleted.is_empty() {
             return;
         }
@@ -71,7 +72,7 @@ impl Model {
             self.observers.remove(id);
             self.changes.ids.insert(*id);
         }
-        let parents: HashSet<u32> = if self.changes.ambiguous {
+        let parents: IdSet = if self.changes.ambiguous {
             self.nodes
                 .iter()
                 .filter(|(_, node)| node.children.iter().any(|id| deleted.contains(id)))
@@ -100,8 +101,8 @@ impl Model {
         }
     }
 
-    pub(super) fn reachable(&self) -> Result<HashSet<u32>> {
-        let mut seen = HashSet::with_capacity(self.nodes.len());
+    pub(super) fn reachable(&self) -> Result<IdSet> {
+        let mut seen = IdSet::with_capacity_and_hasher(self.nodes.len(), Default::default());
         let mut pending = if self.root == 0 {
             vec![]
         } else {
@@ -129,7 +130,7 @@ impl Model {
         if self.reachable()?.len() != self.nodes.len() {
             return Err(Error::Tree("unreachable nodes"));
         }
-        let mut parents = imbl::HashMap::new();
+        let mut parents = crate::ids::SharedIdMap::default();
         for (id, node) in &self.nodes {
             for child in &node.children {
                 parents.insert(*child, *id);
@@ -235,7 +236,7 @@ impl Model {
         moved.sort_unstable();
         moved.dedup();
         // Moved or created subtrees may now be deeper than the limit.
-        let mut visited = HashSet::new();
+        let mut visited = IdSet::default();
         for (depth, child) in &moved {
             let mut pending = vec![(*child, *depth)];
             while let Some((id, depth)) = pending.pop() {

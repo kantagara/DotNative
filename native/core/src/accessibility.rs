@@ -17,8 +17,9 @@
 )]
 use crate::{
     engine::Node,
+    engine::NodeTree,
     protocol::{AccessibilityActions, Command, Semantics},
-    Engine, Kind,
+    Kind,
 };
 use std::{
     cell::RefCell,
@@ -238,8 +239,8 @@ pub(crate) struct Plan {
 /// Live-region text changes are queued as announcements when `live` is true
 /// (adapters with native live regions pass false).
 pub(crate) fn plan(
-    previous: &imbl::HashMap<u32, Arc<Node>>,
-    engine: &Engine,
+    previous: &crate::ids::SharedIdMap<Arc<Node>>,
+    engine: &impl NodeTree,
     recycled: &[(u32, u32)],
     force: impl Fn(u32, &Node, Option<&Node>) -> bool,
     live: bool,
@@ -260,8 +261,8 @@ pub(crate) struct Candidates<'a> {
 
 /// [`plan`] over `candidates` only; `None` considers every node.
 pub(crate) fn plan_scoped(
-    previous: &imbl::HashMap<u32, Arc<Node>>,
-    engine: &Engine,
+    previous: &crate::ids::SharedIdMap<Arc<Node>>,
+    engine: &impl NodeTree,
     recycled: &[(u32, u32)],
     force: impl Fn(u32, &Node, Option<&Node>) -> bool,
     live: bool,

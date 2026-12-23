@@ -70,6 +70,7 @@ fn new_node(kind: Kind, font_revision: u64) -> Node {
         contain_scroll: true,
         scroll_axis: 0,
         scroll_position: (0, 0., false),
+        scroll_anchor: None,
         layout_observer: 0,
         virtual_list: false,
         navigation_transition: 0,

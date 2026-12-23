@@ -299,6 +299,7 @@ public sealed class NativeTransport : ICommandTransport, Plugins.IPluginTranspor
             status = NativeMethods.Flush(pointer, (nuint)commands.Length);
         if (status != 0)
             throw new NativeEngineException(LastError(), stateUnchanged: status == 1);
+        UnusedMemory.ReleaseWhenIdle();
     }
 
     private static unsafe string LastError()
@@ -362,6 +363,11 @@ internal static partial class NativeMethods
     [LibraryImport("core", EntryPoint = "dotnative_last_error")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static unsafe partial nuint LastError(byte* buffer, nuint capacity);
+
+    [LibraryImport("core", EntryPoint = "dotnative_release_memory")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    internal static partial void ReleaseMemory();
+
     // Deliberately no SuppressGCTransition: layout/native control work may be long.
     // NativeAOT static hosts must configure direct linking for this import.
 }

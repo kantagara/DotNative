@@ -2,10 +2,8 @@
 //! adapters can loop over the delta instead of every node.
 
 use super::{build::Built, Engine, Model, Node};
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use crate::ids::{IdMap, IdSet};
+use std::sync::Arc;
 
 /// What changed in the committed tree since the previous successful present.
 #[derive(Clone, Debug, Default)]
@@ -13,16 +11,16 @@ pub struct PresentDelta {
     /// Treat everything as changed and do a full sync; the id sets are empty.
     pub full: bool,
     /// Live nodes that did not exist at the previous present.
-    pub created: HashSet<u32>,
+    pub created: IdSet,
     /// Ids that existed at the previous present and no longer exist.
-    pub removed: HashSet<u32>,
+    pub removed: IdSet,
     /// Live nodes that existed at the previous present and whose node value was
     /// replaced (a different `Arc<Node>`; child and paint order changes live in `Node`).
-    pub changed: HashSet<u32>,
+    pub changed: IdSet,
     /// Live nodes that existed at the previous present and whose layout frame
     /// (`Engine::frame`: parent-relative x, y, width, height) differs. Created
     /// nodes are not listed here; they always need a frame.
-    pub moved: HashSet<u32>,
+    pub moved: IdSet,
 }
 
 impl PresentDelta {
@@ -32,6 +30,26 @@ impl PresentDelta {
             full: true,
             ..Self::default()
         }
+    }
+    /// Adds the delta of a later commit, so that both can be presented at once.
+    pub(crate) fn merge(&mut self, later: Self) {
+        if self.full || later.full {
+            *self = Self::full();
+            return;
+        }
+        for id in later.removed {
+            self.changed.remove(&id);
+            self.moved.remove(&id);
+            // A node that came and went between two presents was never shown.
+            if !self.created.remove(&id) {
+                self.removed.insert(id);
+            }
+        }
+        let shown = |id: &u32| !self.created.contains(id);
+        self.changed.extend(later.changed.into_iter().filter(shown));
+        self.moved.extend(later.moved.into_iter().filter(shown));
+        // Ids are never used twice, so a created node cannot be one that was removed before.
+        self.created.extend(later.created);
     }
     /// Nothing changed (and no full sync is requested).
     pub fn is_empty(&self) -> bool {
@@ -56,27 +74,27 @@ type FrameBits = [f32; 4];
 /// Accumulation of commits since the last `take_present_delta`.
 pub(super) struct PresentState {
     /// O(1) snapshot of the model at the last take.
-    presented: imbl::HashMap<u32, Arc<Node>>,
+    presented: crate::ids::SharedIdMap<Arc<Node>>,
     /// Union of `Changes::ids` of every commit since the last take.
-    pending_ids: HashSet<u32>,
+    pending_ids: IdSet,
     /// Nodes whose frame changed in a layout commit, with the frame the first
     /// such commit replaced (the frame at the last take unless created since).
-    pending_moved: HashMap<u32, FrameBits>,
+    pending_moved: IdMap<FrameBits>,
     pending_full: bool,
     /// Frames of every node at the last take (tests cross-check the pending delta).
     #[cfg(test)]
-    presented_frames: HashMap<u32, FrameBits>,
+    presented_frames: IdMap<FrameBits>,
 }
 
 impl PresentState {
     pub(super) fn new() -> Self {
         Self {
-            presented: imbl::HashMap::new(),
-            pending_ids: HashSet::new(),
-            pending_moved: HashMap::new(),
+            presented: crate::ids::SharedIdMap::default(),
+            pending_ids: IdSet::default(),
+            pending_moved: IdMap::default(),
             pending_full: true,
             #[cfg(test)]
-            presented_frames: HashMap::new(),
+            presented_frames: IdMap::default(),
         }
     }
     #[cfg(test)]
@@ -160,14 +178,9 @@ impl Engine {
     }
 
     /// Records a presentation-only commit. Called before the model is replaced.
-    pub(super) fn note_presentation_commit(
-        &mut self,
-        model: &Model,
-        ids: &HashSet<u32>,
-        full: bool,
-    ) {
+    pub(super) fn note_presentation_commit(&mut self, model: &Model, ids: &IdSet, full: bool) {
         let full = full || self.model_forces_full(model);
-        self.note_commit(model, ids, full, HashMap::new());
+        self.note_commit(model, ids, full, IdMap::default());
     }
 
     /// Records a layout commit. Called before `swap_generation` while both the
@@ -176,7 +189,7 @@ impl Engine {
         &mut self,
         model: &Model,
         built: &Built,
-        ids: &HashSet<u32>,
+        ids: &IdSet,
         full: bool,
     ) {
         let structural =
@@ -188,7 +201,7 @@ impl Engine {
         let moved = if walk {
             self.moved_frames(model, built)
         } else {
-            HashMap::new()
+            IdMap::default()
         };
         #[cfg(debug_assertions)]
         if walk {
@@ -203,13 +216,7 @@ impl Engine {
             || model.base_flow != self.model.base_flow
     }
 
-    fn note_commit(
-        &mut self,
-        model: &Model,
-        ids: &HashSet<u32>,
-        full: bool,
-        moved: HashMap<u32, FrameBits>,
-    ) {
+    fn note_commit(&mut self, model: &Model, ids: &IdSet, full: bool, moved: IdMap<FrameBits>) {
         if full {
             self.present.reset_pending(true);
             return;
@@ -231,8 +238,8 @@ impl Engine {
     /// changed paths plus subtrees under nodes whose size changed: child frames
     /// are parent-relative, so an unchanged subtree under an unchanged-size node
     /// keeps them. Nodes new to the active tree are skipped but descended into.
-    fn moved_frames(&self, model: &Model, built: &Built) -> HashMap<u32, FrameBits> {
-        let mut changed_paths = HashSet::new();
+    fn moved_frames(&self, model: &Model, built: &Built) -> IdMap<FrameBits> {
+        let mut changed_paths = IdSet::default();
         for id in &built.since_active {
             let mut current = *id;
             while model.nodes.contains_key(&current) && changed_paths.insert(current) {
@@ -242,7 +249,7 @@ impl Engine {
                 }
             }
         }
-        let mut moved = HashMap::new();
+        let mut moved = IdMap::default();
         let mut pending = vec![model.root];
         while let Some(id) = pending.pop() {
             let next = built.ids.get(&id).map(|n| built.tree.layout(*n));
@@ -265,7 +272,7 @@ impl Engine {
 
     /// Self-check: the incremental walk must equal a full frame diff.
     #[cfg(debug_assertions)]
-    fn assert_moved_complete(&self, built: &Built, moved: &HashMap<u32, FrameBits>) {
+    fn assert_moved_complete(&self, built: &Built, moved: &IdMap<FrameBits>) {
         let mut full: Vec<u32> = built
             .ids
             .iter()
@@ -305,18 +312,18 @@ impl Engine {
         }
         let delta = self.pending_delta();
         let now = &self.model.nodes;
-        let created: HashSet<u32> = now
+        let created: IdSet = now
             .keys()
             .filter(|id| !state.presented.contains_key(*id))
             .copied()
             .collect();
-        let removed: HashSet<u32> = state
+        let removed: IdSet = state
             .presented
             .keys()
             .filter(|id| !now.contains_key(*id))
             .copied()
             .collect();
-        let changed: HashSet<u32> = now
+        let changed: IdSet = now
             .iter()
             .filter(|(id, node)| {
                 state
@@ -326,7 +333,7 @@ impl Engine {
             })
             .map(|(id, _)| *id)
             .collect();
-        let moved: HashSet<u32> = now
+        let moved: IdSet = now
             .keys()
             .filter(|id| {
                 state

@@ -3,21 +3,19 @@ namespace DotNative;
 /// <summary>Windowed vertical list with native measurement, stable keys and scroll anchoring.</summary>
 public class ListView<T> : Component
 {
-    private sealed record Data(
-        T[] Items,
-        string[] Keys,
-        RowExtentIndex Starts,
-        Dictionary<string, int> Indices,
-        ulong MeasurementVersion = 0
-    );
+    // Published after the rows changed; the rows themselves are updated in place.
+    private sealed class Version;
 
-    private sealed class Row(T value, Func<T, Node> builder) : Component
+    private sealed class Row(T value, Func<T, Node> builder, uint revision) : Component
     {
         internal Element? Container;
-        internal uint Revision;
+        internal readonly T Value = value;
+
+        // A changed item gets a new row. Its revision rejects measurements of the old content.
+        internal readonly uint Revision = revision;
         internal float Extent;
 
-        public override Element Build() => builder(value);
+        public override Element Build() => builder(Value);
     }
 
     private Dictionary<string, Row> _rows = new(StringComparer.Ordinal);
@@ -25,15 +23,13 @@ public class ListView<T> : Component
     private Element? _window;
     private int _first,
         _end;
-    private Data? _renderedData;
-    private readonly State<Data> _data;
+    private Version? _rendered;
+    private readonly State<Version> _version = new(new());
+    private readonly ListRows<T> _source;
     private readonly Func<T, Node> _builder;
-    private readonly Func<T, string> _key;
-    private readonly Func<T, float> _extent;
     private readonly bool _automatic;
-    private uint _measurementRevision = 1;
+    private uint _lastRevision;
     private float _measuredWidth;
-    private readonly Dictionary<string, float> _measurements = new(StringComparer.Ordinal);
     public ScrollController Controller { get; } = new();
     public float Height { get; init; } = 200;
     public int Overscan { get; init; } = 4;
@@ -43,7 +39,15 @@ public class ListView<T> : Component
 
     /// <summary>Fill the parent's available height; Height supplies the initial viewport estimate.</summary>
     public bool FillAvailableHeight { get; init; }
+
+    /// <summary>
+    /// Follow appended rows while the list is at its end. A user who scrolls away keeps the
+    /// reading position, also while rows keep arriving.
+    /// </summary>
     public bool KeepEndVisible { get; init; }
+
+    /// <summary>Logical pixels from the end that still count as being at the end. Default 1.</summary>
+    public float EndTolerance { get; init; } = 1;
     public NestedScrollMode NestedScrolling { get; init; } = NestedScrollMode.Contain;
 
     /// <summary>Pull-to-refresh; the native indicator stays until the task completes.</summary>
@@ -51,10 +55,7 @@ public class ListView<T> : Component
 
     /// <summary>Automatically measures native row heights; unseen rows initially estimate 56 logical pixels.</summary>
     public ListView(IReadOnlyList<T> items, Func<T, Node> item, Func<T, string> key)
-        : this(items, item, key, 56)
-    {
-        _automatic = true;
-    }
+        : this(items, item, key, _ => 56, automatic: true) { }
 
     public ListView(
         IReadOnlyList<T> items,
@@ -70,162 +71,106 @@ public class ListView<T> : Component
         Func<T, string> key,
         Func<T, float> itemExtent
     )
+        : this(items, item, key, itemExtent, automatic: false) { }
+
+    private ListView(
+        IReadOnlyList<T> items,
+        Func<T, Node> item,
+        Func<T, string> key,
+        Func<T, float> itemExtent,
+        bool automatic
+    )
     {
         _builder = item ?? throw new ArgumentNullException(nameof(item));
-        _key = key ?? throw new ArgumentNullException(nameof(key));
-        _extent = itemExtent ?? throw new ArgumentNullException(nameof(itemExtent));
-        _data = new(CreateData(items));
-    }
-
-    private Data CreateData(IReadOnlyList<T> values)
-    {
-        ArgumentNullException.ThrowIfNull(values);
-        var items = values.ToArray();
-        var keys = new string[items.Length];
-        var heights = new float[items.Length];
-        var indices = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (int i = 0; i < items.Length; i++)
-        {
-            var key = _key(items[i]);
-            if (string.IsNullOrEmpty(key) || !indices.TryAdd(key, i))
-                throw new ArgumentException("ListView keys must be nonempty and unique.");
-            keys[i] = key;
-            heights[i] = _extent(items[i]);
-        }
-        return new(items, keys, new RowExtentIndex(heights), indices);
+        _automatic = automatic;
+        _source = new(
+            items,
+            key ?? throw new ArgumentNullException(nameof(key)),
+            itemExtent ?? throw new ArgumentNullException(nameof(itemExtent)),
+            automatic
+        );
     }
 
     /// <summary>Replace the snapshot on the UI thread, retaining the first visible item's key and offset where possible.</summary>
-    public void SetItems(IReadOnlyList<T> items)
-    {
-        var next = CreateData(items);
-        var old = _data.Value;
-        if (_automatic)
-        {
-            // Keep measurements only for unchanged items. Updated content is measured again.
-            var retained = new Dictionary<string, float>(StringComparer.Ordinal);
-            for (int i = 0; i < next.Items.Length; i++)
-                if (
-                    old.Indices.TryGetValue(next.Keys[i], out var prior)
-                    && EqualityComparer<T>.Default.Equals(old.Items[prior], next.Items[i])
-                    && _measurements.TryGetValue(next.Keys[i], out var measured)
-                )
-                    retained.Add(next.Keys[i], measured);
-            next = WithMeasurements(next, retained);
-            ReplaceData(old, next);
-            _measurements.Clear();
-            foreach (var pair in retained)
-                _measurements.Add(pair.Key, pair.Value);
-            _measurementRevision = checked(_measurementRevision + 1);
-            return;
-        }
-        ReplaceData(old, next);
-    }
+    public void SetItems(IReadOnlyList<T> items) => Change(() => _source.Replace(items), false);
 
-    private void ReplaceData(Data old, Data next, bool measurement = false)
+    // Changes the rows and keeps the end, or the first visible row, where the user sees it.
+    private void Change(Action change, bool measurement)
     {
+        Controller.VerifyCanChange();
+        var starts = _source.Starts;
         var offset = Controller.Offset;
+        var viewport = Viewport;
         bool atEnd =
-            (KeepEndVisible || (measurement && old.Starts[^1] > Viewport))
-            && offset >= Math.Max(0, old.Starts[^1] - Viewport) - 1;
-        if (old.Items.Length > 0 && !atEnd)
+            (KeepEndVisible || (measurement && starts[^1] > viewport)) && AtEnd(offset, viewport);
+        int anchor = starts.IndexAt(offset);
+        float start = starts[anchor],
+            shift = 0;
+        var key = _source.Count > 0 ? _source.Key(anchor) : null;
+        change();
+        _version.Value = new();
+        int index = key is null ? -1 : _source.Find(key);
+        if (index >= 0)
         {
-            var index = IndexAt(old.Starts, offset);
-            if (next.Indices.TryGetValue(old.Keys[index], out var newIndex))
-                offset =
-                    next.Starts[newIndex]
-                    + Math.Min(
-                        offset - old.Starts[index],
-                        next.Starts[newIndex + 1] - next.Starts[newIndex]
-                    );
+            shift = starts[index] - start;
+            offset = starts[index] + Math.Min(offset - start, starts[index + 1] - starts[index]);
         }
-        // State rejects calls during Build before any scroll command is issued.
-        _data.Value = next;
-        var maximum = Math.Max(0, next.Starts[^1] - Viewport);
-        var target = atEnd ? maximum : Math.Clamp(offset, 0, maximum);
-        if (target != Controller.Offset)
-            Controller.JumpTo(target);
+        var maximum = Math.Max(0, starts[^1] - viewport);
+        Controller.Correct(
+            atEnd ? maximum : Math.Clamp(offset, 0, maximum),
+            shift,
+            pinned: atEnd && measurement
+        );
     }
 
-    private Data WithMeasurements(Data data, IReadOnlyDictionary<string, float> heights)
-    {
-        var values = new float[data.Items.Length];
-        for (int i = 0; i < values.Length; i++)
-            values[i] = heights.TryGetValue(data.Keys[i], out var height)
-                ? height
-                : _extent(data.Items[i]);
-        return data with { Starts = new RowExtentIndex(values) };
-    }
+    // A native list knows whether its user is at the end; the estimate covers the time before
+    // its first report and desktop lists.
+    private bool AtEnd(float offset, float viewport) =>
+        Controller.Following
+        ?? offset
+            >= Math.Max(0, _source.Starts[^1] - viewport) - (KeepEndVisible ? EndTolerance : 1);
 
-    private void Measure(uint revision, string key, float height, float width)
+    private void Measure(Row row, string key, float height, float width)
     {
-        if (revision != _measurementRevision || !float.IsFinite(height) || height < 0 || width <= 0)
+        if (!float.IsFinite(height) || height < 0 || width <= 0)
+            return;
+        // The row left the window, or its item was replaced after this measurement.
+        if (!_rows.TryGetValue(key, out var current) || !ReferenceEquals(current, row))
+            return;
+        int index = _source.Find(key);
+        if (index < 0 || !EqualityComparer<T>.Default.Equals(_source.Item(index), row.Value))
             return;
         height = Math.Max(1, height);
-        var old = _data.Value;
-        if (!old.Indices.ContainsKey(key))
-            return;
         // A new available width changes wrapping even for rows outside the window.
         bool widthChanged = _measuredWidth > 0 && Math.Abs(width - _measuredWidth) > 0.5f;
-        if (
-            !widthChanged
-            && _measurements.TryGetValue(key, out var previous)
-            && Math.Abs(previous - height) < 0.1f
-        )
-            return;
         if (widthChanged)
-        {
-            var measurements = new Dictionary<string, float>(StringComparer.Ordinal)
-            {
-                [key] = height,
-            };
-            ReplaceData(old, WithMeasurements(old, measurements), measurement: true);
-            _measurements.Clear();
-        }
+            Change(() => _source.Remeasure(index, height), true);
+        else if (_source.Measured(index) is { } known && Math.Abs(known - height) < 0.1f)
+            return;
         else
-        {
-            var offset = Controller.Offset;
-            var viewport = Viewport;
-            bool atEnd =
-                (KeepEndVisible || old.Starts[^1] > viewport)
-                && offset >= Math.Max(0, old.Starts[^1] - viewport) - 1;
-            int anchor = old.Starts.IndexAt(offset);
-            float within = offset - old.Starts[anchor];
-            old.Starts.Update(old.Indices[key], height);
-            // Notify readers while retaining row identities; the index is never mutated during Build.
-            _data.Value = old with
-            {
-                MeasurementVersion = checked(old.MeasurementVersion + 1),
-            };
-            var maximum = Math.Max(0, old.Starts[^1] - viewport);
-            var target = atEnd
-                ? maximum
-                : Math.Clamp(
-                    old.Starts[anchor]
-                        + Math.Min(within, old.Starts[anchor + 1] - old.Starts[anchor]),
-                    0,
-                    maximum
-                );
-            if (target != Controller.Offset)
-                Controller.JumpTo(target);
-        }
+            Change(() => _source.Measure(index, height), true);
         _measuredWidth = width;
-        _measurements[key] = height;
     }
 
     public void ScrollToIndex(int index)
     {
-        var data = _data.Value;
-        if ((uint)index >= (uint)data.Items.Length)
+        if ((uint)index >= (uint)_source.Count)
             throw new ArgumentOutOfRangeException(nameof(index));
-        Controller.JumpTo(Math.Min(data.Starts[index], Math.Max(0, data.Starts[^1] - Viewport)));
+        var starts = _source.Starts;
+        Controller.JumpTo(Math.Min(starts[index], Math.Max(0, starts[^1] - Viewport)));
     }
 
-    public void ScrollToEnd() => Controller.JumpTo(Math.Max(0, _data.Value.Starts[^1] - Viewport));
+    public void ScrollToEnd() => Controller.JumpToEnd(Math.Max(0, _source.Starts[^1] - Viewport));
 
     private float Viewport => Controller.ViewportExtent > 0 ? Controller.ViewportExtent : Height;
 
-    private static int IndexAt(RowExtentIndex starts, float offset) => starts.IndexAt(offset);
+    // The first screen must not wait for rows that nobody sees yet. They follow as soon as the
+    // native list has reported its size. The quarter covers rows shorter than the estimate.
+    private float PreparedExtent(float viewport)
+    {
+        var cache = CacheExtent ?? viewport;
+        return Controller.ViewportExtent > 0 ? cache : Math.Min(cache, viewport / 4);
+    }
 
     public override Element Build(BuildContext context)
     {
@@ -236,62 +181,51 @@ public class ListView<T> : Component
             && (!float.IsFinite(requestedCache) || requestedCache < 0)
         )
             throw new ArgumentOutOfRangeException(nameof(CacheExtent));
-        var data = _data.Value;
+        if (!float.IsFinite(EndTolerance) || EndTolerance < 0)
+            throw new ArgumentOutOfRangeException(nameof(EndTolerance));
+        Controller.EndTolerance = KeepEndVisible ? EndTolerance : -1;
+        var version = _version.Value;
+        var starts = _source.Starts;
         var viewport = Viewport;
-        var cache = CacheExtent ?? viewport;
-        var offset = Math.Clamp(Controller.Offset, 0, Math.Max(0, data.Starts[^1] - viewport));
-        int first = Math.Max(0, IndexAt(data.Starts, Math.Max(0, offset - cache)) - Overscan);
-        int end = Math.Min(
-            data.Items.Length,
-            IndexAt(data.Starts, offset + viewport + cache) + 1 + Overscan
-        );
+        var cache = PreparedExtent(viewport);
+        var offset = Math.Clamp(Controller.Offset, 0, Math.Max(0, starts[^1] - viewport));
+        int first = Math.Max(0, starts.IndexAt(Math.Max(0, offset - cache)) - Overscan);
+        int end = Math.Min(_source.Count, starts.IndexAt(offset + viewport + cache) + 1 + Overscan);
         // Controller reads above remain tracked. Returning the same description
         // lets the resolver retain every clean row while still visiting dirty
         // reactive descendants and the controller's current native request.
         if (
-            ReferenceEquals(data, _renderedData)
+            ReferenceEquals(version, _rendered)
             && first == _first
             && end == _end
             && _window is not null
         )
             return _window;
-        var children = new List<Element>
-        {
-            new VStack().Height(data.Starts[first]).WithKey("before"),
-        };
+        var children = new List<Element> { new VStack().Height(starts[first]).WithKey("before") };
         var rows = _spareRows;
         rows.Clear();
         for (int i = first; i < end; i++)
         {
-            var key = data.Keys[i];
+            var key = _source.Key(i);
+            var item = _source.Item(i);
             var row =
-                _renderedData is not null
-                && _rows.TryGetValue(key, out var previous)
-                && _renderedData.Indices.TryGetValue(key, out var previousIndex)
-                && EqualityComparer<T>.Default.Equals(
-                    data.Items[i],
-                    _renderedData.Items[previousIndex]
-                )
+                _rows.TryGetValue(key, out var previous)
+                && EqualityComparer<T>.Default.Equals(item, previous.Value)
                     ? previous
-                    : new Row(data.Items[i], _builder);
+                    : new Row(item, _builder, checked(++_lastRevision));
             rows.Add(key, row);
-            var revision = _measurementRevision;
-            var extent = data.Starts[i + 1] - data.Starts[i];
-            if (
-                row.Container is null
-                || (_automatic ? row.Revision != revision : row.Extent != extent)
-            )
+            var extent = starts[i + 1] - starts[i];
+            if (row.Container is null || (!_automatic && row.Extent != extent))
             {
                 row.Container = _automatic
                     ? new MeasuredItem(
                         row,
-                        revision,
-                        (height, width) => Measure(revision, key, height, width)
+                        row.Revision,
+                        (height, width) => Measure(row, key, height, width)
                     )
                         .MinHeight(1)
                         .WithKey("row:" + key)
                     : new VStack(row).Height(extent).ClipToBounds(true).WithKey("row:" + key);
-                row.Revision = revision;
                 row.Extent = extent;
             }
             children.Add(row.Container);
@@ -301,10 +235,10 @@ public class ListView<T> : Component
         // Do not keep departed row descriptions (or their captured models)
         // alive in the spare dictionary between frames.
         _spareRows.Clear();
-        _renderedData = data;
+        _rendered = version;
         _first = first;
         _end = end;
-        children.Add(new VStack().Height(data.Starts[^1] - data.Starts[end]).WithKey("after"));
+        children.Add(new VStack().Height(starts[^1] - starts[end]).WithKey("after"));
         var scroll = new ScrollView(new VStack(children.ToArray()))
         {
             Virtualized = true,

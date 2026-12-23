@@ -8,6 +8,7 @@ mod recycling_tests;
 #[cfg(test)]
 mod tests;
 
+use crate::session_state::session_state;
 pub(crate) use bindings::retain_bindings;
 #[cfg(test)]
 use bindings::Bindings;
@@ -15,14 +16,14 @@ use bindings::BINDINGS;
 #[cfg(any(test, not(target_os = "windows")))]
 pub(crate) use bindings::{is_interacting, rebind};
 use kinds::*;
-use std::{cell::RefCell, collections::VecDeque};
+use std::collections::VecDeque;
 struct Event {
     id: u32,
     kind: u32,
     value: f32,
     text: String,
 }
-thread_local! {static EVENTS:RefCell<VecDeque<Event>>=const{RefCell::new(VecDeque::new())};}
+session_state! { static EVENTS: VecDeque<Event> = VecDeque::new(); }
 #[cfg(any(test, not(target_os = "windows")))]
 pub(crate) fn enqueue(id: u32) {
     emit(id, EVENT_CLICK, 0., String::new());
@@ -167,7 +168,7 @@ pub(crate) fn emit(id: u32, kind: u32, value: f32, text: String) {
 #[cfg(target_os = "android")]
 pub(crate) fn clear() {
     EVENTS.with(|q| q.borrow_mut().clear());
-    BINDINGS.with(|b| *b.borrow_mut() = bindings::Bindings::default());
+    BINDINGS.with(|b| *b.borrow_mut() = bindings::Bindings::new());
 }
 /// # Safety
 /// buffer points to capacity writable bytes, exclusively borrowed for this call.

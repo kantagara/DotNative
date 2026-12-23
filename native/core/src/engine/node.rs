@@ -39,6 +39,8 @@ pub struct Node {
     pub contain_scroll: bool,
     pub scroll_axis: u8,
     pub scroll_position: (u32, f32, bool),
+    /// How a virtual list holds its position when rows change.
+    pub scroll_anchor: Option<protocol::ScrollAnchor>,
     pub layout_observer: u32,
     pub virtual_list: bool,
     pub navigation_transition: u8,

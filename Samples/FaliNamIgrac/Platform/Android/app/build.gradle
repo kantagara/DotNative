@@ -22,13 +22,16 @@ android {
         versionCode 1
         versionName '0.1'
         buildConfigField 'String', 'DOTNATIVE_LIBRARY', '"' + (project.findProperty('dotNativeLibraryName') ?: 'dotnative') + '"'
-        ndk { abiFilters 'arm64-v8a' }
+        ndk { abiFilters project.findProperty('dotNativeAbi') ?: 'arm64-v8a' }
     }
     sourceSets { main { jniLibs.srcDirs = ['../obj/DotNative/jniLibs'] } }
 }
 
 // Native View-based nested scrolling, including parent/child fling handoff.
 dependencies { implementation "androidx.recyclerview:recyclerview:1.4.0"; implementation "androidx.core:core:1.17.0"; implementation "com.google.android.material:material:1.13.0" }
+
+// Lets Android compile the classes of src/main/baseline-prof.txt also when no store installs the app.
+dependencies { implementation "androidx.profileinstaller:profileinstaller:1.4.1" }
 
 // Package sources are staged by DotNative during publish.
 android {

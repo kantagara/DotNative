@@ -74,7 +74,7 @@ pub struct NativeRegistry {
     /// `views`, so every loop over the live maps sees live nodes only. A parked
     /// row root is detached from its parent; its descendants stay inside it.
     parked: HashMap<u32, ParkedView>,
-    applied: imbl::HashMap<u32, std::sync::Arc<Node>>,
+    applied: crate::ids::SharedIdMap<std::sync::Arc<Node>>,
     frames: HashMap<u32, crate::engine::Frame>,
     modals: HashMap<u32, Retained<modal::ModalController>>,
     /// Nodes of the committed tree with accessibility semantics (maintained from the delta).
@@ -101,9 +101,9 @@ impl NativeRegistry {
             views: HashMap::new(),
             hosted: HashMap::new(),
             backgrounds: HashMap::new(),
-            pool: Default::default(),
+            pool: crate::platform::row_recycling::RowPool::adapting(),
             parked: HashMap::new(),
-            applied: imbl::HashMap::new(),
+            applied: crate::ids::SharedIdMap::default(),
             frames: HashMap::new(),
             modals: HashMap::new(),
             semantic_nodes: 0,
@@ -142,6 +142,14 @@ impl Drop for NativeRegistry {
 
 thread_local! {
     static REGISTRY: std::cell::RefCell<Option<NativeRegistry>> = const { std::cell::RefCell::new(None) };
+}
+/// Drops decoded images that no view shows. Main thread; does nothing during a commit.
+pub(crate) fn release_unused_images() {
+    REGISTRY.with(|slot| {
+        if let Ok(Some(registry)) = slot.try_borrow().as_deref() {
+            image::release_unused(registry.applied.values());
+        }
+    });
 }
 
 /// Runner setup before any C# flush. The host's bounds must match SET_VIEWPORT;

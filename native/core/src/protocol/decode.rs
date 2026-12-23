@@ -59,6 +59,7 @@ pub(super) fn command<'a>(
         31 => navigation::navigation_transition(payload)?,
         38 => node::projection(payload)?,
         41 => node::platform_view(payload)?,
+        42 => navigation::scroll_anchor(payload)?,
         50 => accessibility::semantics(payload)?,
         51 => accessibility::accessibility_actions(payload)?,
         52 => accessibility::announce(payload)?,

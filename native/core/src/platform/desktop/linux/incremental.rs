@@ -5,7 +5,7 @@ use super::Registry;
 use crate::{Engine, Frame, Node, PresentDelta, Result};
 use std::{collections::HashSet, sync::Arc};
 
-type Nodes = imbl::HashMap<u32, Arc<Node>>;
+type Nodes = crate::ids::SharedIdMap<Arc<Node>>;
 
 /// The ids every phase of `Registry::sync` iterates.
 pub(super) struct Visit {

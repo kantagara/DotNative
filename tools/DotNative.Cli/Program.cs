@@ -642,9 +642,10 @@ internal static partial class Preview
             // Authenticate launches whose renderer environment the CLI controls
             // (macOS process, simulator via SIMCTL_CHILD_). Android and physical
             // iOS cannot receive the secret yet and keep the legacy handshake.
+            // A test runner that relaunches the app itself supplies the secret.
             var previewToken =
                 platform == "mac" || (platform == "ios" && !physicalIos)
-                    ? PreviewSecret.NewToken()
+                    ? PreviewSecret.SuppliedOrNew()
                     : null;
             if (previewToken is not null)
                 watchEnv[PreviewSecret.TokenVariable] = previewToken;

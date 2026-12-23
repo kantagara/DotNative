@@ -11,11 +11,11 @@
     <DotNativeNativeSource Include="$(MSBuildThisFileDirectory)../Platform/Windows/*.cpp" />
     <DotNativePluginEntry Include="FilePickerPlugin" />
   </ItemGroup>
-  <ItemGroup Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-')) and '$(RuntimeIdentifier)' != 'linux-bionic-arm64'">
+  <ItemGroup Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-')) and !$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-bionic-'))">
     <DotNativeNativeSource Include="$(MSBuildThisFileDirectory)../Platform/Linux/*.cpp" />
     <DotNativePluginEntry Include="FilePickerPlugin" />
   </ItemGroup>
-  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
+  <ItemGroup Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-bionic-'))">
     <DotNativeNativeSource Include="$(MSBuildThisFileDirectory)../Platform/Android/*.kt" />
     <DotNativePluginEntry Include="FilePickerPlugin" />
   </ItemGroup>

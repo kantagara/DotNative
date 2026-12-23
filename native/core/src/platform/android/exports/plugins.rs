@@ -1,21 +1,20 @@
 //! The one JNI bridge for all plugin channels.
 use crate::platform::android::{log, take_exception, LOG_ERROR};
+use crate::session_state::Locked;
 use jni::{
     objects::{GlobalRef, JClass, JValue},
     sys::jint,
     JNIEnv, JavaVM,
 };
-use std::{cell::RefCell, sync::Arc};
+use std::sync::Arc;
 
 // One JNI bridge for all plugins. Native SDKs copy borrowed request bytes before
 // returning; no per-plugin JNI functions are required.
-thread_local! {
-    static PLUGIN_BRIDGE: RefCell<Option<(Arc<JavaVM>, GlobalRef)>> = const { RefCell::new(None) };
-}
+static PLUGIN_BRIDGE: Locked<Option<(Arc<JavaVM>, GlobalRef)>> = Locked::new(None);
 // SAFETY (caller contract): the plugin runtime passes `bytes` valid for `len` bytes for
-// the duration of the call and invokes this on the thread that registered the channel.
+// the duration of the call. `NativeChannels.dispatch` moves to the main thread by itself.
 unsafe extern "C" fn dispatch_plugin(bytes: *const u8, len: usize) {
-    let bridge = PLUGIN_BRIDGE.with(|slot| slot.borrow().clone());
+    let bridge = PLUGIN_BRIDGE.borrow().clone();
     if let Some((vm, class)) = bridge {
         if let Ok(mut env) = vm.attach_current_thread() {
             let result = env.with_local_frame(8, |env| -> jni::errors::Result<()> {
@@ -48,7 +47,7 @@ pub extern "system" fn Java_com_dotnative_plugins_NativeChannels_registerNative(
         log(LOG_ERROR, "plugin channel registration failed");
         return -1;
     };
-    PLUGIN_BRIDGE.with(|slot| *slot.borrow_mut() = Some(bridge));
+    *PLUGIN_BRIDGE.borrow_mut() = Some(bridge);
     crate::plugins::dotnative_register_channel(id as u32, Some(dispatch_plugin))
 }
 #[no_mangle]
@@ -149,5 +148,5 @@ pub extern "system" fn Java_com_dotnative_plugins_NativeChannels_nativeHostInvok
 }
 /// Drops the registered bridge (and its class `GlobalRef`) when the session stops.
 pub(super) fn release_bridge() {
-    PLUGIN_BRIDGE.with(|slot| slot.borrow_mut().take());
+    PLUGIN_BRIDGE.borrow_mut().take();
 }

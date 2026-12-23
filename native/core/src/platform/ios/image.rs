@@ -2,12 +2,25 @@
 //! `decoded_image` entry point used by sync and measurement.
 //! All calls below require the main thread, proven by `MainThreadMarker`.
 use super::*;
+use crate::platform::apple::image_cache::ImageCache;
+use std::{cell::RefCell, sync::Arc};
+
+thread_local! {
+    static CACHE: RefCell<ImageCache<UIImage>> = const { RefCell::new(ImageCache::new()) };
+}
+/// Drops the decoded images that no node shows.
+pub(super) fn release_unused<'a>(nodes: impl Iterator<Item = &'a Arc<Node>>) {
+    let shown: HashSet<*const u8> = nodes
+        .flat_map(|node| [node.image.as_ptr(), node.background_image.as_ptr()])
+        .collect();
+    CACHE.with(|cache| {
+        cache
+            .borrow_mut()
+            .retain(|bytes| shown.contains(&bytes.as_ptr()));
+    });
+}
 /// One decoded UIImage per interned payload (see `apple::image_cache`).
-pub(super) fn data_image(bytes: &std::sync::Arc<[u8]>) -> Option<Retained<UIImage>> {
-    thread_local! {
-        static CACHE: std::cell::RefCell<crate::platform::apple::image_cache::ImageCache<UIImage>> =
-            const { std::cell::RefCell::new(crate::platform::apple::image_cache::ImageCache::new()) };
-    }
+pub(super) fn data_image(bytes: &Arc<[u8]>) -> Option<Retained<UIImage>> {
     CACHE.with(|cache| {
         cache.borrow_mut().get_or_decode(bytes, |bytes| {
             UIImage::imageWithData(&objc2_foundation::NSData::with_bytes(bytes))

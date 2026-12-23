@@ -29,6 +29,13 @@ impl Model {
                 }
                 n.scroll_position = (*revision, *offset, *observe);
             }
+            Command::ScrollAnchor(id, anchor) => {
+                let n = self.node_mut(*id)?;
+                if !n.virtual_list {
+                    return Err(Error::Tree("scroll anchor requires a virtual list"));
+                }
+                n.scroll_anchor = Some(*anchor);
+            }
             Command::ScrollAxis(id, axis) => {
                 let n = self.node_mut(*id)?;
                 if n.kind != Kind::ScrollView {

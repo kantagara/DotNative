@@ -48,8 +48,9 @@
     <RunArguments>&quot;$(MSBuildProjectDirectory)/Platform/iOS/run.sh&quot;</RunArguments>
     <RunArguments Condition="'$(RuntimeIdentifier)' == 'osx-arm64'"
       >&quot;$(MSBuildProjectDirectory)/Platform/Mac/run.sh&quot;</RunArguments>
-    <RunArguments Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'"
-      >&quot;$(MSBuildProjectDirectory)/Platform/Android/run.sh&quot;</RunArguments>
+    <RunArguments
+      Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' or '$(RuntimeIdentifier)' == 'linux-bionic-arm'"
+      >&quot;$(MSBuildProjectDirectory)/Platform/Android/run.sh&quot; $(RuntimeIdentifier)</RunArguments>
     <RunWorkingDirectory>$(MSBuildProjectDirectory)</RunWorkingDirectory>
   </PropertyGroup>
   <PropertyGroup>
@@ -99,8 +100,8 @@
     Condition="'$(DotNativePreviewAppProject)' == ''"
   >
     <Error
-      Condition="'$(RuntimeIdentifier)' != 'ios-arm64' and '$(RuntimeIdentifier)' != 'iossimulator-arm64' and '$(RuntimeIdentifier)' != 'osx-arm64' and '$(RuntimeIdentifier)' != 'linux-bionic-arm64'"
-      Text="DotNative currently supports ARM64 iOS, iOS Simulator, macOS and experimental Android (linux-bionic-arm64)."
+      Condition="'$(RuntimeIdentifier)' != 'ios-arm64' and '$(RuntimeIdentifier)' != 'iossimulator-arm64' and '$(RuntimeIdentifier)' != 'osx-arm64' and '$(RuntimeIdentifier)' != 'linux-bionic-arm64' and '$(RuntimeIdentifier)' != 'linux-bionic-arm'"
+      Text="DotNative currently supports ARM64 iOS, iOS Simulator, macOS and experimental Android (linux-bionic-arm64, linux-bionic-arm)."
     />
   </Target>
   <Target Name="GenerateDotNativeEntry" BeforeTargets="CoreCompile">

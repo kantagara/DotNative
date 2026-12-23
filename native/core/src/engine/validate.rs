@@ -6,12 +6,13 @@ use super::{
     model::at,
     Engine, Model,
 };
+use crate::ids::IdSet;
 use crate::{protocol::Kind, Error, Result};
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 impl Engine {
     /// Rejects changes the platform or the node's history cannot honour.
-    pub(super) fn validate_changed(&self, model: &Model, changed: &HashSet<u32>) -> Result<()> {
+    pub(super) fn validate_changed(&self, model: &Model, changed: &IdSet) -> Result<()> {
         for id in changed {
             let Some(node) = model.nodes.get(id) else {
                 continue;
@@ -57,11 +58,7 @@ impl Engine {
     }
 
     /// Background assets do not participate in layout, but decoding must still be transactional.
-    pub(super) fn decode_backgrounds(
-        &mut self,
-        model: &Model,
-        changed: &HashSet<u32>,
-    ) -> Result<()> {
+    pub(super) fn decode_backgrounds(&mut self, model: &Model, changed: &IdSet) -> Result<()> {
         for id in changed {
             let Some(node) = model.nodes.get(id) else {
                 continue;
@@ -83,7 +80,7 @@ impl Engine {
 
     /// Fixed-size image nodes may bypass Taffy's measurement callback. Decode
     /// changed assets before commit so invalid data cannot reach presentation.
-    pub(super) fn decode_images(&mut self, model: &Model, changed: &HashSet<u32>) -> Result<()> {
+    pub(super) fn decode_images(&mut self, model: &Model, changed: &IdSet) -> Result<()> {
         for id in changed {
             let Some(node) = model.nodes.get(id) else {
                 continue;

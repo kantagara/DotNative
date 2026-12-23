@@ -63,6 +63,7 @@ impl Engine {
             | Command::BottomNavigation(..)
             | Command::DesktopNavigation(..)
             | Command::ScrollPosition(..)
+            | Command::ScrollAnchor(..)
             | Command::ObserveLayout(..)
             | Command::VirtualList(..)
             | Command::PlatformView(..)

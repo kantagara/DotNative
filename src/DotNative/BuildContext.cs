@@ -39,8 +39,8 @@ public sealed class BuildContext
         return null;
     }
 
-    internal bool Matches(Dictionary<Type, object?> reads) =>
-        reads.All(read => Equals(Lookup(read.Key), read.Value));
+    internal bool Matches(Dictionary<Type, object?>? reads) =>
+        reads is null || reads.All(read => Equals(Lookup(read.Key), read.Value));
 
     internal bool SameValues(BuildContext other)
     {
@@ -70,8 +70,7 @@ public sealed class BuildContext
                 "BuildContext lookups require the active UI-thread Build. Capture the returned value for later use."
             );
         var found = Lookup(typeof(T));
-        if (BuildScope.ContextReads is { } reads)
-            reads[typeof(T)] = found;
+        BuildScope.Reads?.Add(typeof(T), found);
         if (found is T result)
         {
             value = result;

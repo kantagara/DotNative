@@ -1,7 +1,8 @@
 //! Phase 1: views of recycled rows move to their new ids.
+use crate::engine::{NodeTree, Scene};
 use crate::platform::android::{controls, Registry};
 use crate::platform::row_recycling::Recycling;
-use crate::{Engine, PresentDelta};
+use crate::PresentDelta;
 use std::collections::HashSet;
 
 impl Registry {
@@ -13,7 +14,7 @@ impl Registry {
     /// its root attached by the virtual list.
     pub(super) fn rebind_views(
         &mut self,
-        e: &Engine,
+        e: &Scene,
         delta: &PresentDelta,
         recycling: &Recycling,
     ) -> HashSet<u32> {

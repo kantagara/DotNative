@@ -9,7 +9,7 @@
 fn rebind_preserves_queued_identity_and_releases_aliases() {
     use super::*;
     EVENTS.with(|q| q.borrow_mut().clear());
-    BINDINGS.with(|b| *b.borrow_mut() = Bindings::default());
+    BINDINGS.with(|b| *b.borrow_mut() = Bindings::new());
     emit(101, 1, 0., String::new());
     rebind(101, 201);
     emit(101, 1, 0., String::new());

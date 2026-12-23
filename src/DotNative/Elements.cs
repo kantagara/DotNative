@@ -40,12 +40,24 @@ public readonly record struct Style(
 
 public abstract record Node : Element
 {
+    private SharedStyle<ControlProperties> _resolvedControl = SharedStyle<ControlProperties>.Zero;
+    private SharedStyle<BoxDecoration> _decoration = SharedStyle<BoxDecoration>.Zero;
+    private SharedStyle<AdvancedLayoutStyle> _advancedLayout = SharedStyles.AdvancedLayout;
+    private SharedStyle<LayoutStyle> _layout = SharedStyle<LayoutStyle>.Zero;
+    private SharedStyle<System.Numerics.Matrix4x4> _projection = SharedStyles.Projection;
+    private SharedStyle<VisualStyle> _visual = SharedStyles.Visual;
+    private SharedStyle<TypographyStyle> _typography = SharedStyles.Typography;
+
     internal InspectionSource? SourceMarker { get; init; }
     public string? Key { get; init; }
 
     /// <summary>Explicit spoken label consumed by accessibility-aware application hosts.</summary>
     public string? AccessibilityLabel { get; init; }
-    internal ControlProperties ResolvedControl { get; init; }
+    internal ControlProperties ResolvedControl
+    {
+        get => _resolvedControl.Value;
+        init => _resolvedControl = _resolvedControl.With(value);
+    }
     internal bool HasForegroundOverride { get; init; }
     internal bool HasFontSizeOverride { get; init; }
     public ImageSource? BackgroundImageSource { get; internal init; }
@@ -54,17 +66,40 @@ public abstract record Node : Element
     public bool IsEnabled { get; internal init; } = true;
     internal InteractionRule[] InteractionRules { get; init; } = [];
     public StyleTransition? TransitionStyle { get; internal init; }
-    public BoxDecoration Decoration { get; internal init; }
+    public BoxDecoration Decoration
+    {
+        get => _decoration.Value;
+        internal init => _decoration = _decoration.With(value);
+    }
     public int ZIndex { get; internal init; }
     public Gradient? Gradient { get; internal init; }
-    public AdvancedLayoutStyle AdvancedLayout { get; internal init; } = AdvancedLayoutStyle.Default;
-    public LayoutStyle Layout { get; internal init; }
-    internal System.Numerics.Matrix4x4 Projection { get; init; } =
-        System.Numerics.Matrix4x4.Identity;
-    public VisualStyle Visual { get; internal init; } = VisualStyle.Default;
+    public AdvancedLayoutStyle AdvancedLayout
+    {
+        get => _advancedLayout.Value;
+        internal init => _advancedLayout = _advancedLayout.With(value);
+    }
+    public LayoutStyle Layout
+    {
+        get => _layout.Value;
+        internal init => _layout = _layout.With(value);
+    }
+    internal System.Numerics.Matrix4x4 Projection
+    {
+        get => _projection.Value;
+        init => _projection = _projection.With(value);
+    }
+    public VisualStyle Visual
+    {
+        get => _visual.Value;
+        internal init => _visual = _visual.With(value);
+    }
     public FontSource? FontAsset { get; internal init; }
     public FontVariationSettings? FontVariation { get; internal init; }
-    public TypographyStyle Typography { get; internal init; } = TypographyStyle.Default;
+    public TypographyStyle Typography
+    {
+        get => _typography.Value;
+        internal init => _typography = _typography.With(value);
+    }
     public Style Style { get; internal init; } =
         new(0, Color.Transparent, 0, new Color(0, 0, 0), 17);
     public AccessibilitySemantics AccessibilitySemantics { get; internal init; } =

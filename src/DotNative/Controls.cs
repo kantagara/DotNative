@@ -255,7 +255,8 @@ internal readonly record struct ControlProperties(
     float Maximum = 1,
     uint FocusRevision = 0,
     bool FocusRequested = false,
-    string Placeholder = ""
+    string Placeholder = "",
+    ScrollAnchor? Anchor = null
 );
 
 public enum NativeEventKind : uint

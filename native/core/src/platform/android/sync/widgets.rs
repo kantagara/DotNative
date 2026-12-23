@@ -142,6 +142,25 @@ impl Registry {
                 ],
             )?;
         }
+        // Before the position: a list ignores the position of a corrected request.
+        if let Some(anchor) = n.scroll_anchor.filter(|anchor| {
+            self.applied
+                .get(&id)
+                .is_none_or(|old| old.scroll_anchor != Some(*anchor))
+        }) {
+            b.host(
+                env,
+                M::ScrollAnchor,
+                id,
+                &[
+                    JValue::Object(self.views[&id].as_obj()),
+                    JValue::Int(anchor.jump as i32),
+                    JValue::Float(anchor.shift),
+                    JValue::Float(anchor.tolerance),
+                    JValue::Bool(anchor.end as u8),
+                ],
+            )?;
+        }
         if n.kind == Kind::ScrollView
             && self.applied.get(&id).is_none_or(|old| {
                 !std::ptr::eq(&**old, n) && (old.scroll_position != n.scroll_position)
@@ -179,23 +198,6 @@ impl Registry {
             )?;
         }
         self.sync_gestures(env, id, n)?;
-        if self.applied.get(&id).is_none_or(|old| {
-            !std::ptr::eq(&**old, n)
-                && ({
-                    old.background_image != n.background_image
-                        || old.background_fit != n.background_fit
-                })
-        }) && (n.kind.is_container())
-        {
-            self.set_image(
-                env,
-                b,
-                id,
-                M::BackgroundImage,
-                &n.background_image,
-                Some(n.background_fit as i32),
-            )?;
-        }
         Ok(())
     }
     /// Opcodes 60-62: recognizers, pull-to-refresh and row swipe actions.
