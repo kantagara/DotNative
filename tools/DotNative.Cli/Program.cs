@@ -248,6 +248,8 @@ internal static partial class Preview
             );
             var projectFile = ProjectDiscovery.Resolve(app);
             app = Path.GetDirectoryName(projectFile)!;
+            if (platform == "android")
+                AndroidRunner.Check(app, Root);
             var previewRenderer = await ResolveRenderer(projectFile, "dotnet", rendererOption);
             if (previewRenderer == ApplicationRenderer.Skia)
                 throw new NotSupportedException(

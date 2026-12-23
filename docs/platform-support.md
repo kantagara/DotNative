@@ -13,6 +13,21 @@ or Qt migration has been implemented.
 | iOS | UIKit, native navigation and UITabBar | ARM64 simulator demo, bottom-bar show/hide and build checks | Physical-device distribution/signing is not covered by simulator evidence; no App Store release proof |
 | Android | Android Views, Material BottomNavigationView | ARM64 emulator demo; targeted bottom-bar runtime test including system-inset placement | Platform .NET binding NativeAOT path experimental; SDK asset versions pinned; no broad device/OEM coverage |
 
+## Update the Android classes of an existing project
+
+A project keeps its own copy of the Android host in `Platform/Android`. The native core calls these classes by name, so
+both must come from the same release. From 0.1.0-rc.7 a build with another copy stops with `DNANDROID001` and prints the
+command that copies the matching classes, for example:
+
+```bash
+cp ~/.nuget/packages/dotnative.app/0.1.0-rc.7/tools/AndroidRunner/*.java \
+  Platform/Android/app/src/main/java/com/dotnative/runtime/
+```
+
+Do not edit files in that folder. Settings of the application belong in `AndroidManifest.xml` and `build.gradle`, which
+the command leaves alone. A `Text` is no longer a `TextView` since this release, so code that searches the Android view
+tree for one must use accessibility nodes instead.
+
 ## 32-bit Android phones
 
 Some entry-level phones, for example the Redmi A3, run a 32-bit Android on a 64-bit processor. When

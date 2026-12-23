@@ -11,6 +11,9 @@ import android.util.TypedValue;
 public final class NativeHost extends Activity implements Choreographer.FrameCallback {
     static { System.loadLibrary(BuildConfig.DOTNATIVE_LIBRARY); }
     // Main thread.
+    // Raise this whenever the native core stops working with older copies of these classes. A project keeps its own
+    // copy, and both builds refuse one with another number (DNANDROID001).
+    static final int RUNNER = 1;
     private static native int attach(NativeHost host);
     private static native void present();
     private static native int detach();

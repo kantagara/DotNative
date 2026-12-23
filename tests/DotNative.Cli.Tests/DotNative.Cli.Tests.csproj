@@ -22,6 +22,7 @@
       Include="../native/contracts/golden/Contracts.g.kt"
       LogicalName="Contracts.g.kt"
     />
+    <Compile Include="../../tools/DotNative.Cli/AndroidRunner.cs" Link="AndroidRunner.cs" />
     <Compile Include="../../tools/DotNative.Cli/ContractGenerate.cs" Link="ContractGenerate.cs" />
     <Compile
       Include="../../tools/DotNative.Cli/MobilePublishProfile.cs"

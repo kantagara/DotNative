@@ -455,6 +455,7 @@ internal static partial class Preview
 
     private static void StageAndroidRunner(string appDirectory, string runner)
     {
+        AndroidRunner.Check(appDirectory, Root);
         // CopyTree only adds or updates files. Removed resources would otherwise
         // survive in the Gradle inputs, including obsolete density variants.
         var source = Path.Combine(appDirectory, "Platform/Android");

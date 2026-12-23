@@ -27,6 +27,7 @@ expected = {
     'DotNative.Essentials': {'README.md'},
     'DotNative.App': {
         'buildTransitive/DotNative.App.targets', 'tools/AppEntry.cs', 'README.md',
+        'tools/AndroidRunner/NativeHost.java',
         'tools/NativeBuild/DotNative.NativeBuild.dll',
         'tools/NativeBuild/DotNative.NativeBuild.runtimeconfig.json',
     },
