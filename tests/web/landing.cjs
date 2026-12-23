@@ -23,6 +23,7 @@ async function run() {
                 await page.locator('[data-shot="android"]').click();
                 assert.equal(await page.locator(".shot.small img").getAttribute("src"), "tempo/android.png");
             }
+            assert.equal(await page.locator(".guide-link").getAttribute("href"), "https://docs.dotnative.dev/cove");
             await page.locator("#example summary").click();
             await page.locator("#increment").click();
             assert.equal(await page.locator("#count").innerText(), "1");
