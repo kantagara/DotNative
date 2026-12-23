@@ -4,8 +4,11 @@ out = File.expand_path(ARGV.fetch(0))
 FileUtils.mkdir_p(out)
 project = Xcodeproj::Project.new(File.join(out, 'InteractionUITests.xcodeproj'))
 target = project.new_target(:ui_test_bundle, 'InteractionUITests', :ios, '17.0')
-file = project.main_group.new_file(File.expand_path(ARGV[1] || File.join(__dir__, 'InteractionUITests.swift')))
-target.source_build_phase.add_file_reference(file)
+tests = ARGV[1] || File.join(__dir__, 'InteractionUITests.swift')
+[tests, File.join(__dir__, 'PreviewLaunch.swift')].each do |source|
+  file = project.main_group.new_file(File.expand_path(source))
+  target.source_build_phase.add_file_reference(file)
+end
 target.build_configurations.each do |config|
   config.build_settings.merge!('PRODUCT_BUNDLE_IDENTIFIER' => 'com.dotnative.interactionuitests',
     'SWIFT_VERSION' => '5.0', 'GENERATE_INFOPLIST_FILE' => 'YES',

@@ -465,6 +465,7 @@ fun main(arguments: Array<String>) {
     testMeta()
     testStreams(impl)
     testHost()
+    ThreadCallsTest(::check).run()
     drain()
     if (failures.isEmpty()) {
         println("PASS Kotlin typed contracts on the JVM: $checks checks (sync, defaults, values, ranges, errors, async, cancel, background, streams, describe, host calls)")

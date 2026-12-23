@@ -157,51 +157,65 @@ static void VerifyProject(XElement actual, XElement expected, XElement[] additio
         throw new InvalidDataException("Sample project scaffolding differs from template.");
 }
 
-// The template's NativeHost.java is the single source of truth for every Android
+// The template's Java runtime is the single source of truth for every Android
 // runner in the repository (samples and tests included). App-specific behaviour is
 // configured through AndroidManifest meta-data, never by editing a copy. This check
 // needs no `dotnet new` and catches copies outside the generated-template samples.
 static void VerifySharedAndroidRunner(DirectoryInfo repo)
 {
     const string template =
-        "templates/DotNative.App/Platform/Android/app/src/main/java/com/dotnative/runtime/NativeHost.java";
-    var expected = File.ReadAllBytes(Path.Combine(repo.FullName, template));
-
-    // Use the index only for discovery. Read working files so unstaged drift still
-    // fails, while generated caches, artifacts and local comparisons stay out.
-    var start = new ProcessStartInfo("git")
-    {
-        WorkingDirectory = repo.FullName,
-        RedirectStandardOutput = true,
-        ArgumentList = { "ls-files", "-z", "--", ":(glob)**/NativeHost.java" },
-    };
-    using var git = Process.Start(start)!;
-    var paths = git.StandardOutput.ReadToEnd();
-    git.WaitForExit();
-    if (git.ExitCode != 0)
-        throw new InvalidOperationException("git ls-files failed while locating Android runners.");
-
-    var copies = paths
-        .Split('\0', StringSplitOptions.RemoveEmptyEntries)
+        "templates/DotNative.App/Platform/Android/app/src/main/java/com/dotnative/runtime";
+    var expected = ReadRuntime(repo, template);
+    var copies = TrackedFiles(repo, ":(glob)**/runtime/NativeHost.java")
+        .Select(path => Path.GetDirectoryName(path)!.Replace('\\', '/'))
         .Where(path => path != template)
         .ToArray();
     if (copies.Length == 0)
         throw new InvalidDataException(
             "No Android runner copies found; drift check is not scanning the repository."
         );
-    var drifted = copies
-        .Where(copy =>
-            !File.ReadAllBytes(Path.Combine(repo.FullName, copy)).AsSpan().SequenceEqual(expected)
-        )
-        .ToArray();
+    var drifted = copies.SelectMany(copy => Drift(copy, ReadRuntime(repo, copy))).ToArray();
     if (drifted.Length > 0)
         throw new InvalidDataException(
-            $"NativeHost.java differs from {template}; copy the template over: "
+            $"Android runners differ from {template}; copy the template over: "
                 + string.Join(", ", drifted)
         );
     Console.WriteLine(
-        $"PASS Android runner: {copies.Length} NativeHost.java copies match the template."
+        $"PASS Android runner: {copies.Length} copies of {expected.Count} Java files match the template."
     );
+
+    IEnumerable<string> Drift(string copy, Dictionary<string, byte[]> actual) =>
+        expected
+            .Keys.Union(actual.Keys)
+            .Where(name =>
+                !expected.TryGetValue(name, out var wanted)
+                || !actual.TryGetValue(name, out var found)
+                || !found.AsSpan().SequenceEqual(wanted)
+            )
+            .Select(name => $"{copy}/{name}");
+}
+
+static Dictionary<string, byte[]> ReadRuntime(DirectoryInfo repo, string path) =>
+    Directory
+        .EnumerateFiles(Path.Combine(repo.FullName, path), "*.java")
+        .ToDictionary(file => Path.GetFileName(file), File.ReadAllBytes);
+
+// Use the index only for discovery. Read working files so unstaged drift still
+// fails, while generated caches, artifacts and local comparisons stay out.
+static string[] TrackedFiles(DirectoryInfo repo, string pattern)
+{
+    var start = new ProcessStartInfo("git")
+    {
+        WorkingDirectory = repo.FullName,
+        RedirectStandardOutput = true,
+        ArgumentList = { "ls-files", "-z", "--", pattern },
+    };
+    using var git = Process.Start(start)!;
+    var paths = git.StandardOutput.ReadToEnd();
+    git.WaitForExit();
+    if (git.ExitCode != 0)
+        throw new InvalidOperationException("git ls-files failed while locating Android runners.");
+    return paths.Split('\0', StringSplitOptions.RemoveEmptyEntries);
 }
 
 static void MustReject(Action check)

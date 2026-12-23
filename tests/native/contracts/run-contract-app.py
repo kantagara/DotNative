@@ -3,7 +3,7 @@
 
     python3 tests/native/contracts/run-contract-app.py --platform mac
     python3 tests/native/contracts/run-contract-app.py --platform ios [--device <simulator UDID>]
-    python3 tests/native/contracts/run-contract-app.py --platform android [--device emulator-5554]
+    python3 tests/native/contracts/run-contract-app.py --platform android [--device emulator-5554] [--app-thread]
     python3 tests/native/contracts/run-contract-app.py --platform mac --preview
 
 Release builds are the NativeAOT in-process apps (the Platform/ runner scripts of the app template,
@@ -29,6 +29,9 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests/native"))
+from android_manifest import set_app_thread  # noqa: E402
+
 APP = ROOT / "tests/native/ContractApp"
 TEMPLATE = ROOT / "templates/DotNative.App/Platform"
 RESULTS = ROOT / "tests/native/contracts/results"
@@ -39,6 +42,7 @@ DEFAULT_SIMULATOR = "48B177A2-ABDF-40C5-A138-27AD48E213F0"
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("--platform", required=True, choices=("mac", "ios", "android"))
 parser.add_argument("--preview", action="store_true", help="run under the hot-reload preview instead of the release app")
+parser.add_argument("--app-thread", action="store_true", help="Android release: run the app on a thread of its own")
 parser.add_argument("--device", help="iOS simulator UDID or Android serial")
 parser.add_argument("--timeout", type=int, default=240, help="seconds to wait for the result after launch")
 parser.add_argument("--build-timeout", type=int, default=1800)
@@ -202,6 +206,7 @@ def android_release():
     adb = [str(pathlib.Path(env["ANDROID_HOME"]) / "platform-tools/adb")] + (["-s", serial] if serial else [])
     if not args.skip_build:
         stage_platform("Android")
+        set_app_thread(APP / "Platform/Android", args.app_thread)
         build_env = dict(env)
         if serial:
             build_env["ANDROID_SERIAL"] = serial

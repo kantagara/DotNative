@@ -3,7 +3,7 @@ final class VirtualListUITests: XCTestCase {
     func testRapidDirectionChangesKeepViewportPopulated() {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.dotnative.preview.interactionapp")
-        app.launch()
+        app.launchWithPreviewToken()
         XCTAssertTrue(app.buttons["Row 0"].waitForExistence(timeout: 20))
         let collection = app.collectionViews.firstMatch
         XCTAssertTrue(collection.exists)
@@ -29,7 +29,10 @@ final class VirtualListUITests: XCTestCase {
             covered()
             for _ in 0..<3 { collection.swipeUp(velocity: .fast); covered() }
             for _ in 0..<3 { collection.swipeDown(velocity: .fast); covered() }
-            let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Row '")).allElementsBoundByIndex.first { $0.isHittable }
+            // XCTest also calls a row hittable when the list's edge covers its middle.
+            let viewport = collection.frame
+            let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Row '")).allElementsBoundByIndex
+                .first { viewport.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
             XCTAssertNotNil(button)
             if let button = button {
                 let id = String(button.label.dropFirst(4))
@@ -41,7 +44,7 @@ final class VirtualListUITests: XCTestCase {
     func testVirtualWindowAndAnchoring() {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier: "com.dotnative.preview.interactionapp")
-        app.launch()
+        app.launchWithPreviewToken()
         XCTAssertTrue(app.buttons["Row 0"].waitForExistence(timeout: 20))
         var mutation = 0
         func mutate(_ action: String) {

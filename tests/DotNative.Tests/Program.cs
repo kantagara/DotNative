@@ -115,6 +115,7 @@ var tests = new (string Name, Action Run)[]
         RowExtentIndexTests.Run
     ),
     ("Virtual lists bound 10,000 rows, retain anchors and reject stale events", ListViewTests.Run),
+    ("Memory returns to the system once after a burst of updates", IdleMemoryTests.Run),
     ("Scroll axis and shrink updates, resets and validation", LayoutPolicyTests.Run),
     (
         "Extended styles validate, serialize and reset without replacing nodes",
@@ -575,6 +576,7 @@ sealed class NativeModel : ICommandTransport
         public byte[] Control = [];
         public byte[] TextInput = [];
         public byte[] ScrollPosition = [];
+        public byte[] ScrollAnchor = [];
         public uint LayoutRevision;
         public bool Virtualized;
         public byte[] Header = [];
@@ -724,6 +726,10 @@ sealed class NativeModel : ICommandTransport
                     break;
                 case 36:
                     Nodes[id].LayoutRevision = BinaryPrimitives.ReadUInt32LittleEndian(p[4..]);
+                    break;
+                case 42:
+                    Require(length == 17 && Nodes[id].Virtualized);
+                    Nodes[id].ScrollAnchor = p[4..].ToArray();
                     break;
                 case 35:
                     Require(length == 13 && Nodes[id].Kind == 4);

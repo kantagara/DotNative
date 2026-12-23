@@ -30,9 +30,53 @@ internal static class ComponentInvalidationTests
             throw new Exception($"Counter update allocated {allocated} bytes for a retained tree.");
     }
 
+    private static void ModifiersShareUnchangedStyles()
+    {
+        Node Chip() =>
+            new VStack(new Text("3").FontSize(13).TextColor(Color.White).Bold())
+                .Width(40)
+                .Height(26)
+                .Padding(8, 0)
+                .CornerRadius(8)
+                .BackgroundColor(Color.Blue);
+        Require(Chip().Layout == Chip().Layout && Chip().Style == Chip().Style);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+            Chip();
+        long allocated = (GC.GetAllocatedBytesForCurrentThread() - before) / 100;
+        // Nine descriptions. Copying every style part with each of them took about 7 KB.
+        if (allocated >= 5 * 1024)
+            throw new Exception($"Describing a small styled box allocated {allocated} bytes.");
+    }
+
+    private static void PendingChangeRendersOnceWithinItsFrame()
+    {
+        var dispatcher = new Dispatcher();
+        var native = new NativeModel();
+        var counter = new Counter();
+        using var host = new RenderHost(counter, dispatcher, native);
+        host.RenderNow();
+        int flushes = native.Flushes;
+        host.RenderPending();
+        Require(native.Flushes == flushes && counter.Builds == 1);
+
+        counter.Value.Value = 1;
+        host.RenderPending();
+        Require(native.Find("counter 1") != 0 && counter.Builds == 2);
+        // The render that was posted for the same change finds nothing left to do.
+        dispatcher.Drain();
+        Require(counter.Builds == 2);
+
+        counter.Value.Value = 2;
+        dispatcher.Drain();
+        Require(native.Find("counter 2") != 0 && counter.Builds == 3);
+    }
+
     public static void Run()
     {
         CheckRetainedTreeAllocations();
+        ModifiersShareUnchangedStyles();
+        PendingChangeRendersOnceWithinItsFrame();
         WideSiblingAllocations(keyed: false);
         WideSiblingAllocations(keyed: true);
         SameLengthOccurrenceChanges();

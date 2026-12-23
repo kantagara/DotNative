@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Immutable;
 using System.Globalization;
 using DotNative;
 
@@ -135,9 +136,14 @@ internal static class ListViewTests
         }
         ThemeChangesAcrossCachedAndRecycledRows();
         CachedWindowCoversFastScroll();
+        FirstScreenDoesNotWaitForTheCache();
         AutomaticMeasurements();
         InitiallyTallRowStartsAtTop();
         UnchangedRowsSurviveSnapshots();
+        ReplacedContentIsMeasuredAgain();
+        RowsMatchTheirSnapshot();
+        AppendingDoesNotCopyTheList();
+        ReadingPositionSurvivesArrivingRows();
         VariableExtents();
         SharedControllerRejected();
         BackendChangesReplaceNativeNodes();
@@ -149,6 +155,36 @@ internal static class ListViewTests
                 offset,
                 $"{sequence}:{viewport.ToString(CultureInfo.InvariantCulture)}"
             );
+    }
+
+    private static void FirstScreenDoesNotWaitForTheCache()
+    {
+        var dispatcher = new Dispatcher();
+        var native = new NativeModel();
+        var list = new ListView<int>(
+            Enumerable.Range(0, 10_000).ToArray(),
+            value => new Text($"First {value}"),
+            value => value.ToString(),
+            40
+        )
+        {
+            Height = 400,
+            Overscan = 0,
+        };
+        using var host = new RenderHost(list, dispatcher, native);
+        host.SetViewport(300, 400);
+        host.RenderNow();
+        int Rows() => native.Nodes.Values.Count(node => node.Text?.StartsWith("First ") == true);
+        int first = Rows();
+        Check(first is >= 10 and <= 14, $"The first screen of 10 rows built {first}");
+        host.DispatchInput(
+            native.Nodes.Single(node => node.Value.Kind == 4).Key,
+            NativeEventKind.ScrollChanged,
+            0,
+            "0:400"
+        );
+        dispatcher.Drain();
+        Check(Rows() >= 20, $"The cache must follow the first report, got {Rows()} rows");
     }
 
     private static void ThemeChangesAcrossCachedAndRecycledRows()
@@ -366,13 +402,12 @@ internal static class ListViewTests
             list.Controller.Offset == 264,
             "Width changes must invalidate cached heights and retain the anchor"
         );
-        var stale = native.Nodes[Wrapper(4)].LayoutRevision;
+        var measured = native.Nodes[Wrapper(4)].LayoutRevision;
         list.SetItems(items);
         dispatcher.Drain();
-        Measure(4, 300, 240, stale);
         Check(
-            list.Controller.Offset == 264,
-            "Measurements from an earlier item snapshot must be ignored"
+            native.Nodes[Wrapper(4)].LayoutRevision == measured && list.Controller.Offset == 264,
+            "Unchanged rows must not be measured again"
         );
         list.SetItems(new[] { -1 }.Concat(items).ToArray());
         dispatcher.Drain();
@@ -389,6 +424,150 @@ internal static class ListViewTests
             "Final row measurement must keep a requested end visible"
         );
         Check(native.Nodes.Count < 50, "Automatic heights must retain a bounded window");
+    }
+
+    private sealed record Note(int Id, string Text);
+
+    private static void ReplacedContentIsMeasuredAgain()
+    {
+        var dispatcher = new Dispatcher();
+        var native = new NativeModel();
+        var notes = Enumerable.Range(0, 1000).Select(i => new Note(i, "Short")).ToArray();
+        var list = new ListView<Note>(
+            notes,
+            note => new Text($"{note.Id} {note.Text}"),
+            note => note.Id.ToString()
+        )
+        {
+            CacheExtent = 0,
+            Height = 200,
+        };
+        using var host = new RenderHost(list, dispatcher, native);
+        host.SetViewport(300, 200);
+        host.RenderNow();
+        list.ScrollToIndex(5);
+        dispatcher.Drain();
+        uint Wrapper(string text) =>
+            native.Nodes.Single(n => n.Value.Children.Contains(native.Find(text))).Key;
+        void Measure(uint id, uint revision, float height) =>
+            host.DispatchInput(id, NativeEventKind.LayoutMeasured, height, $"{revision}:300");
+        var row = Wrapper("4 Short");
+        var revision = native.Nodes[row].LayoutRevision;
+        Measure(row, revision, 100);
+        dispatcher.Drain();
+        Check(list.Controller.Offset == 324, "The row above the viewport must be measured");
+        // The old content is measured once more while its replacement is on the way.
+        list.SetItems([.. notes[..4], new(4, "Long"), .. notes[5..]]);
+        Check(list.Controller.Offset == 280, "Replaced content must return to the estimate");
+        Measure(row, revision, 300);
+        dispatcher.Drain();
+        Measure(row, revision, 300);
+        dispatcher.Drain();
+        Check(list.Controller.Offset == 280, "Measurements of replaced content must be ignored");
+        row = Wrapper("4 Long");
+        Measure(row, native.Nodes[row].LayoutRevision, 120);
+        dispatcher.Drain();
+        Check(list.Controller.Offset == 344, "The new content must be measured");
+    }
+
+    // Compares the incremental rows with a plain rebuild after random edits.
+    private static void RowsMatchTheirSnapshot()
+    {
+        var random = new Random(97);
+        var expected = new List<Note>();
+        var heights = new Dictionary<Note, float>();
+        int nextId = 0;
+        Note Create() => new(nextId++, "");
+        for (int i = 0; i < 40; i++)
+            expected.Add(Create());
+        static float Estimate(Note note) => 10 + note.Id % 7 + note.Text.Length;
+        var rows = new ListRows<Note>(expected.ToArray(), n => $"n{n.Id}", Estimate, true);
+        for (int pass = 0; pass < 2000; pass++)
+        {
+            int at = random.Next(expected.Count + 1);
+            int size = random.Next(4);
+            switch (random.Next(8))
+            {
+                case 0:
+                    expected.AddRange(Enumerable.Range(0, size).Select(_ => Create()));
+                    break;
+                case 1:
+                    expected.InsertRange(0, Enumerable.Range(0, size).Select(_ => Create()));
+                    break;
+                case 2:
+                    expected.InsertRange(at, Enumerable.Range(0, size).Select(_ => Create()));
+                    break;
+                case 3:
+                    expected.RemoveRange(at, Math.Min(size, expected.Count - at));
+                    break;
+                case 4 when at < expected.Count:
+                    expected[at] = expected[at] with { Text = expected[at].Text + "x" };
+                    break;
+                case 5 when at < expected.Count:
+                    var moved = expected[at];
+                    expected.RemoveAt(at);
+                    expected.Insert(random.Next(expected.Count + 1), moved);
+                    break;
+                case 6 when at < expected.Count:
+                    heights[expected[at]] = 20 + random.Next(200);
+                    rows.Measure(at, heights[expected[at]]);
+                    break;
+                case 7 when expected.Count > 1 && at + 1 < expected.Count:
+                    // A duplicate key must be rejected without changing anything.
+                    try
+                    {
+                        rows.Replace([.. expected, expected[at]]);
+                        throw new Exception("Duplicate key accepted");
+                    }
+                    catch (ArgumentException) { }
+                    break;
+            }
+            // Equal copies stand for a new immutable snapshot.
+            var snapshot = expected.Select(n => pass % 3 == 0 ? n with { } : n);
+            rows.Replace(
+                (pass % 4) switch
+                {
+                    0 => snapshot.ToArray(),
+                    1 => snapshot.ToList(),
+                    2 => snapshot.ToImmutableList(),
+                    _ => snapshot.ToList().AsReadOnly(),
+                }
+            );
+            Check(rows.Count == expected.Count, "Row count differs");
+            float top = 0;
+            for (int i = 0; i < expected.Count; i++)
+            {
+                var note = expected[i];
+                Check(rows.Item(i) == note && rows.Key(i) == $"n{note.Id}", "Row differs");
+                Check(rows.Find($"n{note.Id}") == i, "Key points at another row");
+                bool known = heights.TryGetValue(note, out float height);
+                Check(rows.Measured(i) == (known ? height : null), "Measurement differs");
+                Check(rows.Starts[i] == top, "Row top differs");
+                top += known ? height : Estimate(note);
+            }
+            Check(rows.Starts[^1] == top && rows.Find("n-1") == -1, "List end differs");
+            // A row that left the list and comes back is measured again.
+            foreach (var gone in heights.Keys.Except(expected).ToArray())
+                heights.Remove(gone);
+        }
+    }
+
+    private static void AppendingDoesNotCopyTheList()
+    {
+        var source = Enumerable.Range(0, 10_000).Select(i => new Note(i, "")).ToList();
+        var list = new ListView<Note>(source, n => new Text(n.Text), n => n.Id.ToString());
+        void Append()
+        {
+            source.Add(new(source.Count, ""));
+            list.SetItems(source);
+        }
+        for (int i = 0; i < 50; i++)
+            Append();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+            Append();
+        long perRow = (GC.GetAllocatedBytesForCurrentThread() - before) / 100;
+        Check(perRow < 4096, $"Appending one row to 10,000 allocated {perRow} bytes");
     }
 
     private static void VariableExtents()
@@ -425,6 +604,111 @@ internal static class ListViewTests
         Check(
             list.Controller.Offset == 4000,
             "Appending while reading earlier rows must not jump to end"
+        );
+    }
+
+    // A native list reports where its user is while rows keep arriving. Every report here was sent
+    // before the latest rows were committed, as it is on a phone at 100 messages per second.
+    private static void ReadingPositionSurvivesArrivingRows()
+    {
+        var dispatcher = new Dispatcher();
+        var native = new NativeModel();
+        int count = 1000,
+            first = 0;
+        var list = new ListView<int>(
+            Enumerable.Range(0, count).ToArray(),
+            x => new Text(x.ToString()),
+            x => x.ToString(),
+            40
+        )
+        {
+            CacheExtent = 0,
+            Height = 200,
+            KeepEndVisible = true,
+            EndTolerance = 30,
+        };
+        using var host = new RenderHost(list, dispatcher, native);
+        host.RenderNow();
+        list.ScrollToEnd();
+        dispatcher.Drain();
+        var node = native.Nodes.Single(n => n.Value.Virtualized);
+        (uint Revision, uint Jump, float Shift, float Tolerance, bool End) Sent()
+        {
+            var anchor = node.Value.ScrollAnchor;
+            return (
+                BitConverter.ToUInt32(node.Value.ScrollPosition),
+                BitConverter.ToUInt32(anchor),
+                BitConverter.ToSingle(anchor, 4),
+                BitConverter.ToSingle(anchor, 8),
+                anchor[12] == 1
+            );
+        }
+        void Report(
+            (uint Revision, uint Jump, float Shift, float Tolerance, bool End) at,
+            float offset,
+            bool following
+        ) =>
+            host.DispatchInput(
+                node.Key,
+                NativeEventKind.ScrollChanged,
+                offset,
+                FormattableString.Invariant(
+                    $"{at.Revision}:200:{at.Jump}:{at.Shift}:{(following ? 1 : 0)}"
+                )
+            );
+        void Arrive() => list.SetItems(Enumerable.Range(first, ++count - first).ToArray());
+
+        var sent = Sent();
+        Check(sent is { End: true, Tolerance: 30 }, "A jump to the end must reach the native list");
+        Report(sent, 39_800, true);
+        Arrive();
+        dispatcher.Drain();
+        Check(list.Controller.Offset == 39_840, "A list at its end must follow appended rows");
+        Check(Sent().Jump == sent.Jump, "Following must not look like a new destination");
+
+        // The user drags away; each report crosses another arriving row.
+        float reading = 39_840;
+        for (int i = 0; i < 20; i++)
+        {
+            sent = Sent();
+            Arrive();
+            reading -= 25;
+            Report(sent, reading, false);
+            dispatcher.Drain();
+            Check(
+                list.Controller.Offset == reading,
+                "Arriving rows must not take the list away from its user"
+            );
+        }
+        // Older rows are added above while a report is on its way.
+        sent = Sent();
+        first = -10;
+        Arrive();
+        Report(sent, reading, false);
+        dispatcher.Drain();
+        Check(
+            list.Controller.Offset == reading + 400 && Sent().Shift == sent.Shift + 400,
+            "A report from before a prepend must be moved with its rows"
+        );
+        // Back at the end: following resumes.
+        sent = Sent();
+        Report(sent, (count - first) * 40 - 200, true);
+        Arrive();
+        dispatcher.Drain();
+        Check(
+            list.Controller.Offset == (count - first) * 40 - 200,
+            "Returning to the end must resume following"
+        );
+        // A position the application asks for wins over reports on their way.
+        sent = Sent();
+        list.ScrollToIndex(10);
+        Report(sent, 5000, false);
+        dispatcher.Drain();
+        Check(
+            list.Controller.Offset == 400
+                && Sent() is { End: false } next
+                && next.Jump != sent.Jump,
+            "A report from before a jump must be ignored"
         );
     }
 

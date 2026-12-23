@@ -191,9 +191,10 @@ def iphone(root, device, bundle, product, resources):
 
 def recreate(root, adb, bundle):
     runner = root / "MobileProbe/Platform/Android"
-    target = runner / "app/src/androidTest/java/com/dotnative/runtime/RecreationTest.java"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text((HERE / "RecreationTest.java").read_text())
+    tests = runner / "app/src/androidTest/java/com/dotnative/runtime"
+    tests.mkdir(parents=True, exist_ok=True)
+    for source in (HERE / "RecreationTest.java", HERE.parent / "ViewText.java"):
+        (tests / source.name).write_text(source.read_text())
     subprocess.run(["bash", "gradlew", "--no-daemon", "assembleDebugAndroidTest"],
                    cwd=runner, check=True, timeout=180)
     run(*adb, "install", runner / "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")

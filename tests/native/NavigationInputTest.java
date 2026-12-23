@@ -10,7 +10,7 @@ public final class NavigationInputTest extends ActivityInstrumentationTestCase2<
     public NavigationInputTest() { super(NativeHost.class); }
     private View find(View view, String text) {
         if (!view.isShown()) return null;
-        if (view instanceof TextView && ((TextView)view).getText().toString().equals(text)) return view;
+        if (text.equals(ViewText.of(view))) return view;
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup)view;
             for (int i=0; i<group.getChildCount(); i++) {

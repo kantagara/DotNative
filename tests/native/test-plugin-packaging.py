@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix="dotnative-plugin-package-") as temporar
     ET.ElementTree(consumer).write(work / "consumer.proj")
     run("dotnet", "build", root / "tools/DotNative.NativeBuild")
     builder = root / "tools/DotNative.NativeBuild/bin/Debug/net10.0/DotNative.NativeBuild.dll"
-    for rid in ("osx-arm64", "linux-bionic-arm64"):
+    for rid in ("osx-arm64", "linux-bionic-arm64", "linux-bionic-arm"):
         items = json.loads(run("dotnet", "msbuild", work / "consumer.proj",
             f"-p:RuntimeIdentifier={rid}", "-getItem:DotNativeNativeSource,DotNativePluginEntry",
             capture=True))["Items"]
