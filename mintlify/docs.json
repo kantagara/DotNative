@@ -45,6 +45,7 @@
         "pages": [
           "components",
           "startup-and-di",
+          "cove",
           "shared-core",
           "core-interop",
           "navigation",
