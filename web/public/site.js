@@ -228,3 +228,11 @@ film.addEventListener("pause", updatePlayback);
 film.addEventListener("ended", updatePlayback);
 film.controls = false;
 play.hidden = false;
+
+// Preserve links to the individual examples from earlier versions of the site.
+function revealExample() {
+    const section = byId(location.hash.slice(1));
+    if (section?.matches("#examples details")) section.open = true;
+}
+window.addEventListener("hashchange", revealExample);
+revealExample();

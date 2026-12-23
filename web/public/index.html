@@ -20,9 +20,9 @@
             crossorigin
         />
 
-        <link rel="stylesheet" href="site.css?v=cove2" />
+        <link rel="stylesheet" href="site.css?v=cove3" />
         <script defer src="analytics.js?v=launch4"></script>
-        <script defer src="site.js?v=cove2"></script>
+        <script defer src="site.js?v=cove3"></script>
     </head>
     <body>
         <header>
@@ -42,9 +42,7 @@
                         >Docs</a
                     >
                     <a href="#performance">Performance</a>
-                    <a href="#example">C# &amp; Rust</a
-                    >
-                    <a href="#project">Plugins</a>
+                    <a href="#examples">Examples</a>
                 </nav>
                 <div class="actions">
                     <a href="https://github.com/kantagara/DotNative"
@@ -105,7 +103,7 @@
                         <svg width="24" height="20" viewBox="0 0 24 20" fill="none" aria-hidden="true">
                             <path d="M1 11h5l4-8 4 14 4-9 2 3h3" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
                         </svg>
-                        10,000 chat messages on a Redmi A3 <span>↓</span>
+                        Redmi A3 benchmark <span>↓</span>
                     </a>
                 </div>
                 <figure class="cove">
@@ -162,10 +160,10 @@
                     <div>
                         <div class="eyebrow">ANDROID &nbsp; / &nbsp; RC7 BENCHMARK</div>
                         <h2 id="benchmark-title">10,000 messages.<br />One budget phone.</h2>
-                        <p>We ran a chat on a Redmi A3 with a 60 Hz display.
-                            The app handled 100 changes per second in one-minute runs.</p>
-                        <p>Moving C# and layout to a separate thread kept scrolling smooth.
-                            Processing incoming messages took about 15% more CPU time.</p>
+                        <p>In a separate test, a Redmi A3 handled 100 chat updates per second
+                            in one-minute runs on a 60 Hz display.</p>
+                        <p>With the optional app thread, scrolling missed fewer frames.
+                            Incoming messages took about 15% more CPU time.</p>
                         <a href="https://github.com/kantagara/DotNative/blob/43b2e7c6b1858fb1e62a999e8a3c316dba29c957/docs/android-app-thread.md#when-it-helps">See the test setup and results ↗</a>
                     </div>
                     <div class="results">
@@ -197,11 +195,42 @@
                     </div>
                 </div>
             </section>
-            <section class="wrap block tempo-demo">
-                <div>
-                    <h2>One app, five platforms</h2>
-                    <p>See how Tempo looks on each operating system. Pick a desktop and a phone, then open either screenshot for a closer look.</p>
+            <section class="wrap block" id="install">
+                <h2>Run your first app</h2>
+                <div
+                    id="targets"
+                    role="group"
+                    aria-label="Target platform"
+                ></div>
+                <div id="renderer" hidden>
+                    <label
+                        ><input id="skia" type="checkbox" /> Draw with
+                        SkiaSharp</label
+                    >
+                    <a
+                        href="https://docs.dotnative.dev/skia-renderer"
+                        >Experimental ↗</a
+                    >
                 </div>
+                <p id="requirements"></p>
+                <div class="editor">
+                    <div class="title">
+                        Terminal
+                        <button data-copy="commands">Copy commands</button>
+                    </div>
+                    <pre id="commands"></pre>
+                </div>
+                <a
+                    class="link"
+                    href="https://github.com/kantagara/DotNative/blob/main/templates/DotNative.App/README.md"
+                    >Full setup instructions ↗</a
+                >
+            </section>
+            <section class="wrap block" id="examples">
+                <h2>Examples</h2>
+                <a class="guide-link" href="https://docs.dotnative.dev/cove">Build a chat list like Cove’s ↗</a>
+                <details id="tempo">
+                    <summary>Tempo on five platforms</summary>
                 <figure class="showcase">
                     <div class="screens">
                         <a class="shot large" href="tempo/mac.png">
@@ -226,10 +255,9 @@
                         <a class="sample-source" href="https://github.com/kantagara/DotNative/blob/main/Samples/Tempo/App.cs">View Tempo’s C# source ↗</a>
                     </figcaption>
                 </figure>
-            </section>
-            <section class="wrap block" id="example">
-                <div class="eyebrow">01 &nbsp; / &nbsp; C# &amp; Rust</div>
-                <h2>Build a counter in C#</h2>
+                </details>
+                <details id="example">
+                    <summary>C# counter and Rust layout</summary>
                 <p>
                     Try the buttons in this browser preview. In a DotNative app,
                     changing <code>count.Value</code> updates the text on screen.
@@ -299,10 +327,9 @@
                         >Sample apps ↗</a
                     >
                 </div>
-            </section>
-            <section class="wrap block" id="project">
-                <div class="eyebrow">02 &nbsp; / &nbsp; Native plugins</div>
-                <h2>One C# interface. Five native targets.</h2>
+                </details>
+                <details id="project">
+                    <summary>Native plugins in C#</summary>
                 <p>
                     Need two calls from a new SDK? Define just those two in C#.
                     DotNative generates the native interfaces. You implement the
@@ -375,41 +402,7 @@ public interface IDeviceApi
                         >Browse plugins ↗</a
                     >
                 </div>
-            </section>
-            <section class="wrap block" id="install">
-                <div class="eyebrow">04 &nbsp; / &nbsp; Installation</div>
-                <h2>Run your first app</h2>
-                <div
-                    id="targets"
-                    role="group"
-                    aria-label="Target platform"
-                ></div>
-                <div id="renderer" hidden>
-                    <label
-                        ><input id="skia" type="checkbox" /> Draw with
-                        SkiaSharp</label
-                    >
-                    <a
-                        href="https://docs.dotnative.dev/skia-renderer"
-                        >Experimental ↗</a
-                    >
-                </div>
-                <p id="requirements"></p>
-                <p>The template adds the dependencies for you.
-                    <a class="rustlink" href="https://docs.dotnative.dev/packages">Which NuGet packages do I need?</a>
-                </p>
-                <div class="editor">
-                    <div class="title">
-                        Terminal
-                        <button data-copy="commands">Copy commands</button>
-                    </div>
-                    <pre id="commands"></pre>
-                </div>
-                <a
-                    class="link"
-                    href="https://github.com/kantagara/DotNative/blob/main/templates/DotNative.App/README.md"
-                    >Full setup instructions ↗</a
-                >
+                </details>
             </section>
         </main>
         <footer class="wrap">

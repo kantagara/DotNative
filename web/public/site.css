@@ -1279,9 +1279,14 @@ h3 {
 #cove-play.playing::before { content: "Ⅱ"; }
 #cove-note { font-size: 13px; margin-top: 9px; }
 .film-description { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-.tempo-demo { display: grid; grid-template-columns: 40% 52%; justify-content: space-between; align-items: center; }
+#examples details { border-top: 1px solid var(--line); }
+#examples summary { cursor: pointer; padding: 22px 0; font-size: 19px; font-weight: 550; }
+#examples summary:hover, #examples details[open] summary { color: var(--accent); }
+#examples details[open] { padding-bottom: 24px; }
+#examples .showcase { max-width: 680px; margin: auto; padding-block: 0; }
+#examples h2 { margin-bottom: 30px; }
 @media (max-width: 780px) {
-    .tempo-demo { display: block; }
     .cove { width: 100%; max-width: 530px; }
     #cove-film { width: min(68vw, 270px); }
 }
+.guide-link { display: inline-block; color: var(--accent); margin-bottom: 22px; font-weight: 550; }

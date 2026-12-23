@@ -19,9 +19,17 @@ async function run() {
                 await page.waitForFunction(() => document.querySelector("video").currentTime > 0.1, null, { timeout: 4000 });
                 await page.getByRole("button", { name: "Pause demo" }).click();
                 assert.ok(await video.evaluate(v => v.paused));
+                await page.locator("#tempo summary").click();
                 await page.locator('[data-shot="android"]').click();
                 assert.equal(await page.locator(".shot.small img").getAttribute("src"), "tempo/android.png");
             }
+            await page.locator("#example summary").click();
+            await page.locator("#increment").click();
+            assert.equal(await page.locator("#count").innerText(), "1");
+            await page.evaluate(() => { location.hash = "project"; });
+            await page.locator("#project[open] #contract").waitFor({ timeout: 3000 });
+            await page.locator('[data-os="Android"]').click();
+            assert.match(await page.locator("#commands").innerText(), /linux-bionic-arm64/);
             await page.locator(".test-link").click();
             assert.equal(new URL(page.url()).hash, "#performance");
             const scores = page.locator(".scores strong");

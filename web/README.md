@@ -6,7 +6,7 @@ Open http://127.0.0.1:4187. The interactive counter is a JavaScript preview
 of the adjacent C# component. The Rust excerpt comes from
 `native/core/src/engine/build.rs`.
 
-The two timer views share a browser clock. The theme follows the OS until a visitor toggles it.
+The theme follows the OS until a visitor toggles it.
 
 The template version and release link follow the release commit through
 `scripts/check-versions.py --set`. Deploy again after a release.
@@ -87,7 +87,7 @@ custom dimensions to break copies down by target platform and renderer.
 
 ## Redmi A3 benchmark
 
-On the homepage, follow the chat link and switch between **Scrolling** and
+On the homepage, follow **Redmi A3 benchmark** and switch between **Scrolling** and
 **New messages**. Each view compares the default main thread with the optional
 Android app thread. Expand the CPU and memory comparison for the trade-off.
 The figures come from [the RC7 measurements](../docs/android-app-thread.md#when-it-helps)
@@ -105,5 +105,5 @@ on a physical Redmi A3. The silent recording shows a scripted local chat
 with original pixel art. It preserves playback speed and crops Android's
 system bars. The chat performance section reports a separate measured run.
 The video loads on request. Tempo's platform screenshots remain available
-below the measurements. The landing test checks playback, pause and screenshot
+under **Examples** after installation. See [the Cove guide](../docs/cove.md) for a runnable list example. The landing test checks playback, pause and screenshot
 switching on desktop and mobile layouts.
